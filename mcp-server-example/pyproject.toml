@@ -1,0 +1,30 @@
+[project]
+name = "mcp-server-example"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = [
+    "mcp>=2.2.0,<3",
+    "httpx",
+    "pydantic",
+    "pydantic-settings",
+    "openai",
+    "agent-framework-core",
+    "agent-framework-openai",
+]
+
+[project.optional-dependencies]
+dev = ["uvicorn", "pytest", "pytest-asyncio", "respx", "httpx2"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+markers = ["integration: requires local TCP sockets and installed sibling projects"]
+
+[build-system]
+requires = ["uv_build==0.11.29"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-root = "src"
+module-name = "mcp_server"

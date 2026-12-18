@@ -1,0 +1,46 @@
+{
+    "customers": {
+        "CUST-0001": [
+            "ACC-0001",
+            "ACC-0002"
+        ],
+        "CUST-0002": [
+            "ACC-0003"
+        ]
+    },
+    "accounts": {
+        "ACC-0001": {
+            "id": "ACC-0001",
+            "type": "ahorros",
+            "currency": "PEN",
+            "alias": "Cuenta Sueldo",
+            "balance": {
+                "available": "6433.70",
+                "current": "6433.70",
+                "currency": "PEN"
+            }
+        },
+        "ACC-0002": {
+            "id": "ACC-0002",
+            "type": "corriente",
+            "currency": "PEN",
+            "alias": "Cuenta Negocio",
+            "balance": {
+                "available": "1800.00",
+                "current": "1800.00",
+                "currency": "PEN"
+            }
+        },
+        "ACC-0003": {
+            "id": "ACC-0003",
+            "type": "ahorros",
+            "currency": "USD",
+            "alias": "Cuenta Dólares",
+            "balance": {
+                "available": "950.00",
+                "current": "950.00",
+                "currency": "USD"
+            }
+        }
+    }
+}

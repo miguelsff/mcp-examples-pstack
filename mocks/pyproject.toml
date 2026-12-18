@@ -1,0 +1,6 @@
+[project]
+name = "mcp-dev-mocks"
+version = "0.1.0"
+description = "APIs sintéticas de cuentas, tarjetas y Chat Completions"
+requires-python = ">=3.11"
+dependencies = ["fastapi", "uvicorn", "pydantic"]

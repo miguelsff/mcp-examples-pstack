@@ -1,0 +1,40 @@
+{
+    "customers": {
+        "CUST-0001": [
+            "CARD-0001",
+            "CARD-0002"
+        ],
+        "CUST-0002": [
+            "CARD-0003"
+        ]
+    },
+    "cards": {
+        "CARD-0001": {
+            "id": "CARD-0001",
+            "type": "credito",
+            "last_four_digits": "4521",
+            "status": "activa",
+            "currency": "PEN",
+            "credit_limit": "5000.00",
+            "available_credit": "4315.60"
+        },
+        "CARD-0002": {
+            "id": "CARD-0002",
+            "type": "debito",
+            "last_four_digits": "7788",
+            "status": "activa",
+            "currency": "PEN",
+            "credit_limit": null,
+            "available_credit": null
+        },
+        "CARD-0003": {
+            "id": "CARD-0003",
+            "type": "credito",
+            "last_four_digits": "3012",
+            "status": "bloqueada",
+            "currency": "PEN",
+            "credit_limit": "2500.00",
+            "available_credit": "2500.00"
+        }
+    }
+}

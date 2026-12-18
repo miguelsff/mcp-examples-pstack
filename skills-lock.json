@@ -1,0 +1,19 @@
+{
+  "version": 2,
+  "skills": {
+    "este": {
+      "source": "esadrian/este-skill",
+      "commit": "93c08f4c18ffd5afdd33b67a1a12920a90ac04fd",
+      "sourceType": "github",
+      "skillPath": "SKILL.md",
+      "computedHash": "42077738dd52fb67caafda6ca079bf888a79f110333188335db091a44bf31a48"
+    },
+    "python-design-patterns": {
+      "source": "wshobson/agents",
+      "commit": "9c61ab243def98f72da12abd41cfcf5bcd91af9d",
+      "sourceType": "github",
+      "skillPath": "plugins/python-development/skills/python-design-patterns/SKILL.md",
+      "computedHash": "bb31c26764cb2bf8f19955e1610e8102509cb1569e1575a413ffb3ada23a3c16"
+    }
+  }
+}
