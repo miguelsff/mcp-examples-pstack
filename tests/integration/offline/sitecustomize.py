@@ -1,0 +1,58 @@
+"""Guardia de prueba, instalada solo en los procesos Python de esta ejecución."""
+import os
+import sys
+from pathlib import Path
+
+
+def install(directory):
+    journal = Path(directory) / f"{os.getpid()}.net"
+
+    def record(line):
+        with journal.open("a", encoding="ascii") as stream:
+            print(line, file=stream)
+
+    def allow(host):
+        if host not in ("127.0.0.1", b"127.0.0.1"):
+            record("blocked")
+            raise PermissionError("Solo se permite 127.0.0.1 en la prueba de demo")
+
+    def connect(address, transport="socket"):
+        allow(address[0])
+        record(f"{transport} 127.0.0.1:{address[1]}")
+
+    def audit(event, args):
+        if event == "subprocess.Popen" and args[3] is not None:
+            env = args[3]
+            env["DEMO_TEST_AUDIT"] = directory
+            env["PYTHONPATH"] = os.pathsep.join((str(Path(__file__).parent), env.get("PYTHONPATH", "")))
+        elif event in ("socket.getaddrinfo", "socket.gethostbyname", "socket.gethostbyaddr"):
+            allow(args[0])
+        elif event in ("socket.connect", "socket.sendto", "socket.sendmsg"):
+            connect(args[1])
+        elif event == "socket.getnameinfo":
+            allow(args[0][0])
+
+    sys.addaudithook(audit)
+    if sys.platform == "win32":
+        # ConnectEx y WSASendTo de asyncio no pasan por socket.connect/sendto.
+        from asyncio.windows_events import IocpProactor
+
+        original_connect = IocpProactor.connect
+        original_sendto = IocpProactor.sendto
+
+        def guarded_connect(self, conn, address):
+            connect(address, "tcp")
+            return original_connect(self, conn, address)
+
+        def guarded_sendto(self, conn, buf, flags=0, addr=None):
+            if addr is not None:
+                connect(addr)
+            return original_sendto(self, conn, buf, flags, addr)
+
+        IocpProactor.connect = guarded_connect
+        IocpProactor.sendto = guarded_sendto
+    record("ready")
+
+
+if "DEMO_TEST_AUDIT" in os.environ:
+    install(os.environ["DEMO_TEST_AUDIT"])
