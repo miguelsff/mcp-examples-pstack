@@ -144,7 +144,7 @@ def create_app(*, advisor: str = "A01", security_only: bool = False,
     scenarios = load_scenarios()
 
     @app.get("/foundry/scenarios")
-    def conversation_scenarios():
+    def conversation_scenarios(query: Annotated[Input, Query()]):
         return scenarios
 
     @app.post("/cas/context")

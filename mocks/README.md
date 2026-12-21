@@ -36,7 +36,7 @@ uv run --offline --frozen python -m pytest tests -q
 
 El mismo proceso de `main.py` ofrece `GET /foundry/scenarios` en el puerto de los simuladores (8300 por defecto). El Host configura la URL base en `llm.mock_url`, por ejemplo `http://127.0.0.1:8300/foundry`. No se necesita otro proceso ni una clave de nube. El ejemplo independiente del puerto 8003 no participa en el chat.
 
-El simulador lee [scenarios.yaml](scenarios.yaml) al arrancar. Para usar otro archivo, configura `FRAUD_SCENARIOS_FILE` en su proceso. Usa solo frases y datos ficticios públicos: este endpoint local no requiere credenciales. Cada escenario tiene un `name` único, una lista de frases `messages` sin repetir y pasos `tools` con nombre y argumentos opcionales. No admite condicionales ni bucles.
+El simulador lee [scenarios.yaml](scenarios.yaml) al arrancar. Para usar otro archivo, configura `FRAUD_SCENARIOS_FILE` en su proceso. Usa solo frases y datos ficticios públicos: este endpoint local no requiere credenciales. Cada escenario tiene un `name` único, una lista de frases `messages` sin repetir y pasos `tools` con nombre y argumentos opcionales. Las frases respetan el límite del formulario (500 unidades UTF-16). No admite condicionales ni bucles.
 
 La referencia `${get_transactions.transactions}` ocupa todo el valor del argumento. El Host toma el campo del resultado de esa lectura en la ejecución actual y conserva su tipo, incluida la lista vacía. Cada herramienta aparece como máximo una vez en la secuencia. Una referencia ausente o incompatible detiene el recorrido antes de la siguiente llamada. Consulta las [reglas de lectura del Host](../mcp-host/README.md#personalizar-los-ejemplos).
 

@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock
 import httpx
 import pytest
 
-from mcp_host.features.duplicate_charge.agent import Agent, Stage, build_agent
+from mcp_host.features.duplicate_charge.agent import ModelAgent, Stage, build_agent
 from mcp_host.settings import LlmSettings
 from mcp_host.shared.errors import Failure
 
@@ -24,9 +24,9 @@ async def test_proposal_cannot_skip_a_stage_add_arguments_or_order_a_write(outpu
     provider = AsyncMock()
     provider.propose.return_value = output
     with pytest.raises(Failure, match="upstream_unavailable"):
-        await Agent(provider).propose(Stage.START)
+        await ModelAgent(provider).propose(Stage.START)
     with pytest.raises(Failure, match="forbidden"):
-        await Agent(provider).propose("user-controlled")
+        await ModelAgent(provider).propose("user-controlled")
     provider.propose.assert_awaited_once()
 
 
@@ -51,6 +51,7 @@ async def test_ollama_receives_only_read_stages_and_no_inherited_credentials():
         cookies={"session": "private"}, auth=("advisor", "private"),
     ) as http:
         agent = build_agent(settings, http)
+        assert await agent.scenarios() is None
         for stage in Stage:
             assert await agent.propose(stage) == stage.value[0]
     assert len(requests) == 4
@@ -97,4 +98,6 @@ async def test_scenario_outage_cannot_trigger_automatic_model_selection():
             await agent.scenarios()
         with pytest.raises(Failure, match="forbidden"):
             await agent.propose(Stage.START)
+        assert await agent.propose(Stage.PAIR_SELECTED) == "verify_payment"
+        assert await agent.propose(Stage.PAYMENT_CHECKED) == "summarize_case"
     assert calls == [("GET", "http://127.0.0.1:8300/foundry/scenarios")]

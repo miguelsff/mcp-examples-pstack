@@ -83,6 +83,18 @@ async def test_unknown_phrase_offers_the_available_examples_without_a_tool_call(
         assert "899.00" in chosen.json()["message"]
 
 
+async def test_every_suggestion_fits_the_browser_limit_in_utf16_units(chat, customers):
+    async with chat() as client:
+        for size, status in [(498, 200), (499, 503)]:
+            phrase = "a" * size + "💳"
+            query = scenario(READ) | {"messages": [phrase]}
+            customers.overrides[FOUNDRY] = JSONResponse({"scenarios": [query]})
+            examples = await client.get(EXAMPLES)
+            assert examples.status_code == status
+            if status == 200:
+                assert examples.json() == {"messages": [phrase]}
+
+
 async def test_a_clarification_is_not_a_new_scenario_start(chat, customers):
     async with chat("cliente-b") as client:
         start = await client.post(MESSAGES, json={"text": "Me cobraron dos veces"})

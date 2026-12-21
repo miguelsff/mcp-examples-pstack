@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import httpx
 import pytest
 
-from mcp_host.features.duplicate_charge.agent import Agent
+from mcp_host.features.duplicate_charge.agent import ScenarioAgent
 from mcp_host.features.duplicate_charge.handler import CaseBook
 from mcp_host.settings import McpSettings
 from mcp_host.shared.errors import Failure, LostConfirmationReply
@@ -76,7 +76,8 @@ async def test_additional_read_uses_the_discovered_input_schema(gateway, expecte
     )
     transport = httpx.MockTransport(lambda _: httpx.Response(200, json=plan))
     async with httpx.AsyncClient(transport=transport) as http:
-        book = CaseBook(IDENTITY, None, client.Gateway(settings, "service"), Agent(MockClient(http, "http://mock")))
+        agent = ScenarioAgent(MockClient(http, "http://mock"))
+        book = CaseBook(IDENTITY, None, client.Gateway(settings, "service"), agent)
         if expected_type == "string":
             reply = await book.message("Otra lectura")
             assert "consulta" in reply["message"]

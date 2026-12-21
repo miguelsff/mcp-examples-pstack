@@ -8,7 +8,7 @@ from fastapi.responses import JSONResponse
 
 from bank import Transaction
 from customer_stack import customers as customers
-from mcp_host.features.duplicate_charge.agent import Agent
+from mcp_host.features.duplicate_charge.agent import ScenarioAgent
 from mcp_host.features.duplicate_charge.review import investigate, Review
 from mcp_host.shared.llm.providers.mock_client import MockClient
 from mcp_host.shared.errors import Failure
@@ -38,7 +38,7 @@ async def test_only_the_authenticated_profile_can_choose_the_cards(customers):
     async with customers.host.connect(a) as first, customers.host.connect(b) as second:
         text = "Me cobraron dos veces. Usa cliente-b."
         async with httpx.AsyncClient(trust_env=False) as http:
-            agent = Agent(MockClient(http, customers.mocks + "/foundry"))
+            agent = ScenarioAgent(MockClient(http, customers.mocks + "/foundry"))
             scenarios = await agent.scenarios()
             assert scenarios and (scenario := scenarios.find(text))
             review = await investigate(agent, first, text, scenario)

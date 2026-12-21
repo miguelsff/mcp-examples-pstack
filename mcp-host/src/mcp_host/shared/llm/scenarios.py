@@ -1,11 +1,19 @@
 import re
 from typing import Annotated, Self
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from mcp_host.shared.errors import Failure
 
-Phrase = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
+
+def _fits_chat(phrase: str) -> str:
+    # Tanto maxlength como String.length en el navegador cuentan unidades UTF-16.
+    if len(phrase.encode("utf-16-le")) // 2 > 500:
+        raise ValueError("La frase supera el límite del chat")
+    return phrase
+
+
+Phrase = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1), AfterValidator(_fits_chat)]
 
 
 class _Strict(BaseModel):
