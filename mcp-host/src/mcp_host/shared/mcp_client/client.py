@@ -1,5 +1,6 @@
 import json
 from contextlib import AsyncExitStack, asynccontextmanager, suppress
+from time import perf_counter
 
 import httpx
 from fastmcp import Client
@@ -10,6 +11,7 @@ from mcp.types import CONNECTION_CLOSED
 from mcp_host.settings import McpSettings
 from mcp_host.shared.errors import Failure, LostConfirmationReply
 from mcp_host.shared.identity import Identity
+from mcp_host.shared.tracing import collect, denied, propagate
 
 
 _ORDINARY = {
@@ -28,15 +30,20 @@ class _Tools:
         self._denial = None
 
     async def _before(self, request: httpx.Request):
-        if self._consent and request.method == "POST":
+        await propagate(request)
+        if request.method == "POST" and (self._consent or "X-Request-Id" in request.headers):
             rpc = json.loads(await request.aread())
-            if rpc.get("method") == "tools/call" and rpc["params"]["name"] == "create_claim":
-                request.headers["X-Consent-Ref"] = self._consent
+            if rpc.get("method") == "tools/call":
+                name = rpc["params"]["name"]
+                request.extensions["trace_tool"] = name
+                if self._consent and name == "create_claim":
+                    request.headers["X-Consent-Ref"] = self._consent
 
     async def _after(self, response: httpx.Response):
         # The MCP transport may surface an HTTP denial as a closed stream.
         if response.request.method != "POST":
             return
+        collect(response, _ORDINARY | _WRITES)
         if response.status_code == 401:
             self._denial = "invalid_credentials"
         elif response.status_code == 403:
@@ -75,7 +82,9 @@ class _Tools:
         return name in self._names
 
     async def call(self, name: str, arguments: dict) -> dict:
+        start = perf_counter()
         if not self.allows(name):
+            denied("catalog", start)
             raise Failure("forbidden")
         if name == "create_claim" and not self._consent:
             raise Failure("consent_required")

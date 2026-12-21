@@ -1,3 +1,4 @@
+import logging
 import os
 from contextlib import contextmanager
 from datetime import date
@@ -12,6 +13,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, field_validator
 
 import opa
+from telemetry import trace_request
 from cas import Approval, Authority
 from cas.models import (
     ASSIGNMENTS, Confirmation, Consent, Decision, Exchange, Failure, Input,
@@ -70,6 +72,7 @@ def create_app(*, advisor: str = "A01", security_only: bool = False,
     app = FastAPI(
         openapi_url=None, redirect_slashes=False, dependencies=[Depends(validate_request)]
     )
+    app.middleware("http")(trace_request)
 
     @app.exception_handler(RequestValidationError)
     @app.exception_handler(Failure)
@@ -127,6 +130,7 @@ def create_app(*, advisor: str = "A01", security_only: bool = False,
                 if data.action == "call" and data.tool == "create_claim":
                     session.check_consent(ref, data.pair)
             except Failure:
+                request.state.decision = "hidden" if data.action == "list" else "denied"
                 return {"allow": False}
             return {"allow": True}
 
@@ -255,4 +259,5 @@ def create_app(*, advisor: str = "A01", security_only: bool = False,
 
 
 if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO)
     uvicorn.run(create_app(), host="127.0.0.1", port=port(), workers=1, access_log=False)

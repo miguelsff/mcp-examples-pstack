@@ -1,3 +1,4 @@
+import logging
 from contextlib import asynccontextmanager
 
 import httpx
@@ -11,6 +12,7 @@ from mcp_gateway.settings import Settings, load_settings
 from mcp_gateway.shared.clients import Policy
 from mcp_gateway.shared.proxy import Proxy, Session, read_message
 from mcp_gateway.shared.security import Credentials
+from mcp_gateway.shared.tracing import Trace
 
 
 async def reject(request: Request, exc: HTTPException) -> Response:
@@ -62,32 +64,47 @@ def create_app(
         proxy: Proxy = app.state.proxy
         proxy.check_session(method, request.headers.get("mcp-session-id"), session)
         headers = {"authorization": request.headers["authorization"], "x-attention-id": attention}
+        trace = Trace.from_host(request, local=settings.profile != "prod")
+        if trace.request_id:
+            headers["X-Request-Id"] = trace.request_id
         if "x-consent-ref" in request.headers:
             if method != "tools/call":
                 raise HTTPException(403, "forbidden")
             headers["x-consent-ref"] = request.headers["x-consent-ref"]
         policy = Policy(
             proxy.client, settings.security,
-            {**headers, "x-service-authorization": credentials.mocks}, attention,
+            {**headers, "x-service-authorization": credentials.mocks}, attention, trace,
         )
         allowed: set[str] = set()
-        if method == "tools/call":
-            await authorize_call(policy, identity, params)
-        else:
-            await policy.introspect(identity)
-            if method == "tools/list":
-                allowed = await visible_tools(policy, identity, params)
+        try:
+            if method == "tools/call":
+                with trace.check("Gateway", "authorize"):
+                    await authorize_call(policy, identity, params)
+            elif method == "tools/list":
+                with trace.check("Gateway", "tools/list"):
+                    await policy.introspect(identity)
+                    allowed = await visible_tools(policy, identity, params)
+            else:
+                await policy.introspect(identity)
+        except HTTPException as error:
+            return trace.publish(await reject(request, error))
         headers["x-service-authorization"] = credentials.server
         try:
-            return await proxy.forward(request, headers, message, session, allowed)
+            response = await proxy.forward(request, headers, message, session, allowed)
         except (httpx.HTTPError, TimeoutError):
             raise HTTPException(503, "upstream_unavailable") from None
+        if method in ("tools/call", "tools/list"):
+            return trace.publish(response)
+        return response
 
     return app
 
 
 if __name__ == "__main__":
     config = load_settings()
+    logging.basicConfig(level=config.logging.level)
+    for name in ("httpx", "httpcore"):
+        logging.getLogger(name).setLevel(logging.WARNING)
     uvicorn.run(
         create_app(config), host=config.http.host, port=config.http.port,
         log_level=config.logging.level.lower(), proxy_headers=False, access_log=False,

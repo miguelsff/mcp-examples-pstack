@@ -3,6 +3,7 @@ from dataclasses import dataclass
 import httpx
 
 from mcp_server.shared.errors import Failure, dependency_failure
+from mcp_server.shared.tracing import Trace
 
 from .identity import Identity
 
@@ -13,12 +14,18 @@ class CAS:
     issuer: str
     service: str
     identity: Identity
+    trace: Trace
     context_timeout: float | None = None
 
     async def _post(self, path: str, body: dict) -> dict:
+        with self.trace.step("CAS", path):
+            return await self._request(path, body)
+
+    async def _request(self, path: str, body: dict) -> dict:
         headers = {
             "Authorization": f"Bearer {self.identity.bearer}",
             "X-Service-Authorization": self.service,
+            "X-Request-Id": self.trace.request_id,
         }
         if self.identity.consent and path in ("introspect", "exchange"):
             headers["X-Consent-Ref"] = self.identity.consent

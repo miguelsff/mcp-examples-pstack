@@ -1,0 +1,21 @@
+#advisor:not([hidden]) + #traces { display: none }
+#conversation:has(+ #advisor[hidden]) { grid-column: auto }
+.trace-controls { display: grid; gap: 6px; padding: 16px 20px; font-size: 13px; color: var(--muted) }
+#trace-select { width: 100%; min-width: 0; padding: 9px; color: var(--ink); background: white;
+  font: inherit; font-weight: 600; border: 1px solid var(--border); border-radius: 9px }
+#trace-id, #trace-end { overflow-wrap: anywhere }
+#trace-end { color: var(--green); font-weight: 600 }
+#trace-steps { flex: 1 1 0; min-height: 230px; list-style: none; overflow: auto; margin: 0;
+  padding: 0 20px 15px; scrollbar-width: thin; font-size: 14px; font-variant-numeric: tabular-nums }
+#trace-steps li { display: grid; grid-template-columns: 1fr auto; gap: 1px 8px;
+  border-top: 1px solid var(--border); padding: 10px 0; overflow-wrap: anywhere }
+#trace-steps small { color: var(--muted); font-size: 13px }
+#trace-steps li > :nth-child(even) { text-align: right }
+#trace-steps span { color: var(--green); font-size: 13px; font-weight: 600 }
+#trace-steps [data-result="hidden"] span { color: var(--muted) }
+#traces :is([data-result="denied"], [data-result="error"]) { color: #a72437 }
+#traces :is([data-result="denied"], [data-result="error"]) span { color: inherit }
+@media (max-width: 800px) {
+  #traces { height: min(560px, 85svh) }
+  #trace-steps { min-height: 0 }
+}

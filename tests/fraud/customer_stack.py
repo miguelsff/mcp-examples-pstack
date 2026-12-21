@@ -59,6 +59,7 @@ class Customers:
         self.passwords = passwords
         self.requests = []
         self.bank_reads = []
+        self.received = []
         self.overrides = {}
         self.delay = {}
         self.products = {"CUS-0001": {"CARD-0001"}, "CUS-0002": {"CARD-0002"}}
@@ -67,6 +68,7 @@ class Customers:
         return await self.cas.login(username, self.passwords[username])
 
     async def observe(self, request, call_next):
+        self.received.append((request.url.path, request.headers.get("X-Request-Id")))
         path = request.url.path
         if path in ("/cas/exchange/mcp", "/cas/context", "/cas/exchange", "/bank/transactions"):
             token = request.headers["authorization"].removeprefix("Bearer ")

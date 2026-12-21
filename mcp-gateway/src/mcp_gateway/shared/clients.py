@@ -5,6 +5,7 @@ from fastapi import HTTPException
 
 from mcp_gateway.settings import SecuritySettings
 from mcp_gateway.shared.security import Identity
+from mcp_gateway.shared.tracing import Trace
 
 
 @dataclass(repr=False)
@@ -13,6 +14,7 @@ class Policy:
     settings: SecuritySettings
     headers: dict[str, str]
     attention: str
+    trace: Trace
 
     async def _post(self, url: str, **fields) -> dict:
         request = httpx.Request(
@@ -37,20 +39,24 @@ class Policy:
         raise HTTPException(503, "dependency_unavailable")
 
     async def introspect(self, identity: Identity, **context):
-        result = await self._post(f"{self.settings.cas_url}/introspect", **context)
-        if result.get("active") is False:
-            raise HTTPException(401, "invalid_credentials")
-        if result.get("active") is not True or not {"sub", "sid", "attention_id"} <= result.keys():
-            raise HTTPException(503, "dependency_unavailable")
-        if (result["sub"], result["sid"], result["attention_id"]) != (
-            identity.sub, identity.sid, self.attention
-        ):
-            raise HTTPException(403, "forbidden")
+        with self.trace.check("CAS", "introspect"):
+            result = await self._post(f"{self.settings.cas_url}/introspect", **context)
+            if result.get("active") is False:
+                raise HTTPException(401, "invalid_credentials")
+            if result.get("active") is not True or not {"sub", "sid", "attention_id"} <= result.keys():
+                raise HTTPException(503, "dependency_unavailable")
+            if (result["sub"], result["sid"], result["attention_id"]) != (
+                identity.sub, identity.sid, self.attention
+            ):
+                raise HTTPException(403, "forbidden")
 
     async def allows(self, action: str, tool: str, **context) -> bool:
-        result = await self._post(
-            f"{self.settings.opa_url}/decision", action=action, tool=tool, application="host", **context
-        )
-        if type(result.get("allow")) is not bool:
-            raise HTTPException(503, "dependency_unavailable")
-        return result["allow"]
+        with self.trace.check("OPA", action) as decision:
+            result = await self._post(
+                f"{self.settings.opa_url}/decision", action=action, tool=tool, application="host", **context
+            )
+            if type(result.get("allow")) is not bool:
+                raise HTTPException(503, "dependency_unavailable")
+            if not result["allow"]:
+                decision.result = "hidden" if action == "list" else "denied"
+            return result["allow"]

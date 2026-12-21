@@ -19,6 +19,12 @@ class API:
         *, resource: dict, body: dict | None = None, params: dict | None = None,
     ) -> T:
         token = await self.cas.exchange(self.tool, self.url, scope, **resource)
+        with self.cas.trace.step("API", scope):
+            return await self._send(method, path, result, token, body, params)
+
+    async def _send[T: BaseModel](
+        self, method: str, path: str, result: type[T], token: str, body: dict | None, params: dict | None,
+    ) -> T:
         try:
             response = await self.cas.http.request(
                 method, self.url + path, params=params, json=body,
@@ -26,6 +32,7 @@ class API:
                 headers={
                     "Authorization": f"Bearer {token}",
                     "X-Service-Authorization": self.cas.service,
+                    "X-Request-Id": self.cas.trace.request_id,
                 },
             )
             if response.status_code in (401, 403, 404, 409, 422):

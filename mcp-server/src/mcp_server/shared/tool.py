@@ -25,11 +25,13 @@ class ToolDefinition:
         if call.tool != self.name or not call.permits(self.scope):
             raise Failure("forbidden")
         if self.ownership_resource is not None:
-            resource = self.ownership_resource(arguments)
-            if not isinstance(resource, dict):
-                raise Failure("forbidden")
-            call = replace(call, products=await call.cas.products(resource))
-        return await self.handler(arguments, call)
+            with call.cas.trace.step("Server", "ownership"):
+                resource = self.ownership_resource(arguments)
+                if not isinstance(resource, dict):
+                    raise Failure("forbidden")
+                call = replace(call, products=await call.cas.products(resource))
+        with call.cas.trace.step("Server", "execute"):
+            return await self.handler(arguments, call)
 
 
 def tool[I: BaseModel, O: BaseModel, C: Call](

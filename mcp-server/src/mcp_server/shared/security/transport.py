@@ -1,6 +1,5 @@
 import logging
 from time import perf_counter, time
-from uuid import uuid4
 
 import httpx
 from pydantic import ValidationError
@@ -10,6 +9,7 @@ from starlette.responses import JSONResponse
 
 from mcp_server.settings import Settings
 from mcp_server.shared.tool import Catalog
+from mcp_server.shared.tracing import Trace
 
 from .cas import CAS
 from .identity import Credentials, Failure, Session
@@ -36,6 +36,7 @@ class GatewayGuard(BaseHTTPMiddleware):
         super().__init__(app)
         self.credentials = credentials
         self.issuer = str(settings.security.cas_url).rstrip("/")
+        self.local = settings.profile != "prod"
         self.context_timeout = settings.security.context_timeout_seconds
         self.tools = {tool.name: tool for tool in catalog.tools}
         self.http = http
@@ -44,11 +45,13 @@ class GatewayGuard(BaseHTTPMiddleware):
 
     async def dispatch(self, request: Request, call_next):
         started = perf_counter()
-        trace = uuid4().hex
+        trace = Trace()
         rpc_id, operation, result = None, "transport", "denied"
         failed = None
         try:
             identity = self.credentials.authenticate(request.headers, self.issuer)
+            if self.local:
+                trace.accept(request.headers.getlist("X-Request-Id"))
             session_id = request.headers.get("mcp-session-id")
             if request.method == "POST":
                 try:
@@ -70,7 +73,7 @@ class GatewayGuard(BaseHTTPMiddleware):
                 binding = self.sessions.get(session_id) if session_id else None
                 if not binding or binding[0] != identity.binding or binding[1] <= time():
                     raise Failure("forbidden")
-            cas = CAS(self.http, self.issuer, self.credentials.service, identity, self.context_timeout)
+            cas = CAS(self.http, self.issuer, self.credentials.service, identity, trace, self.context_timeout)
             resource = None
             if method == "tools/call":
                 params = rpc.get("params")
@@ -106,7 +109,11 @@ class GatewayGuard(BaseHTTPMiddleware):
                 (name, value) for name, value in request.scope["headers"]
                 if name.lower() not in private
             ]
-            response = await call_next(request)
+            if method == "tools/list":
+                with trace.step("Server", "tools/list"):
+                    response = await call_next(request)
+            else:
+                response = await call_next(request)
             if response.status_code == 200 and method == "initialize":
                 if new_id := response.headers.get("mcp-session-id"):
                     self.sessions[new_id] = identity.binding, identity.claims.exp
@@ -115,19 +122,23 @@ class GatewayGuard(BaseHTTPMiddleware):
             failed = request.state.error
             result = failed.code if failed else str(response.status_code)
             if result in HTTP_ERRORS or result in RPC_ERRORS:
-                return failure(result, rpc_id)
+                response = failure(result, rpc_id)
+            if method in ("tools/list", "tools/call"):
+                return trace.publish(response)
             return response
         except Failure as error:
             failed = error
             result = error.code
-            return failure(result, rpc_id)
+            trace.validation_failed(started, error)
+            return trace.publish(failure(result, rpc_id))
         finally:
             request.state.call = None
             duration = (perf_counter() - started) * 1000
             if failed:
-                logger.warning("request=%s operation=%s result=%s duration_ms=%.1f classification=%s",
-                               trace, operation, result, duration,
+                logger.warning("request=%s component=Server operation=%s result=%s "
+                               "duration_ms=%.1f classification=%s",
+                               trace.request_id, operation, result, duration,
                                "transient" if failed.transient else "permanent")
             else:
-                logger.info("request=%s operation=%s result=%s duration_ms=%.1f",
-                            trace, operation, result, duration)
+                logger.info("request=%s component=Server operation=%s result=%s duration_ms=%.1f",
+                            trace.request_id, operation, result, duration)

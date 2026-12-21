@@ -1,0 +1,189 @@
+"""Recorrido real del chat: comprobar los eventos contra las llamadas recibidas."""
+import asyncio
+import json
+import logging
+import os
+import re
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+import httpx
+import pytest
+from fastapi.responses import JSONResponse
+
+from customer_stack import customers as customers
+from mcp_host.main import create_app
+from mcp_host.settings import load_settings
+
+pytestmark = pytest.mark.asyncio
+
+
+@asynccontextmanager
+async def chat(customers, name="cliente-a"):
+    settings = load_settings()
+    settings.security.cas_url = customers.mocks + "/cas"
+    settings.mcp.gateway_url = customers.gateway
+    origin = f"http://{settings.http.host}:{settings.http.port}"
+    app = create_app(settings)
+    async with (
+        app.router.lifespan_context(app),
+        httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=origin,
+                          headers={"Origin": origin}) as client,
+    ):
+        session = await client.post("/api/session", json={
+            "username": name, "password": customers.passwords[name],
+        })
+        session.raise_for_status()
+        client.headers["X-CSRF-Token"] = session.json()["csrf_token"]
+        yield client
+
+
+async def query(client):
+    return await client.post("/api/chat/messages", json={"text": "Me cobraron dos veces"})
+
+
+def steps(response):
+    return json.loads(response.headers["X-Trace-Steps"])
+
+
+async def test_opa_denial_ends_at_gateway_before_execution(customers, tmp_path, monkeypatch):
+    # Permitir descubrimiento y exigir un recurso ausente solo en la invocación.
+    policy = tmp_path / "access.yaml"
+    policy.write_text("""tools:
+  get_transactions:
+    roles: [customer_claims]
+    applications: [host]
+    environments: [test]
+    scope: transactions:read
+    resource: pair
+""", encoding="utf-8")
+    monkeypatch.setenv("OPA_POLICY_FILE", str(policy))
+    async with chat(customers) as client:
+        customers.requests.clear()
+        denied = await query(client)
+    assert denied.status_code == 403 and denied.json() == {"code": "forbidden"}
+    assert customers.requests == []
+    route = steps(denied)
+    assert route[-2][:2] == ["OPA", "call"]
+    assert route[-1][:2] == ["Gateway", "authorize get_transactions"]
+    assert [step[3] for step in route[-2:]] == ["denied", "denied"]
+    assert not any(c == "Server" and op != "tools/list" for c, op, *_ in route)
+    assert not any(c == "Bank" for c, *_ in route)
+
+
+async def test_each_authorized_read_has_an_observed_service_call(customers):
+    async with chat(customers) as client:
+        customers.requests.clear()
+        response = await query(client)
+    response.raise_for_status()
+    route = steps(response)
+    assert route[0][:2] == ["Host", "messages"]
+    assert all(result in {"ok", "hidden"} and 0 <= duration < 30000
+               for _, _, duration, result in route)
+    operations = [(component, op) for component, op, *_ in route]
+    assert ("Gateway", "tools/list") in operations
+    assert ("Server", "tools/list") in operations
+    start = operations.index(("Gateway", "authorize get_transactions"))
+    assert operations[start - 1:start + 7] == [
+        ("OPA", "call"), ("Gateway", "authorize get_transactions"),
+        ("CAS", "introspect"), ("CAS", "context"), ("Server", "ownership get_transactions"),
+        ("CAS", "exchange"), ("Bank", "read"), ("Server", "execute get_transactions"),
+    ]
+    assert operations.count(("Bank", "read")) == len(customers.bank_reads) > 0
+    assert operations.count(("CAS", "context")) == sum(
+        path == "/cas/context" for path, *_ in customers.requests
+    )
+    assert ("Payments", "verify") in operations
+    assert operations[-1] == ("Server", "execute summarize_case")
+
+
+async def test_ownership_denial_ends_at_server_after_gateway_allows_call(customers):
+    async with chat(customers) as client:
+        customers.products["CUS-0001"].clear()
+        customers.requests.clear()
+        response = await query(client)
+    assert response.status_code == 403
+    assert [path for path, *_ in customers.requests] == ["/cas/context"]
+    route = steps(response)
+    assert [(c, op, result) for c, op, _, result in route[-4:]] == [
+        ("Gateway", "authorize get_transactions", "ok"), ("CAS", "introspect", "ok"),
+        ("CAS", "context", "ok"), ("Server", "ownership get_transactions", "denied"),
+    ]
+    assert not any(op.startswith("execute") for _, op, *_ in route)
+
+
+async def test_simultaneous_chats_are_correlated_in_panel_logs_and_services(customers, caplog):
+    caplog.set_level(logging.INFO)
+    customers.delay["/cas/context"] = .05
+    async with chat(customers) as a, chat(customers, "cliente-b") as b:
+        customers.products["CUS-0002"].clear()
+        customers.received.clear()
+        ok, denied = await asyncio.gather(query(a), query(b))
+    assert (ok.status_code, denied.status_code) == (200, 403)
+    first, second = (response.headers["X-Request-Id"] for response in (ok, denied))
+    assert first != second
+    assert {rid for _, rid in customers.received} == {first, second}
+    assert all(rid == first for path, rid in customers.received if path.startswith("/bank/"))
+    for response in (ok, denied):
+        rid = response.headers["X-Request-Id"]
+        assert re.fullmatch("[a-f0-9]{32}", rid)
+        records = [line for line in caplog.messages if f"request={rid}" in line]
+        for component, operation, _, result in steps(response):
+            assert any(f"component={component} " in line and
+                       f"operation={operation} " in line and f"result={result} " in line
+                       and "duration_ms=" in line for line in records), (component, operation)
+    assert ("Bank", "read") in [(c, o) for c, o, *_ in steps(ok)]
+    assert not any(c == "Bank" for c, *_ in steps(denied))
+
+
+async def test_each_process_logs_only_safe_metadata_even_on_failures(customers, caplog):
+    caplog.set_level(logging.INFO)
+    prompt = (Path(__file__).resolve().parents[2] /
+              "mcp-server/src/mcp_server/features/summarize_case/prompt.md").read_text("utf-8").strip()
+    async with chat(customers) as client:
+        client.headers["X-Request-Id"] = "SENSITIVE-INPUT"
+        ok = await query(client)
+        ok.raise_for_status()
+        customers.overrides["/bank/transactions"] = JSONResponse({
+            "detail": "CLIENTE-PRIVADO", "prompt": prompt, "Authorization": "Bearer TOKEN-PRIVADO",
+            "transactions": [{"transaction_id": "MOV-PRIVADO", "amount": "-147.52"}],
+        }, status_code=503, headers={"X-Server-Steps": "SENSITIVE-INPUT"})
+        failed = await query(client)
+    assert failed.status_code == 503
+    assert failed.json() == {"code": "upstream_unavailable"}
+    assert steps(failed)[-1][1::2] == ["execute get_transactions", "error"]
+    emitted = str(ok.headers) + str(failed.headers) + failed.text + caplog.text
+    secrets = [value for key, value in os.environ.items()
+               if key.startswith("FRAUD_") and key.endswith(("_TOKEN", "_PASSWORD"))]
+    for marker in [*secrets, prompt, "TOKEN-PRIVADO", "SENSITIVE-INPUT", "CLIENTE-PRIVADO",
+                   "MOV-PRIVADO", "-147.52", "Me cobraron dos veces", "CUS-0001", "CARD-0001",
+                   "MOV-1002", "Electro Perú", "-899.00", "eyJ", client.headers["X-CSRF-Token"]]:
+        assert marker not in emitted
+    for response in (ok, failed):
+        rid = response.headers["X-Request-Id"]
+        emitters = {entry.name.split(".")[0] for entry in caplog.records
+                    if f"request={rid}" in entry.getMessage()}
+        assert {"mcp_host", "mcp_gateway", "mcp_server", "simulators"} <= emitters
+
+
+async def test_unavailable_policy_is_not_shown_as_a_permission_denial(customers):
+    customers.overrides["/opa/decision"] = JSONResponse({"private": "OPA-SECRET"}, status_code=503)
+    async with chat(customers) as client:
+        response = await query(client)
+    assert response.status_code == 503
+    route = steps(response)
+    assert route[-2][0] == "OPA" and route[-2][-1] == "error"
+    assert route[-1][:2] == ["Gateway", "tools/list"] and route[-1][-1] == "error"
+    assert "OPA-SECRET" not in str(route)
+    assert not customers.bank_reads
+
+
+async def test_hidden_tool_stops_in_host_without_a_gateway_call(customers):
+    customers.overrides["/opa/decision"] = JSONResponse({"allow": False})
+    async with chat(customers) as client:
+        response = await query(client)
+    assert response.status_code == 403
+    route = steps(response)
+    assert route[-1][:2] == ["Host", "catalog"] and route[-1][-1] == "denied"
+    assert not any(c == "OPA" and op == "call" for c, op, *_ in route)
+    assert not customers.bank_reads

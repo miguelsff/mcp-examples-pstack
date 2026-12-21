@@ -1,0 +1,110 @@
+"""Diagnóstico efímero del chat local. Nunca recibir parámetros ni textos de errores."""
+import json
+import logging
+from collections import deque
+from contextvars import ContextVar
+from dataclasses import dataclass, field
+from time import perf_counter
+from uuid import uuid4
+
+import httpx
+from fastapi import Request
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass
+class Trace:
+    request_id: str = field(default_factory=lambda: uuid4().hex)
+    # Acotar la cabecera sin descartar el último paso (incluido un rechazo).
+    steps: deque = field(default_factory=lambda: deque(maxlen=96))
+
+
+_current: ContextVar[Trace | None] = ContextVar("chat_trace", default=None)
+_CHAT = {"/api/chat/messages": "messages", "/api/chat/consent": "consent"}
+_OPERATIONS = {
+    "Gateway": {"authorize", "tools/list"},
+    "OPA": {"list", "call"},
+    "CAS": {"introspect", "context", "exchange"},
+    "Server": {"tools/list", "validate", "ownership", "execute"},
+    "API": {"bank:read", "bank:claims:create", "bank:claims:read", "bank:reverse",
+            "payments:verify", "messages:send", "messages:read"},
+}
+
+
+async def trace_chat(request: Request, call_next):
+    operation = _CHAT.get(request.scope["path"])
+    if not operation or request.method != "POST":
+        return await call_next(request)
+    trace = Trace()
+    token = _current.set(trace)
+    start = perf_counter()
+    try:
+        response = await call_next(request)
+        duration = round((perf_counter() - start) * 1000, 2)
+        result = "ok" if response.status_code < 400 else "denied" if response.status_code < 500 else "error"
+        steps = [("Host", operation, duration, result), *trace.steps]
+        for component, op, ms, outcome in steps:
+            logger.info("request=%s component=%s operation=%s result=%s duration_ms=%.2f",
+                        trace.request_id, component, op, outcome, ms)
+        response.headers["X-Request-Id"] = trace.request_id
+        response.headers["X-Trace-Steps"] = json.dumps(steps, separators=(",", ":"))
+        return response
+    finally:
+        _current.reset(token)
+
+
+def denied(operation: str, start: float):
+    if trace := _current.get():
+        trace.steps.append(("Host", operation, round((perf_counter() - start) * 1000, 2), "denied"))
+
+
+async def propagate(request: httpx.Request):
+    if trace := _current.get():
+        request.headers["X-Request-Id"] = trace.request_id
+        request.extensions["trace_start"] = perf_counter()
+
+
+async def service_call(response: httpx.Response):
+    trace = _current.get()
+    if not trace:
+        return
+    operation = {
+        "/cas/introspect": ("CAS", "introspect"),
+        "/cas/consents": ("CAS", "consents"),
+        "/foundry/scenarios": ("Foundry", "scenarios"),
+    }.get(response.request.url.path)
+    if operation:
+        elapsed = (perf_counter() - response.request.extensions["trace_start"]) * 1000
+        result = "ok" if response.is_success else "denied" if response.status_code in (401, 403) else "error"
+        trace.steps.append((*operation, round(elapsed, 2), result))
+
+
+def collect(response: httpx.Response, tools: set[str]):
+    trace = _current.get()
+    if not trace or "X-Gateway-Steps" not in response.headers:
+        return
+    name = response.request.extensions.get("trace_tool")
+    for header in ("X-Gateway-Steps", "X-Server-Steps"):
+        _append(trace, response.headers.get(header, "[]"), name if name in tools else None)
+
+
+def _append(trace: Trace, header: str, tool: str | None):
+    # No propagar cabeceras de otra aplicación al navegador. Proyectar cada campo.
+    try:
+        events = json.loads(header)
+        for component, operation, duration, result in events:
+            if operation not in _OPERATIONS.get(component, set()):
+                continue
+            if type(duration) not in (int, float) or not 0 <= duration < 3600000:
+                continue
+            if result not in ("ok", "denied", "error", "hidden"):
+                continue
+            if component == "API":
+                service, operation = operation.split(":", 1)
+                component = service.title()
+            if component in ("Gateway", "Server") and operation != "tools/list" and tool:
+                operation += " " + tool
+            trace.steps.append((component, operation, duration, result))
+    except (ValueError, TypeError, RecursionError):
+        pass

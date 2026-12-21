@@ -1,3 +1,4 @@
+import logging
 import os
 import re
 import time
@@ -20,6 +21,7 @@ from mcp_host.shared.errors import Failure
 from mcp_host.shared.mcp_client.client import Gateway
 from mcp_host.shared.security.cas import CAS
 from mcp_host.shared.security.sessions import Session, Sessions
+from mcp_host.shared.tracing import propagate, service_call, trace_chat
 
 COOKIE = "channel_session"
 UI_DIRECTORY = Path(__file__).parent / "features" / "duplicate_charge" / "ui"
@@ -27,6 +29,8 @@ ASSET_TYPES = {
     "app.js": "text/javascript",
     "api.js": "text/javascript",
     "chat.js": "text/javascript",
+    "traces.js": "text/javascript",
+    "traces.css": "text/css",
     "advisor.js": "text/javascript",
     "styles.css": "text/css",
     "mark.svg": "image/svg+xml",
@@ -113,7 +117,10 @@ def create_app(settings: Settings | None = None, *, sessions: Sessions | None = 
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        async with httpx.AsyncClient(timeout=settings.mcp.timeout_seconds, trust_env=False) as http:
+        async with httpx.AsyncClient(
+            timeout=settings.mcp.timeout_seconds, trust_env=False,
+            event_hooks={"request": [propagate], "response": [service_call]},
+        ) as http:
             app.state.sessions = sessions or build_sessions(settings, http)
             try:
                 yield
@@ -143,6 +150,8 @@ def create_app(settings: Settings | None = None, *, sessions: Sessions | None = 
         lifespan=lifespan, openapi_url=None, redirect_slashes=False,
         dependencies=[Depends(validate_request)],
     )
+    if not secure:
+        app.middleware("http")(trace_chat)
 
     def clear_cookie(response: Response) -> None:
         response.delete_cookie(COOKIE, httponly=True, secure=secure, samesite="strict")
@@ -244,6 +253,9 @@ def create_app(settings: Settings | None = None, *, sessions: Sessions | None = 
 
 if __name__ == "__main__":
     config = load_settings()
+    logging.basicConfig(level=config.logging.level)
+    for name in ("httpx", "httpcore", "mcp", "fastmcp"):
+        logging.getLogger(name).setLevel(logging.WARNING)
     uvicorn.run(
         create_app(config), host=config.http.host, port=config.http.port,
         log_level=config.logging.level.lower(), proxy_headers=False, access_log=False,
