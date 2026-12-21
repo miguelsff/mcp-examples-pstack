@@ -25,12 +25,16 @@ def steps(response):
     return json.loads(response.headers["X-Trace-Steps"])
 
 
+@pytest.mark.parametrize("prefix", ["", "/demo"])
 @pytest.mark.parametrize("path,component,operation", [
     ("/foundry/scenarios", "Foundry", "scenarios"),
     ("/cas/introspect", "CAS", "introspect"),
     ("/cas/consents", "CAS", "consents"),
 ])
-async def test_timeout_records_one_failed_service_attempt(customers, monkeypatch, tmp_path, path, component, operation):
+async def test_timeout_records_one_failed_service_attempt(
+    customers, monkeypatch, tmp_path, path, component, operation, prefix,
+):
+    customers.mocks += prefix
     copyfile(ROOT / "mcp-host/config/application-test.yaml", tmp_path / "application-test.yaml")
     (tmp_path / "application.yaml").write_text(
         "http: {port: 8000}\nmcp: {timeout_seconds: 0.5, scenario_reads: [get_transactions, detect_duplicates]}\n"

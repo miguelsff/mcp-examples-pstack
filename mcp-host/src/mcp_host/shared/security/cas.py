@@ -34,7 +34,8 @@ class CAS:
             headers["Authorization"] = f"Bearer {bearer}"
         try:
             request = httpx.Request("POST", f"{self._url}/{action}", headers=headers, json=body)
-            response = await service_call(self._http, request)
+            operation = ("CAS", action) if action in {"introspect", "consents"} else None
+            response = await service_call(self._http, request, operation)
             data = response.json()
             if isinstance(data, dict):
                 if response.status_code == 200:

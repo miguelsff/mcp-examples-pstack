@@ -95,13 +95,10 @@ async def propagate(request: httpx.Request):
         request.headers["X-Request-Id"] = trace.request_id
 
 
-async def service_call(http: httpx.AsyncClient, request: httpx.Request) -> httpx.Response:
+async def service_call(
+    http: httpx.AsyncClient, request: httpx.Request, operation: tuple[str, str] | None,
+) -> httpx.Response:
     trace = _current.get()
-    operation = {
-        "/cas/introspect": ("CAS", "introspect"),
-        "/cas/consents": ("CAS", "consents"),
-        "/foundry/scenarios": ("Foundry", "scenarios"),
-    }.get(request.url.path)
     start = perf_counter()
     result = "error"
     try:
