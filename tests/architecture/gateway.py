@@ -64,12 +64,12 @@ class Gateway:
         assert request.url.path == "/opa/decision"
         decision = Decision.model_validate_json(request.content)
         try:
-            opa.authorize(decision, token, Assignment("user", "context", "", ""), None, None)
+            opa.authorize(decision, token, Assignment("context", "user", ""), None, None)
         except Failure:
             return httpx.Response(200, json={"allow": False})
         return httpx.Response(200, json={"allow": True})
 
-    async def connect(self, permissions, *, role="advisor"):
+    async def connect(self, permissions, *, role="customer_claims"):
         now = int(time.time())
         token = jwt.encode({
             "iat": now, "exp": now + 300, "iss": "http://127.0.0.1:8300/cas",

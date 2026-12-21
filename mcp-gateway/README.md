@@ -26,19 +26,6 @@ Con las dependencias de desarrollo de `mcp-server`, ejecuta `python -m pytest te
 
 Con el entorno de `mcp-server`, ejecuta desde la raíz `python -m pytest -q -c mcp-server/pyproject.toml tests/fraud/test_customer_catalog.py`. A descubre cinco operaciones y B cuatro. La [prueba de publicación y autorización](../contracts/fraud/README.md#catálogo-de-clientes) comprueba que las llamadas denegadas no lleguen al Server.
 
-## Regresión aislada del asesor
-
-Desde la raíz del repositorio en PowerShell, con los cuatro entornos de Python 3.13 [preparados](../docs/fraud/README.md), ejecuta la prueba local.
-
-```powershell
-.\mcp-host\.venv\Scripts\python.exe mcp-gateway\tests\integration\verify_stack.py --bench --opa-outage
-```
-
-En la regresión del asesor, un cliente FastMCP de prueba representa al Host. El script inicia tres procesos en puertos libres de Windows con credenciales temporales. Usa la [extensión exclusiva de pruebas](../tests/advisor/README.md), no el catálogo de la demo. Comprueba que dos confirmaciones simultáneas y un reintento dejan un solo abono de S/ 899.00 y la constancia `EXT-0001`. Al terminar cierra los procesos y elimina las credenciales.
-
-- `--bench` mide 30 muestras después de cinco llamadas de calentamiento. Comprueba los límites p95 de 100 ms para el banco, 150 ms para detectar duplicados en 100 movimientos y 120 ms adicionales para listar herramientas a través del Gateway.
-- `--opa-outage` repite el arranque con OPA inaccesible. Comprueba que el Gateway responde 503 mientras CAS, el Server y el banco siguen disponibles.
-
 ## Ejecutar las pruebas aisladas
 
 Desde esta carpeta, con Python 3.13, uv y la [caché preparada](../docs/fraud/README.md), ejecuta lo siguiente en PowerShell.

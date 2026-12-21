@@ -12,7 +12,6 @@ ASSETS = {
     "traces.js": "text/javascript",
     "traces.css": "text/css",
     "scenarios.js": "text/javascript",
-    "advisor.js": "text/javascript",
     "styles.css": "text/css",
     "mark.svg": "image/svg+xml",
     "cards.svg": "image/svg+xml",
@@ -25,7 +24,7 @@ def ui(tmp_path, monkeypatch):
     directory = tmp_path / "ui"
     assets = directory / "assets"
     assets.mkdir(parents=True)
-    (directory / "index.html").write_bytes(b"<!doctype html><title>Asesor</title>")
+    (directory / "index.html").write_bytes(b"<!doctype html><title>Cliente</title>")
     for name in ASSETS:
         (assets / name).write_bytes(name.encode())
     (assets / "private.json").write_bytes(PRIVATE_MARKER.encode())
@@ -102,7 +101,7 @@ async def test_static_paths_reject_aliases_and_private_content(client):
         "/assets/%2e%2e%5cprivate.json", "/assets/%252e%252e%252fprivate.json",
     ):
         expect_error(await client.get(path), 404, "not_found")
-    expect_error(await client.get("/api/advisor/cases/c1"), 401, "invalid_credentials")
+    expect_error(await client.get("/api/chat/examples"), 401, "invalid_credentials")
 
 
 @pytest.mark.asyncio
@@ -120,6 +119,6 @@ def test_public_bundle_contains_no_case_data():
     files = [directory / "index.html", *(directory / "assets" / name for name in ASSETS)]
     for asset in files:
         content = asset.read_text(encoding="utf-8")
-        for marker in ("MOV-1002", "MOV-1007", "REC-0001", "EXT-0001", "Electro Perú",
-                       "ATT-01", "4521", "18:25:08", "FRAUD_ADVISOR_PASSWORD"):
+        for marker in ("MOV-1002", "MOV-1007", "REC-0001", "Electro Perú",
+                       "ATT-01", "4521", "18:25:08", "FRAUD_CUSTOMER_A_PASSWORD"):
             assert marker not in content, (asset.name, marker)

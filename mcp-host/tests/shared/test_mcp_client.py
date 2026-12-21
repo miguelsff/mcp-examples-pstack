@@ -8,7 +8,7 @@ import pytest
 from mcp_host.features.duplicate_charge.agent import ScenarioAgent
 from mcp_host.features.duplicate_charge.handler import CaseBook
 from mcp_host.settings import McpSettings
-from mcp_host.shared.errors import Failure, LostConfirmationReply
+from mcp_host.shared.errors import Failure
 from mcp_host.shared.identity import Identity
 from mcp_host.shared.llm.providers.mock_client import MockClient
 from mcp_host.shared.mcp_client import client
@@ -16,12 +16,11 @@ from mcp_host.shared.mcp_client import client
 
 pytestmark = pytest.mark.asyncio
 
-IDENTITY = Identity("A01", "ATT-01", "ordinary", float("inf"), advisor=True)
-CUSTOMER = Identity("CUS-0001", "ATT-01", "ordinary", float("inf"))
-CLAIM = {"claim_id": "REC-0001"}
+CUSTOMER = Identity("CUS-0001", "ATT-01", "ordinary", float("inf"), "session")
+CLAIM = {"pair": {"original_id": "A", "disputed_id": "B"}}
 ORDINARY = [
     "get_transactions", "detect_duplicates", "verify_payment", "summarize_case",
-    "create_claim", "notify_customer",
+    "create_claim",
 ]
 
 
@@ -40,8 +39,7 @@ def gateway(monkeypatch):
                 "serverInfo": {"name": "gateway", "version": "1"},
             }
         elif method == "tools/list":
-            private = request.headers["authorization"] == "Bearer approval"
-            names = stub.catalog or (["reverse_transaction"] if private else ORDINARY)
+            names = stub.catalog or ORDINARY
             result = {"tools": [
                 {"name": n, "inputSchema": {"type": "object"}, **stub.schemas.get(n, {})} for n in names
             ]}
@@ -147,75 +145,45 @@ async def test_an_extra_published_tool_does_not_disable_or_expand_the_customer_s
     assert calls == ["get_transactions"]
 
 
-async def test_customers_reject_advisor_tools_and_confirmation_sessions(gateway):
-    with pytest.raises(Failure, match="forbidden"):
-        async with gateway.connect(CUSTOMER, confirmation="approval"):
-            pytest.fail("confirmation accepted for a customer")
-    assert not gateway.requests
-    with pytest.raises(Failure, match="forbidden"):
-        async with gateway.connect(CUSTOMER):
-            pytest.fail("notification accepted for a customer")
-
-
 async def test_private_headers_and_separate_sessions(gateway, caplog):
-    async with gateway.connect(IDENTITY, consent="consent-ref") as tools:
+    async with gateway.connect(CUSTOMER, consent="consent-ref") as tools:
         assert await tools.call("get_transactions", {}) == {"status": "ok"}
-        await tools.call("create_claim", {"pair": {"original_id": "A", "disputed_id": "B"}})
+        await tools.call("create_claim", CLAIM)
         with pytest.raises(Failure, match="forbidden"):
-            await tools.call("reverse_transaction", CLAIM)
-    async with gateway.connect(IDENTITY, confirmation="approval") as tools:
-        with pytest.raises(Failure, match="forbidden"):
-            await tools.call("get_transactions", {})
-        with pytest.raises(Failure, match="invalid_input"):
-            await tools.call("reverse_transaction", CLAIM | {"amount": "899.00"})
-        await tools.call("reverse_transaction", CLAIM)
-        with pytest.raises(Failure, match="forbidden"):
-            await tools.call("reverse_transaction", CLAIM)
-    async with gateway.connect(IDENTITY) as tools:
+            await tools.call("create_claim", CLAIM)
+    async with gateway.connect(CUSTOMER) as tools:
         with pytest.raises(Failure, match="consent_required"):
             await tools.call("create_claim", {})
-        await tools.call("notify_customer", CLAIM)
-
-    sessions = iter(["ordinary", "approval", "ordinary"])
     seen = []
     for headers, rpc in gateway.requests:
         method = rpc.get("method")
         name = rpc.get("params", {}).get("name")
-        if method == "initialize":
-            bearer = next(sessions)
         if method in ("initialize", "tools/list", "tools/call"):
             seen.append(name or method)
         assert headers["x-service-authorization"] == "gateway-key"
-        assert headers["x-attention-id"] == IDENTITY.attention_id
-        assert headers["authorization"] == f"Bearer {bearer}"
+        assert headers["x-attention-id"] == CUSTOMER.attention_id
+        assert headers["authorization"] == "Bearer ordinary"
         assert headers.get("x-consent-ref") == ("consent-ref" if name == "create_claim" else None)
-        if name == "reverse_transaction":
-            assert rpc["params"]["arguments"] == CLAIM
-        for secret in ("gateway-key", "approval", "ordinary", "consent-ref"):
+        for secret in ("gateway-key", "ordinary", "consent-ref"):
             assert secret not in str(rpc) + caplog.text
     assert seen == [
         "initialize", "tools/list", "get_transactions", "create_claim",
-        "initialize", "tools/list", "reverse_transaction",
-        "initialize", "tools/list", "notify_customer",
+        "initialize", "tools/list",
     ]
 
 
-async def test_mixed_credentials_and_unexpected_catalog_are_denied(gateway):
+async def test_duplicate_catalog_entries_are_denied(gateway):
+    gateway.catalog = ORDINARY + ["get_transactions"]
     with pytest.raises(Failure, match="forbidden"):
-        async with gateway.connect(IDENTITY, consent="consent-ref", confirmation="approval"):
-            pytest.fail("mixed credentials accepted")
-    assert not gateway.requests
-    gateway.catalog = ORDINARY + ["reverse_transaction"]
-    with pytest.raises(Failure, match="forbidden"):
-        async with gateway.connect(IDENTITY):
+        async with gateway.connect(CUSTOMER):
             pytest.fail("unexpected catalog accepted")
 
 
 @pytest.mark.parametrize(("error", "code"), [
     ({"error": {"code": -32003, "message": "sensitive"}}, "forbidden"),
     ({"error": {"code": -32602, "message": "sensitive"}}, "invalid_input"),
-    ({"result": {"isError": True, "content": [{"type": "text", "text": "claim_not_reversible"}]}},
-     "claim_not_reversible"),
+    ({"result": {"isError": True, "content": [{"type": "text", "text": "consent_required"}]}},
+     "consent_required"),
     ({"result": {"isError": True, "content": [{"type": "text", "text": "sensitive"}]}},
      "outcome_unknown"),
     ({"result": {"content": []}}, "outcome_unknown"),
@@ -223,8 +191,8 @@ async def test_mixed_credentials_and_unexpected_catalog_are_denied(gateway):
 async def test_only_known_errors_reach_the_caller(gateway, error, code):
     gateway.fault = lambda rpc: httpx.Response(200, json={"jsonrpc": "2.0", "id": rpc["id"], **error})
     with pytest.raises(Failure, match=f"^{code}$"):
-        async with gateway.connect(IDENTITY, confirmation="approval") as tools:
-            await tools.call("reverse_transaction", CLAIM)
+        async with gateway.connect(CUSTOMER, consent="consent-ref") as tools:
+            await tools.call("create_claim", CLAIM)
 
 
 @pytest.mark.parametrize(("fault", "code"), [
@@ -239,9 +207,7 @@ async def test_transport_never_retries_write_on_its_own(gateway, fault, code):
         return httpx.Response(503, json={"code": fault})
 
     gateway.fault = fail
-    with pytest.raises(Failure, match=f"^{code}$") as caught:
-        async with gateway.connect(IDENTITY, confirmation="approval") as tools:
-            await tools.call("reverse_transaction", CLAIM)
-    if fault == "timeout":
-        assert isinstance(caught.value, LostConfirmationReply)
+    with pytest.raises(Failure, match=f"^{code}$"):
+        async with gateway.connect(CUSTOMER, consent="consent-ref") as tools:
+            await tools.call("create_claim", CLAIM)
     assert sum(rpc.get("method") == "tools/call" for _, rpc in gateway.requests) == 1

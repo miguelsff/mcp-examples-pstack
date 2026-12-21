@@ -1,5 +1,3 @@
-#advisor:not([hidden]) + #traces { display: none }
-#conversation:has(+ #advisor[hidden]) { grid-column: auto }
 .trace-controls { display: grid; gap: 6px; padding: 16px 20px; font-size: 13px; color: var(--muted) }
 #trace-select { width: 100%; min-width: 0; padding: 9px; color: var(--ink); background: white;
   font: inherit; font-weight: 600; border: 1px solid var(--border); border-radius: 9px }

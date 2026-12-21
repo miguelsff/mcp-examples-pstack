@@ -55,11 +55,6 @@ class Consent(Verification):
     attention_id: Text
 
 
-class Confirmation(Input):
-    attention_id: Text
-    claim_id: Text
-
-
 class Introspection(Input):
     attention_id: Text | None = None
     pair: Pair | None = None
@@ -69,12 +64,11 @@ class Operation(Input):
     attention_id: Text
     tool: Text
     pair: Pair | None = None
-    claim_id: Text | None = None
 
 
 class Decision(Operation):
     action: Literal["list", "call"]
-    application: Literal["host", "inspector"] = "host"
+    application: Literal["host", "inspector"]
 
 
 class Exchange(Operation):
@@ -89,13 +83,12 @@ class Registration(Verification):
 
 @dataclass(frozen=True)
 class Assignment:
-    advisor: str
     attention: str
     customer: str
     card: str
 
 
 ASSIGNMENTS = {
-    "A01": Assignment("A01", "ATT-01", "CUS-0001", "CARD-0001"),
-    "A02": Assignment("A02", "ATT-02", "CUS-0002", "CARD-0002"),
+    "cliente-a": Assignment("ATT-01", "CUS-0001", "CARD-0001"),
+    "cliente-b": Assignment("ATT-02", "CUS-0002", "CARD-0002"),
 }

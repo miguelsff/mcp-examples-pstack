@@ -12,7 +12,7 @@ from mcp_server.shared.tool import Catalog
 from mcp_server.shared.tracing import Trace
 
 from .cas import CAS
-from .identity import Credentials, Failure, Session
+from .identity import Credentials, Failure
 
 logger = logging.getLogger(__name__)
 HTTP_ERRORS = {"invalid_credentials": 401, "dependency_unavailable": 503}
@@ -96,7 +96,7 @@ class GatewayGuard(BaseHTTPMiddleware):
                         raise Failure("consent_required")
             elif method == "tools/list":
                 operation = method
-                if isinstance(identity.claims, Session) and not identity.permits("tools:list"):
+                if not identity.permits("tools:list"):
                     raise Failure("forbidden")
             if identity.consent is not None and resource is None:
                 raise Failure("forbidden")

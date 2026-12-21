@@ -99,7 +99,7 @@ tools:
   add: {scope: 'math:add', roles: [customer_claims], applications: [host], environments: [local, test]}
 ```
 
-Las pruebas usan el ambiente `test` y admiten además el rol técnico de su cliente de prueba. En la demo, inicia una sesión nueva tras conceder un permiso. CAS limita los permisos al emitir la sesión. El chat no invoca cualquier herramienta registrada. Para ofrecer una lectura por chat, [adapta el escenario del Host](../mcp-host/README.md#personalizar-los-ejemplos).
+Las pruebas usan el ambiente `test` y autorizan la suma solo para el rol `customer_claims`. En la demo, inicia una sesión nueva tras conceder un permiso. CAS limita los permisos al emitir la sesión. El chat no invoca cualquier herramienta registrada. Para ofrecer una lectura por chat, [adapta el escenario del Host](../mcp-host/README.md#personalizar-los-ejemplos).
 
 Comprueba las decisiones por MCP con el catálogo de prueba. Estas pruebas no leen todavía tu nueva suma. Cambian el YAML temporal durante la sesión, sin reiniciar el servidor.
 
@@ -130,12 +130,16 @@ from .settings import Settings
 from .shared.security.identity import Credentials
 from .shared.tool import Catalog
 
-load_credentials = Credentials.load
+
+def load_credentials() -> Credentials:
+    return Credentials.load(roles=("customer_claims", "customer_read"))
 
 
 def build_catalog(settings: Settings, http) -> Catalog:
     return Catalog([sum_tool])
 ```
+
+   En `load_credentials` declara los roles que el Server acepta. En este ejemplo ambos clientes pueden iniciar sesión, pero solo A tiene permiso para sumar.
 
 4. Sustituye los YAML de fraude. Conserva solo las claves comunes. Para la prueba local usa estos dos archivos separados:
 
@@ -183,7 +187,7 @@ Repite el comando completo de `tests/architecture` del paso 1. Las expectativas 
 **Límite de la prueba:** la suite común sustituye el registro y las herramientas por los de prueba. No acredita por sí sola tu nueva regla. Para probar otro cálculo:
 
 1. Incorpora tu definición y sus módulos al instalador `registry` de `conftest.py`. Añade un catálogo al registro de prueba. Conserva los casos anteriores.
-2. Añade un `Case` con entradas, salidas, anotaciones, permisos, respuesta esperada y otra operación no registrada. Añade su identificador en `ids`. Ajusta los dos YAML de prueba. El cliente de pruebas usa el rol `advisor` y las sesiones de A y B usan roles de cliente.
+2. Añade un `Case` con entradas, salidas, anotaciones, permisos, respuesta esperada y otra operación no registrada. Añade su identificador en `ids`. Ajusta los dos YAML de prueba. Las pruebas usan `customer_claims` para el cliente A y `customer_read` para el cliente B.
 3. Comprueba la regla por separado. Si usas las aserciones de ejecución, conserva el contador de llamadas en el adaptador de prueba. Repite la suite completa y añade pruebas propias del paquete real.
 
 Al cambiar de dominio, sustituye también contratos, escenarios y pruebas de negocio. Para distribuir el Server, sigue [la preparación de la entrega](../mcp-server/README.md#preparar-la-entrega-manual-en-powershell) con tu configuración y las credenciales de la sección 4. La [prueba de la wheel de fraude](../tests/fraud/test_server_package.py) sirve de referencia antes del cambio. No la cuentes como prueba de tu dominio.

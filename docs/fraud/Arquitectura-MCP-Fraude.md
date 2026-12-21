@@ -69,11 +69,9 @@ El servidor aplicará [Fail Fast al arrancar](../adr/0013-inicializar-dependenci
 
 El [manejo centralizado de excepciones del MCP Server](../adr/0014-centralizar-excepciones-en-el-mcp-server.md) distingue un error técnico de un resultado de negocio. Si el modelo falla, el servidor debe devolver un error sin generar un resumen alternativo. Si el procesador de pagos no responde, el servidor debe comunicar el fallo al Host. El veredicto `inconclusive` corresponde a una respuesta del procesador con evidencia insuficiente.
 
-Esta decisión sustituye las respuestas de respaldo del [diseño inicial del asesor](Diseno-inicial-asesor.md), que se conserva como referencia histórica.
-
 ### Permisos de los dos clientes ficticios
 
-El MCP Server de la demo [registra explícitamente en Python](../../mcp-server/src/mcp_server/registry.py) las cinco herramientas de la tabla. Las operaciones del asesor quedan aisladas en [pruebas](../../tests/advisor/README.md), fuera del paquete del Server.
+El MCP Server de la demo [registra explícitamente en Python](../../mcp-server/src/mcp_server/registry.py) las cinco herramientas de la tabla.
 
 | Herramienta | Cliente A | Cliente B |
 | --- | --- | --- |
@@ -89,8 +87,6 @@ Para probar la denegación por defecto, se puede omitir la política de `create_
 
 - **Cliente A.** Ve cinco herramientas. Si acepta registrar el reclamo por el posible cobro duplicado de S/ 899, el Host invoca `create_claim` a través del Gateway. La demo termina al mostrar el número devuelto por el banco simulado, por ejemplo `REC-0001`. Si rechaza la propuesta, el recorrido termina sin registrar el reclamo.
 - **Cliente B.** Ve las cuatro herramientas de consulta. El recorrido termina con el resumen. Si se intenta invocar `create_claim` directamente, el Gateway debe rechazar la solicitud antes de que llegue al servidor.
-
-La intervención del asesor, el extorno y el aviso posterior quedan fuera de la demo.
 
 ### Controles del MCP Server
 

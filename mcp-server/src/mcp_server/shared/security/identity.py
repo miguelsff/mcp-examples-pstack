@@ -16,20 +16,14 @@ from mcp_server.shared.errors import Failure as Failure
 Text = Annotated[str, Field(min_length=1)]
 
 
-class Claims(BaseModel):
+class Session(BaseModel):
     model_config = ConfigDict(strict=True, hide_input_in_errors=True)
     sub: Text
     sid: Text
-    role: Literal["advisor", "customer_claims", "customer_read"]
+    role: Text
     iat: int
     exp: int
     jti: Text
-
-    def permits(self, scope: str) -> bool:
-        return False
-
-
-class Session(Claims):
     purpose: Literal["session"]
     scope: Text
 
@@ -39,7 +33,7 @@ class Session(Claims):
 
 @dataclass(frozen=True)
 class Identity:
-    claims: Claims
+    claims: Session
     attention_id: str
     bearer: str = field(repr=False)
     consent: str | None = field(repr=False)
@@ -67,14 +61,12 @@ class Credentials:
     audience: str
     gateway: str
     service: str
-    session_type: type[Session] = Session
-    confirmation_type: type[Claims] | None = None
+    roles: tuple[str, ...]
 
     @classmethod
     def load(
-        cls, *, env_prefix: str = "MCP", service_key: str = "MCP_SERVER_CAS_TOKEN",
+        cls, *, roles: tuple[str, ...], env_prefix: str = "MCP", service_key: str = "MCP_SERVER_CAS_TOKEN",
         audience_key: str = "MCP_AUDIENCE",
-        session_type: type[Session] = Session, confirmation_type: type[Claims] | None = None,
     ):
         file_key = f"{env_prefix}_PUBLIC_KEY_FILE"
         gateway_key = f"{env_prefix}_GATEWAY_SERVER_TOKEN"
@@ -98,7 +90,7 @@ class Credentials:
         audience = os.getenv(audience_key, "http://127.0.0.1:8100/tools")
         if not audience or not audience.isprintable() or audience != audience.strip():
             raise ValueError(f"MCP Server: invalid {audience_key}")
-        return cls(key, audience, gateway, service, session_type, confirmation_type)
+        return cls(key, audience, gateway, service, roles)
 
     def authenticate(self, headers: Headers, issuer: str) -> Identity:
         for name in ("authorization", "x-service-authorization", "x-attention-id",
@@ -117,14 +109,10 @@ class Credentials:
                 token, self.key, algorithms=["RS256"], audience=self.audience, issuer=issuer,
                 options={"require": ["iat", "exp", "iss", "aud"], "strict_aud": True},
             )
-            confirmation = data.get("purpose") == "confirmation"
-            claims_type = self.confirmation_type if confirmation else self.session_type
-            if claims_type is None:
-                raise Failure("invalid_credentials")
-            claims = claims_type.model_validate(data)
+            claims = Session.model_validate(data)
         except (jwt.InvalidTokenError, ValidationError, TypeError, ValueError, OverflowError):
             raise Failure("invalid_credentials") from None
-        if not 0 < claims.exp - claims.iat <= (60 if confirmation else 900):
+        if claims.role not in self.roles or not 0 < claims.exp - claims.iat <= 900:
             raise Failure("invalid_credentials")
         attention = headers.get("x-attention-id", "")
         if not attention.strip() or data.get("attention_id", attention) != attention:

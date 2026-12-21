@@ -6,18 +6,18 @@ FastMCP será el primer adaptador de transporte y registro. Los [controles de se
 
 ## Comparación previa a la integración
 
-Vertical Slice agrupa lo que cambia al modificar una herramienta. La arquitectura hexagonal separa la lógica de negocio de los mecanismos para invocarla y de los servicios que consume. Ambos criterios pueden aplicarse juntos.
+El servidor de fraude agrupaba la regla de detección y su definición MCP, pero su contexto común dependía de herramientas concretas. El antiguo ejemplo bancario aislaba el cálculo de cuotas del adaptador MCP, pero inicializaba juntos los clientes de cuentas, tarjetas y modelos. La plantilla combina la organización por herramienta del primero con las interfaces del segundo e inicializa solo los recursos necesarios.
 
-| Tarea del desarrollador | Vertical Slice inicial en `mcp-server` | Hexagonal en `mcp-server-example` | Híbrida elegida |
-| --- | --- | --- | --- |
-| Añadir un cálculo local | La carpeta de [detección](../../mcp-server/src/mcp_server/features/detect_duplicates/) reúne la regla, el esquema y la definición MCP. | El [cálculo de cuotas](../../mcp-server-example/src/mcp_server/application/installment.py) vive en la aplicación y se registra en el [adaptador MCP de tarjetas](../../mcp-server-example/src/mcp_server/infrastructure/mcp/tools/cards.py). | Mantener la regla y sus esquemas juntos. Una operación local puede ser una función pura. |
-| Sustituir un proveedor | Existe una [interfaz para el modelo](../../mcp-server/src/mcp_server/shared/llm/client.py). El [contexto común](../../mcp-server/src/mcp_server/shared/context.py) construye clientes bancarios concretos. | Los [puertos](../../mcp-server-example/src/mcp_server/domain/ports.py) describen las operaciones que necesita la aplicación. Se pueden probar con implementaciones ficticias. | Usar interfaces pequeñas para las integraciones sustituibles. Cada herramienta recibe solo las dependencias que utiliza. |
-| Cambiar la biblioteca MCP | El [registro común](../../mcp-server/src/mcp_server/shared/tool.py) usa FastMCP y contiene referencias a tipos de fraude. | El [adaptador MCP](../../mcp-server-example/src/mcp_server/infrastructure/mcp/server.py) concentra el registro del SDK y la traducción de errores. | Conservar los nombres, esquemas, anotaciones y permisos de cada herramienta en una definición independiente del SDK. El adaptador los traduce al framework elegido. |
-| Retirar la demo | El [arranque](../../mcp-server/src/mcp_server/server.py) carga el prompt de fraude y el proveedor del modelo para todo el catálogo. | El [arranque predeterminado](../../mcp-server-example/src/mcp_server/infrastructure/bootstrap.py) construye los clientes de cuentas, tarjetas y modelos juntos. | [Inicializar solo lo requerido por las herramientas registradas](0013-inicializar-dependencias-por-herramienta.md). Mantener los controles comunes al cambiar el catálogo. |
+| Tarea del desarrollador | Decisión para la plantilla |
+| --- | --- |
+| Añadir un cálculo local | Agrupar la regla, el esquema y la definición MCP en la carpeta de la herramienta, como en [detección](../../mcp-server/src/mcp_server/features/detect_duplicates/). La regla puede ser una función pura. |
+| Sustituir un proveedor | Usar [interfaces pequeñas](../../mcp-server/src/mcp_server/features/ports.py) para las integraciones sustituibles. Cada herramienta recibe solo las dependencias que utiliza. |
+| Cambiar la biblioteca MCP | Mantener la [definición de la herramienta](../../mcp-server/src/mcp_server/shared/tool.py) independiente del SDK. El [adaptador](../../mcp-server/src/mcp_server/adapters/fastmcp_adapter.py) la traduce al framework elegido. |
+| Retirar la demo | [Inicializar solo lo requerido por las herramientas registradas](0013-inicializar-dependencias-por-herramienta.md). Mantener los controles comunes al cambiar el catálogo. |
 
 ### Comprobación anterior a la migración
 
-El 20 de diciembre de 2026 pasaron 12 pruebas de detección en `mcp-server` y 13 de cuotas y cuentas en `mcp-server-example`. Con las demás herramientas excluidas de la importación, la regla de detección funcionó, pero la definición MCP de `detect_duplicates` no se pudo cargar. El contexto compartido importa el [cliente bancario](../../mcp-server/src/mcp_server/shared/clients/bank_client.py), que depende de los esquemas de `create_claim`. Eliminar una herramienta puede impedir cargar otra.
+El 20 de diciembre de 2026 pasaron 12 pruebas de detección en el servidor de fraude y 13 de cuotas y cuentas en el antiguo ejemplo bancario. Sin las demás herramientas, la regla de detección funcionó, pero no se pudo cargar la definición MCP de `detect_duplicates`: el contexto compartido importaba un cliente bancario que dependía de los esquemas de `create_claim`.
 
 La [prueba de reutilización del servidor completo](0008-probar-la-arquitectura-con-pytest.md#prueba-de-reutilización-de-la-plantilla) se automatizó después en la [suite de arquitectura](../../tests/architecture/test_adaptation.py).
 
@@ -119,4 +119,4 @@ El cambio por configuración requiere que el adaptador esté implementado, insta
 
 Si un equipo despliega un modelo DeepSeek compatible en el mismo recurso de Foundry, puede seleccionar el despliegue desde el YAML una vez disponible el adaptador. Si decide consumir la API directa de otro proveedor, deberá incorporar y probar el adaptador correspondiente, registrarlo y validar su configuración. DeepSeek ilustra esta distinción y queda fuera de la implementación inicial.
 
-El criterio de aceptación es que `summarize_case` conserve su lógica de negocio y su contrato al cambiar entre Foundry simulado y real. Hoy el [selector](../../mcp-server/src/mcp_server/shared/llm/factory.py) aún no conecta con Foundry real y el [esquema de salida](../../mcp-server/src/mcp_server/features/summarize_case/schemas.py) enumera orígenes concretos. Habrá que revisar ese campo antes de admitir un nuevo proveedor directo.
+El criterio de aceptación es que `summarize_case` conserve su lógica de negocio y su contrato al cambiar entre [Foundry simulado y real](../fraud/Foundry.md). Antes de admitir un nuevo proveedor directo habrá que revisar el [selector](../../mcp-server/src/mcp_server/shared/llm/factory.py) y los [orígenes permitidos](../../mcp-server/src/mcp_server/shared/llm/client.py) en la respuesta.

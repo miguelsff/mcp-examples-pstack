@@ -22,42 +22,21 @@ Para probar otra lectura registrada, publícala en el Gateway, configura los per
 
 Para comprobar los borradores, el envío directo y el texto en sesiones aisladas de Chromium con un YAML distinto al de la demo, ejecuta desde la raíz `uv run --offline --no-sync --project mcp-host python mcp-host/tests/ui/verify_ui.py --scenarios`. El verificador requiere los cuatro entornos Python y el navegador indicados a continuación.
 
-### Verificar la interfaz histórica del asesor
-
-Las verificaciones de extorno que siguen usan un entorno `test` independiente, sin clientes habilitados. No habilitan las acciones del asesor en el chat de clientes.
+### Verificar el chat de clientes
 
 Solo el asistente de demo y las pruebas de navegador usan Node.js, `playwright-core` y Chromium. Se probaron con Node 24, Playwright 1.59.1 y Chromium 147 ya instalados. El verificador busca el módulo en la ruta normal de Node o en `node_modules` del usuario, y Chromium en `PLAYWRIGHT_BROWSERS_PATH` o `%LOCALAPPDATA%\ms-playwright`. No descarga componentes.
 
 Desde la raíz del repositorio, ejecuta en PowerShell.
 
 ```powershell
-node --test mcp-host/tests/ui/api.test.mjs mcp-host/tests/ui/advisor.test.mjs
-.\mcp-host\.venv\Scripts\python.exe mcp-host\tests\ui\verify_ui.py --bench --screenshots "$env:TEMP\nexo-ui"
-.\mcp-host\.venv\Scripts\python.exe mcp-host\tests\ui\verify_ui.py --edge-cases
+node --test mcp-host/tests/ui/*.test.mjs
+.\mcp-host\.venv\Scripts\python.exe mcp-host\tests\ui\verify_ui.py
+.\mcp-host\.venv\Scripts\python.exe mcp-host\tests\ui\verify_ui.py --scenarios
 ```
 
-El recorrido usa los cuatro procesos y un navegador aislado. Prueba cortes de red al responder, confirmar y salir. Para comprobar las vistas de par incompleto y resultado incierto, Playwright modifica únicamente dos lecturas del panel. El flujo de extorno usa el banco simulado completo.
+Sin opciones, el verificador comprueba el registro con A en escritorio y la aclaración de una compra con B en móvil. También comprueba el cierre de sesión tras un fallo de red. Para guardar capturas añade `--screenshots "$env:TEMP\nexo-ui"`.
 
-Con `--edge-cases`, el procesador de pagos simulado responde `inconclusive` por falta de evidencia. CAS comunica al Host una sesión de 12 segundos. La prueba comprueba que el banco registra el reclamo pendiente. Tras el vencimiento, el Host devuelve HTTP 401 aunque el navegador conserve la cookie.
-
-Si el procesador no responde, el Host detiene la revisión antes de ofrecer el registro. La [prueba del tiempo de espera](../tests/fraud/test_verification.py) cubre ese fallo por separado.
-
-Con `--bench` se miden 30 ingresos tras cinco calentamientos. El p95 desde el clic hasta ver la atención debe ser como máximo 1 200 ms. Sin `--screenshots` se omiten las capturas. Usa `--preview` por separado para la demo interactiva.
-
-## Probar la regresión histórica del asesor
-
-Desde la raíz del repositorio, con los cuatro [entornos preparados](../docs/fraud/README.md) en Windows y Python 3.13, ejecuta en PowerShell.
-
-```powershell
-.\mcp-host\.venv\Scripts\python.exe mcp-host\tests\integration\verify_host.py --bench --opa-outage
-```
-
-El verificador arranca los cuatro procesos en puertos libres, genera credenciales efímeras y usa HTTPX con cookies para simular al navegador. El perfil `test` usa modelos simulados. No se necesitan Docker, Ollama ni credenciales externas. Al terminar se cierran los procesos y se eliminan las claves de prueba.
-
-- Sin opciones, imprime el diálogo, comprueba el aplazamiento y reproduce dos clics concurrentes. Una sesión independiente consulta el libro bancario antes y después del extorno. La prueba también intenta abrir el panel desde otra sesión y reutilizar la cookie tras salir.
-- `--bench` mide el tiempo entre el envío del primer mensaje y la recepción de la propuesta. Usa 35 conversaciones nuevas y descarta las primeras cinco. El límite p95 es 1 500 ms.
-- `--lost-reply` descarta la primera respuesta MCP de extorno después de comprobar que contenía la constancia. El verificador exige que el Host use la misma aprobación en la recuperación y que el libro tenga un solo abono.
-- `--opa-outage` repite el arranque con OPA inaccesible. El asesor puede ingresar y la consulta de herramientas debe fallar con HTTP 503.
+Con `--scenarios`, usa [frases de prueba](tests/ui/scenarios.yaml) y comprueba el borrador editable, el envío directo, la cancelación y el registro. Simula una denegación de consentimiento y la pérdida de la respuesta del Host para verificar que el chat conserva la traza del rechazo y no reenvía la solicitud.
 
 Para ejecutar solo las pruebas del Host, sin abrir puertos, usa este comando desde la misma raíz.
 
@@ -65,9 +44,9 @@ Para ejecutar solo las pruebas del Host, sin abrir puertos, usa este comando des
 .\mcp-host\.venv\Scripts\python.exe -m pytest -q mcp-host/tests
 ```
 
-## API para el chat y el panel
+## API del chat
 
-Las rutas `/api/advisor/*` solo se registran en `test` y se rechazan para clientes. El [contrato HTTP](../contracts/fraud/http.v1.json) define los campos permitidos. Envía JSON y conserva la cookie `channel_session`. La sesión dura hasta 15 minutos. El navegador envía el origen exacto del Host en las solicitudes de escritura. Después del ingreso incluye el valor de `csrf_token` en la cabecera `X-CSRF-Token` de cada POST y DELETE. El Host guarda el JWT de CAS en memoria.
+El [contrato HTTP](../contracts/fraud/http.v1.json) define los campos permitidos. Envía JSON y conserva la cookie `channel_session`. La sesión dura hasta 15 minutos. El navegador envía el origen exacto del Host en las solicitudes de escritura. Después del ingreso incluye el valor de `csrf_token` en la cabecera `X-CSRF-Token` de cada POST y DELETE. El Host guarda el JWT de CAS en memoria.
 
 | Paso | Método y ruta | Datos y resultado |
 | --- | --- | --- |
@@ -75,18 +54,9 @@ Las rutas `/api/advisor/*` solo se registran en `test` y se rechazan para client
 | Ver ejemplos | `GET /api/chat/examples` | Devuelve las frases en `messages`, sin herramientas ni argumentos. |
 | Conversar | `POST /api/chat/messages` | Envía `text`, por ejemplo «Me cobraron dos veces». Omite `conversation_id` para abrir una conversación y reutilízalo para continuar. |
 | Aceptar o cancelar | `POST /api/chat/consent` | Envía `conversation_id`, `proposal_id` y el booleano `accepted`. La propuesta vence a los 120 segundos. Aceptarla registra el reclamo. |
-| Consultar el panel | `GET /api/advisor/cases/{conversation_id}` | Devuelve el par, la evidencia, el resumen con procedencia, el estado, la acción disponible y el mensaje público. |
-| Dejar pendiente | `POST /api/advisor/claims/{claim_id}/defer` | Sin cuerpo. Conserva el reclamo pendiente y permite revisarlo más tarde en la misma sesión. |
-| Confirmar | `POST /api/advisor/claims/{claim_id}/confirm` | Sin cuerpo. El Host solicita a CAS una autorización para ese reclamo y abre una conexión MCP exclusiva. El banco determina el monto. |
 | Salir | `DELETE /api/session` | Sin cuerpo. Invalida la cookie, elimina la sesión y solicita la revocación a CAS. |
 
 El chat devuelve solo una referencia de conversación, el mensaje y, cuando corresponda, los ejemplos (`examples`), la propuesta o el resultado público. Solo el botón de registro autoriza el envío del reclamo. El agente solo propone lecturas permitidas por la etapa del caso. El Host resuelve los argumentos. El proveedor de lenguaje no recibe la conversación completa, las credenciales ni la decisión del cliente.
-
-### Regresión del asesor, solo en pruebas
-
-Si el banco deja de responder durante el extorno, el Server consulta la constancia. Si se pierde la respuesta MCP en tránsito, el Host abre otra conexión y presenta una sola vez la misma aprobación. Cuando la aprobación ya se consumió, CAS deniega la escritura y el Server recupera la constancia por lectura. Si la herramienta devuelve un resultado incierto, el Host bloquea otra confirmación. Un fallo del aviso conserva el estado financiero y la constancia. No se reenvía el aviso automáticamente.
-
-Las conversaciones y credenciales se mantienen separadas. Cuando dos sesiones del mismo asesor registran el mismo reclamo y el banco verifica el mismo par, ambas ven la constancia y se solicita un solo aviso en ese proceso. El resultado compartido se conserva mientras haya casos activos que lo usen. Al volver a registrar un par ya extornado tras perder ese estado local, el banco devuelve `reversed` sin el número de constancia. El Host no lo infiere del importe.
 
 Si CAS no responde al cerrar sesión, el Host elimina la cookie e invalida el acceso local. Tras tres intentos fallidos devuelve 503 y reintenta la revocación en memoria cada cinco segundos hasta que se confirme o venza la credencial. Reiniciar el Host descarta los reintentos pendientes. La máscara de la tarjeta se obtiene de un mapa local de identificadores ficticios del caso. El contrato MCP solo devuelve el identificador de la tarjeta.
 
@@ -110,8 +80,8 @@ La dirección local es `http://127.0.0.1:8000`. Para la demo manual usa también
 | Archivo o carpeta dentro de `src/mcp_host` | Responsabilidad |
 | --- | --- |
 | `main.py` | Rutas, validación de entradas y conexión de los componentes. |
-| `features/duplicate_charge/` | Propuestas del agente, evidencia de pago, estados del caso y vistas pública y privada. |
-| `features/duplicate_charge/ui/` | Página, estilos, ilustraciones y módulos del chat y del panel privado. |
+| `features/duplicate_charge/` | Propuestas del agente, evidencia de pago, estados del caso y respuesta pública. |
+| `features/duplicate_charge/ui/` | Página, estilos, ilustraciones y módulos del chat y del panel de trazabilidad. |
 | `shared/security/` | Cliente CAS, identidad del cliente, control de la sesión y revocación. |
 | `shared/mcp_client/` | Conexiones Streamable HTTP al Gateway, catálogo autorizado y llamadas. |
 | `shared/llm/` | Selección del proveedor y adaptadores del modelo. |

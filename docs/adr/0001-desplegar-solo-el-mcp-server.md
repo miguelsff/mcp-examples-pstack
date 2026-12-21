@@ -15,7 +15,7 @@ La redundancia y el escalado se verifican en el ambiente corporativo. La [matriz
 - El servidor debe poder empaquetarse sin incluir el Host, el Gateway ni los simuladores locales. Los servicios que necesite en cada ambiente se configuran por separado.
 - El entorno de pruebas debe poder descubrir e invocar las herramientas autorizadas de otros casos de uso sin exigir cambios en el código del Host o del Gateway por cada herramienta nueva. El equipo puede adaptar esos componentes cuando sus pruebas lo requieran.
 - El Host local ofrece un chat con un panel de trazabilidad. El [ADR 0009](0009-usar-mcp-inspector-externo.md) sustituye la propuesta de integrar un inspector en el Host por el uso opcional de MCP Inspector como cliente externo.
-- Todas las invocaciones pasan por el Gateway y respetan los permisos de la sesión. En la demo de fraude, registrar el reclamo exige consentimiento. El extorno sigue reservado al asesor y queda fuera del recorrido del cliente.
+- Todas las invocaciones pasan por el Gateway y respetan los permisos de la sesión. En la demo de fraude, registrar el reclamo exige consentimiento. El recorrido termina al registrar el reclamo y no incluye la devolución del cargo.
 - UC-FRAUD-001 es la demo inicial. Sus reglas pertenecen al ejemplo y deben poder sustituirse sin reescribir la base de la plantilla.
 
-Esta decisión sustituye la propuesta de construir y desplegar tres aplicaciones descrita en la [sección 6 del diseño inicial](../fraud/Diseno-inicial-asesor.md#6-pruebas-nativas-y-despliegue-futuro). Así, cada equipo puede probar el recorrido completo sin asumir la operación del entorno de demostración en los ambientes corporativos.
+Así, cada equipo puede probar el recorrido completo sin asumir la operación del entorno de demostración en los ambientes corporativos.

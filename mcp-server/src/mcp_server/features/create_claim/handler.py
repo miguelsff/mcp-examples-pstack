@@ -1,13 +1,12 @@
 from mcp_server.features.ports import ClaimRegistration
 from mcp_server.shared.errors import Failure
-from mcp_server.shared.models.transaction import Model
 
-from .schemas import ClaimRequest
+from .schemas import Claim, ClaimRequest
 
 
-async def handle[T: Model](request: ClaimRequest, call: ClaimRegistration, *, response: type[T]) -> T:
+async def handle(request: ClaimRequest, call: ClaimRegistration) -> Claim:
     try:
-        return await call.claim(request, response)
+        return await call.claim(request)
     except Failure as error:
         if error.code != "upstream_unavailable":
             raise

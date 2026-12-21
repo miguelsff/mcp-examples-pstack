@@ -21,8 +21,7 @@ class Permission(BaseModel):
     applications: tuple[Text, ...]
     environments: tuple[Text, ...]
     delegated: tuple[Text, ...] = ()
-    resource: Literal["pair", "claim_id"] | None = None
-    purpose: Literal["session", "confirmation"] = "session"
+    resource: Literal["pair"] | None = None
 
     def allows(self, role: str, application: str) -> bool:
         return (
@@ -54,23 +53,14 @@ def authorize(
     if isinstance(data, Decision):
         require(data.application == token.application)
     require(rule.allows(token.role, token.application))
-    require(token.purpose == rule.purpose and rule.scope in token.scope.split())
+    require(token.purpose == "session" and rule.scope in token.scope.split())
     if isinstance(data, Decision) and data.action == "list":
-        require(token.purpose == "confirmation" or "tools:list" in token.scope.split())
-        require(consent is None and data.claim_id is None and data.pair is None)
+        require("tools:list" in token.scope.split())
+        require(consent is None and data.pair is None)
         return rule
     require((data.pair is not None) == (rule.resource == "pair"))
-    require((data.claim_id is not None) == (rule.resource == "claim_id"))
     if data.pair:
         require(bank is not None and bank.owns(account, data.pair))
-    if data.claim_id:
-        if bank is None:
-            raise Failure()
-        claim = bank.claim(account, data.claim_id)
-        if rule.purpose == "confirmation":
-            require(data.claim_id == token.claim_id)
-            if not claim.receipt:
-                require(bank.binding(claim) == token.binding())
     if data.tool != "create_claim":
         require(consent is None)
     return rule

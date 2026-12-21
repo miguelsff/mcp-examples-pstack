@@ -1,7 +1,6 @@
 import asyncio
 import json
 import os
-import sys
 import time
 from pathlib import Path
 from secrets import token_urlsafe
@@ -17,18 +16,11 @@ from mcp_gateway.main import create_app
 
 
 pytestmark = pytest.mark.asyncio
-sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tests"))
-
-from advisor import contracts
-
-MCP = contracts.http()["mcp"]
-CATALOG = contracts.catalog()
-CALLS = contracts.calls()
-APPROVAL = {
-    "purpose": "confirmation", "scope": "transactions:reverse", "approval_ref": "approval",
-    "claim_id": "REC-0001", "attention_id": "ATT-01", "transaction_id": "MOV-1007",
-    "amount": "899.00", "currency": "PEN",
-}
+CONTRACT = Path(__file__).resolve().parents[3] / "contracts/fraud"
+HTTP = json.loads((CONTRACT / "http.v1.json").read_text(encoding="utf-8"))
+MCP = HTTP["mcp"]
+CATALOG = json.loads((CONTRACT / "tools.v1.json").read_text(encoding="utf-8"))["tools"]
+CALLS = json.loads((CONTRACT / "examples.v1.json").read_text(encoding="utf-8"))["calls"]
 
 
 @pytest.fixture(scope="module")
@@ -40,7 +32,7 @@ class Services:
     def __init__(self, key):
         self.key = key
         self.host, self.mocks, self.server = (token_urlsafe() for _ in range(3))
-        self.introspection = {"active": True, "sub": "A01", "sid": "S1", "attention_id": "ATT-01"}
+        self.introspection = {"active": True, "sub": "CUS-0001", "sid": "S1", "attention_id": "ATT-01"}
         self.calls = []
         self.opa = []
         self.cas = []
@@ -52,11 +44,11 @@ class Services:
     def bearer(self, **changes):
         now = int(time.time())
         claims = {
-            "iss": "http://127.0.0.1:8300/cas", "aud": MCP["audience"], "sub": "A01",
-            "role": "advisor", "sid": "S1", "jti": token_urlsafe(), "purpose": "session",
+            "iss": "http://127.0.0.1:8300/cas", "aud": MCP["audience"], "sub": "CUS-0001",
+            "role": "customer_claims", "sid": "S1", "jti": token_urlsafe(), "purpose": "session",
             "iat": now, "exp": now + 60,
             "scope": "tools:list transactions:read payments:verify cases:summarize "
-                     "claims:create notifications:send",
+                     "claims:create",
             **changes,
         }
         return "Bearer " + jwt.encode(claims, self.key, algorithm="RS256")
@@ -111,7 +103,6 @@ def services(monkeypatch, tmp_path, signing_key):
         serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
     ))
     monkeypatch.setenv("APP_PROFILE", "test")
-    monkeypatch.setenv("GATEWAY_SECURITY__PUBLICATION_FILE", str(contracts.HERE / "publication.yaml"))
     monkeypatch.setenv("FRAUD_PUBLIC_KEY_FILE", str(public))
     monkeypatch.setenv("FRAUD_HOST_GATEWAY_TOKEN", env.host)
     monkeypatch.setenv("FRAUD_GATEWAY_SERVER_TOKEN", env.server)
@@ -161,29 +152,27 @@ async def test_filtered_page_preserves_schema_cursor_session_and_ids(client, ser
     services.denied.add("verify_payment")
     body = rpc("tools/list", cursor="current", _meta={"progressToken": 7})
     response = await client.post("/tools", json=body, headers={
-        "x-role": "admin", "x-advisor-id": "A02", "x-forwarded-for": "spoof",
+        "x-role": "admin", "x-customer-id": "CUS-0002", "x-forwarded-for": "spoof",
         "cookie": "bad=1", "origin": "http://127.0.0.1:8000",
     })
-    visible = [t for t in CATALOG if t["name"] not in {"reverse_transaction", "verify_payment"}]
+    visible = [t for t in CATALOG if t["name"] != "verify_payment"]
     assert response.json() == {
         "jsonrpc": "2.0", "id": "rpc-7", "result": {"tools": visible, "nextCursor": "next"}
     }
-    assert len(services.opa) == 6
+    assert len(services.opa) == len(CATALOG)
     assert all(data["action"] == "list" for _, data in services.opa)
     assert not {"x-internal", "set-cookie"} & response.headers.keys()
     headers, forwarded = services.calls[0]
     assert forwarded == body
     assert headers["mcp-session-id"] == client.headers["mcp-session-id"]
     assert headers["mcp-protocol-version"] == "2025-11-25"
-    assert not {"x-role", "x-advisor-id", "x-forwarded-for", "cookie", "origin"} & headers.keys()
+    assert not {"x-role", "x-customer-id", "x-forwarded-for", "cookie", "origin"} & headers.keys()
 
 
 async def test_catalog_and_every_authorized_call(client, services):
     page = (await client.post("/tools", json=rpc("tools/list"))).json()
-    assert page["result"]["tools"] == [t for t in CATALOG if t["name"] != "reverse_transaction"]
+    assert page["result"]["tools"] == CATALOG
     for name, examples in CALLS.items():
-        if name == "reverse_transaction":
-            continue
         headers = {"x-consent-ref": "accepted"} if name == "create_claim" else {}
         for example in examples:
             if example.get("attention_id") != "ATT-01":
@@ -199,8 +188,8 @@ async def test_catalog_and_every_authorized_call(client, services):
                 assert services.cas[-1][1] == {
                     "attention_id": "ATT-01", "pair": example["input"]["pair"]
                 }
-    assert len(services.calls) == 7
-    decision, = [route for route in contracts.http()["services"] if route["path"] == "/opa/decision"]
+    assert len(services.calls) == 1 + len(CATALOG)
+    decision, = [route for route in HTTP["services"] if route["path"] == "/opa/decision"]
     required = set(decision["required"])
     for _, data in services.opa:
         assert data["application"] == "host"
@@ -227,7 +216,7 @@ async def test_authenticated_application_is_sent_for_list_and_call(client, servi
 @pytest.mark.parametrize("changes", [
     {"exp": 1}, {"iat": 1}, {"aud": "wrong"}, {"aud": [MCP["audience"], "wrong"]},
     {"iss": "wrong"}, {"sub": ""}, {"sid": ""}, {"role": "admin"}, {"jti": None},
-    {"purpose": "delegated"}, {"scope": None}, {"purpose": "confirmation"},
+    {"purpose": "delegated"}, {"scope": None}, {"purpose": "channel"},
     {"application": "unknown"}, {"application": "inspector", "role": "customer_read", "attention_id": "ATT-01"},
 ])
 async def test_reject_invalid_jwt(client, services, changes):
@@ -237,7 +226,7 @@ async def test_reject_invalid_jwt(client, services, changes):
 
 
 @pytest.mark.parametrize("changes", [
-    {"role": "advisor"}, {"attention_id": None}, {"exp": int(time.time()) + 600},
+    {"role": "unknown"}, {"attention_id": None}, {"exp": int(time.time()) + 600},
 ])
 async def test_only_short_lived_customer_sessions_can_omit_the_service_credential(client, services, changes):
     claims = {"application": "inspector", "role": "customer_read", "attention_id": "ATT-01"}
@@ -262,7 +251,7 @@ async def test_reject_injected_identity(client, services, headers, status):
     assert not services.calls
 
 
-@pytest.mark.parametrize("changes", [{"sid": "S2"}, {"sub": "A02"}, {"scope": "tools:list"}])
+@pytest.mark.parametrize("changes", [{"sid": "S2"}, {"sub": "CUS-0002"}, {"scope": "tools:list"}])
 async def test_reject_other_owner_or_insufficient_permission(client, services, changes):
     response = await client.post("/tools", json=call(), headers={"authorization": services.bearer(**changes)})
     assert response.json()["error"]["code"] == -32003
@@ -270,11 +259,11 @@ async def test_reject_other_owner_or_insufficient_permission(client, services, c
 
 
 @pytest.mark.parametrize("body", [
-    call("Reverse_Transaction", claim_id="REC-0001"), call("reverse_transaction", claim_id="REC-0001"),
+    call("Get_Transactions"), call("verify_payment"),
     call("unknown"), rpc("tools/list"),
 ])
 async def test_permissions_are_case_sensitive_and_enforced(client, services, body):
-    token = services.bearer(scope="transactions:read transactions:reverse")
+    token = services.bearer(scope="transactions:read")
     result = await client.post("/tools", json=body, headers={"authorization": token})
     assert result.json()["error"]["code"] == -32003
     assert not services.calls
@@ -286,7 +275,6 @@ async def test_permissions_are_case_sensitive_and_enforced(client, services, bod
     call("verify_payment", pair={"original_id": "A", "disputed_id": "A"}),
     call("verify_payment", pair={"original_id": "A", "disputed_id": "B", "extra": 1}),
     call("detect_duplicates", transactions=[{"amount": 1}]),
-    call("notify_customer", claim_id="A", recipient="B"),
     rpc("tools/call", name="get_transactions", extra=1), rpc("tools/list", cursor=1),
 ])
 async def test_invalid_inputs_do_not_reach_server(client, services, body):
@@ -300,31 +288,6 @@ async def test_requires_current_consent(client, services, headers):
     body = call("create_claim", pair={"original_id": "A", "disputed_id": "B"})
     response = await client.post("/tools", json=body, headers=headers)
     assert response.json()["result"]["isError"] is True
-    assert not services.calls
-
-
-async def test_confirmation_is_bound_to_claim(client, services):
-    client.headers.pop("mcp-session-id")
-    client.headers["authorization"] = services.bearer(**APPROVAL)
-    await initialize(client)
-    listing = await client.post("/tools", json=rpc("tools/list"))
-    assert [t["name"] for t in listing.json()["result"]["tools"]] == ["reverse_transaction"]
-    services.calls.clear()
-    for body in (call(), call("reverse_transaction", claim_id="REC-0002")):
-        assert (await client.post("/tools", json=body)).json()["error"]["code"] == -32003
-    assert not services.calls
-    valid = call("reverse_transaction", claim_id="REC-0001")
-    await client.post("/tools", json=valid)
-    assert [data for _, data in services.calls] == [valid]
-    assert services.opa[-1][1]["claim_id"] == "REC-0001"
-
-
-@pytest.mark.parametrize("field", MCP["confirmation"]["signedBinding"])
-async def test_confirmation_requires_all_signed_fields(client, services, field):
-    token = services.bearer(**{**APPROVAL, field: None})
-    body = call("reverse_transaction", claim_id="REC-0001")
-    response = await client.post("/tools", json=body, headers={"authorization": token})
-    assert response.status_code == 401
     assert not services.calls
 
 

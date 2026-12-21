@@ -92,7 +92,7 @@ def _start(stack, directory, app, args, reservation, env):
 
 
 @contextmanager
-def isolated_stack(*, opa_outage=False, customers=None, scenarios=None):
+def isolated_stack(*, customers, scenarios=None):
     with tempfile.TemporaryDirectory(prefix="mcp-test-") as tmp, ExitStack() as stack:
         directory = Path(tmp)
         private_key, public_key = _write_test_keys(directory)
@@ -107,7 +107,6 @@ def isolated_stack(*, opa_outage=False, customers=None, scenarios=None):
             for link in ("HOST_MOCKS", "GATEWAY_MOCKS", "SERVER_MOCKS",
                          "HOST_GATEWAY", "GATEWAY_SERVER")
         }
-        password = secrets.token_urlsafe(24)
         base = {
             key: value for key, value in os.environ.items()
             if key.upper() in {"SYSTEMROOT", "WINDIR", "PATH", "TEMP", "TMP", "USERPROFILE",
@@ -123,19 +122,7 @@ def isolated_stack(*, opa_outage=False, customers=None, scenarios=None):
             credentials = {f"FRAUD_{link}_TOKEN": tokens[link] for link in links}
             return base | credentials | values
 
-        credentials = (
-            {"FRAUD_ADVISOR_PASSWORD": password} if customers is None else
-            {"FRAUD_CUSTOMER_A_PASSWORD": customers[0], "FRAUD_CUSTOMER_B_PASSWORD": customers[1]}
-        )
-        entrypoint = "mcp_server.server"
-        server_options = {}
-        gateway_options = {}
-        if customers is None:
-            tests = ROOT / "tests"
-            credentials["OPA_POLICY_FILE"] = str(tests / "advisor/access.yaml")
-            gateway_options["GATEWAY_SECURITY__PUBLICATION_FILE"] = str(tests / "advisor/publication.yaml")
-            entrypoint = "advisor.server"
-            server_options["PYTHONPATH"] = os.pathsep.join(("src", str(tests)))
+        credentials = {"FRAUD_CUSTOMER_A_PASSWORD": customers[0], "FRAUD_CUSTOMER_B_PASSWORD": customers[1]}
         if scenarios is not None:
             credentials["FRAUD_SCENARIOS_FILE"] = str(scenarios)
         _start(stack, directory, "mocks", ["main.py"], sockets[0], environment(
@@ -143,20 +130,15 @@ def isolated_stack(*, opa_outage=False, customers=None, scenarios=None):
             FRAUD_MOCKS_PORT=mock_port, FRAUD_PRIVATE_KEY_FILE=private_key,
             **credentials,
         ))
-        _start(stack, directory, "mcp-server", ["-m", entrypoint], sockets[1], environment(
+        _start(stack, directory, "mcp-server", ["-m", "mcp_server.server"], sockets[1], environment(
             "GATEWAY_SERVER", "SERVER_MOCKS", FRAUD_PUBLIC_KEY_FILE=public_key,
             SERVER_HTTP__PORT=server_port, SERVER_SECURITY__CAS_URL=mocks + "/cas",
             SERVER_CLIENTS__BANK_URL=mocks + "/bank", SERVER_CLIENTS__PAYMENT_URL=mocks + "/payments",
-            **server_options,
             SERVER_LLM__MOCK_URL=mocks + "/foundry",
         ))
-        opa = mocks + "/opa"
-        if opa_outage:
-            unavailable = stack.enter_context(closing(_reserve_port()))
-            opa = f"http://{LOOPBACK}:{unavailable.getsockname()[1]}/opa"
         _start(stack, directory, "mcp-gateway", ["-m", "mcp_gateway.main"], sockets[2], environment(
             "HOST_GATEWAY", "GATEWAY_SERVER", "GATEWAY_MOCKS", FRAUD_PUBLIC_KEY_FILE=public_key,
             GATEWAY_HTTP__PORT=gateway_port, GATEWAY_SECURITY__CAS_URL=mocks + "/cas",
-            GATEWAY_SECURITY__OPA_URL=opa, GATEWAY_PROXY__SERVER_URL=server, **gateway_options,
+            GATEWAY_SECURITY__OPA_URL=mocks + "/opa", GATEWAY_PROXY__SERVER_URL=server,
         ))
-        yield mocks, server, gateway, tokens, password
+        yield mocks, gateway, tokens

@@ -4,7 +4,7 @@ from functools import partial
 from typing import TYPE_CHECKING
 
 from mcp_server.shared.context import Call
-from mcp_server.shared.models.transaction import ClaimRequest, Model, TransactionPair, Transactions, Verification
+from mcp_server.shared.models.transaction import Claim, ClaimRequest, TransactionPair, Transactions, Verification
 from mcp_server.shared.security.cas import CAS
 from mcp_server.shared.tool import ToolDefinition
 
@@ -81,5 +81,5 @@ class DemoCall(Call):
         assert self.resources.payment is not None
         return await self.resources.payment(self.cas, self.tool).verify(pair)
 
-    async def claim[T: Model](self, request: ClaimRequest, response: type[T]) -> T:
-        return await self.bank.claim(request, response)
+    async def claim(self, request: ClaimRequest) -> Claim:
+        return await self.bank.claim(request)

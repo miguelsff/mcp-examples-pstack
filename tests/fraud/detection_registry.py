@@ -5,7 +5,9 @@ from mcp_server.shared.context import Call
 from mcp_server.shared.security.identity import Credentials
 from mcp_server.shared.tool import Catalog
 
-load_credentials = Credentials.load
+
+def load_credentials() -> Credentials:
+    return Credentials.load(roles=("customer_claims", "customer_read"))
 
 
 class Detection(Call):

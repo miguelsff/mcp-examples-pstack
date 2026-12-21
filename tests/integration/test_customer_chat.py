@@ -25,7 +25,7 @@ async def sign_in(browser, username, password, customer):
 async def test_customer_chat_uses_the_signed_in_profile_not_the_message():
     first, second = token_urlsafe(), token_urlsafe()
     scenarios = Path(__file__).with_name("customer_phrases.yaml")
-    with host_stack(customers=(first, second), scenarios=scenarios) as (origin, *_):
+    with host_stack(customers=(first, second), scenarios=scenarios) as origin:
         def browser():
             return httpx.AsyncClient(base_url=origin, headers={"Origin": origin}, trust_env=False, timeout=20)
 
@@ -38,9 +38,10 @@ async def test_customer_chat_uses_the_signed_in_profile_not_the_message():
             assert "distintas" in report["message"]
             proposal = public(await a.post(MESSAGES, json={"text": "Me cobraron dos veces"}))
             assert proposal["proposal_id"] and "899.00" in proposal["message"]
-            panel = "/api/advisor/cases/" + proposal["conversation_id"]
-            checked(await a.get(panel), 403)
-            checked(await b.get(panel), 403)
+            checked(await b.post("/api/chat/consent", json={
+                "conversation_id": proposal["conversation_id"], "proposal_id": proposal["proposal_id"],
+                "accepted": True,
+            }), 404)
             assert (await b.delete(SESSION)).status_code == 204
             checked(await b.post(MESSAGES, json={"text": prompt}), 401)
             reply = public(await a.post(MESSAGES, json={"text": "Me cobraron dos veces"}))

@@ -55,6 +55,11 @@ class ClaimRequest(Model):
     summary: Text | MISSING = MISSING
 
 
+class Claim(Model):
+    claim_id: Text = Field(pattern=r"^REC-[0-9]+$")
+    status: Literal["awaiting_confirmation"]
+
+
 class Verification(Model):
     verdict: Literal["confirmed", "distinct", "inconclusive"]
     verification_id: Text | MISSING = MISSING

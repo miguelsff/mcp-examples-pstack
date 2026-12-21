@@ -1,6 +1,6 @@
 # Matriz de cumplimiento de la plantilla MCP
 
-El [contrato de la demo](../contracts/fraud/README.md) define cinco herramientas para dos clientes ficticios. El cliente A puede registrar un reclamo. B termina con el resumen. Las regresiones del asesor no acreditan este recorrido.
+El [contrato de la demo](../contracts/fraud/README.md) define cinco herramientas para dos clientes ficticios. El cliente A puede registrar un reclamo. B termina con el resumen.
 
 ## Repetir las pruebas
 
@@ -69,4 +69,4 @@ Las referencias corresponden al borrador de arquitectura. Los responsables de es
 
 **Clasificación local.** Las cinco herramientas tratan movimientos o solicitudes. La demo usa sensibilidad restringida (`restricted`). El valor del [ejemplo del ADR 0010](adr/0010-declarar-metadatos-en-python.md) no es una clasificación definitiva.
 
-**Exclusiones.** No hay servidores MCP de terceros (§2.5.9). El Inspector es cliente. La demo no incluye devolución, avisos ni atención por asesor. Solo el Server adaptado es desplegable. No existe una ruptura del contrato que requiera versiones paralelas. La suspensión local no decide el procedimiento corporativo de retiro ni lo automatiza.
+**Exclusiones.** No hay servidores MCP de terceros (§2.5.9). El Inspector es cliente. La demo termina con el resumen o el registro del reclamo, sin devolución de dinero. Solo el Server adaptado es desplegable. No existe una ruptura del contrato que requiera versiones paralelas. La suspensión local no decide el procedimiento corporativo de retiro ni lo automatiza.

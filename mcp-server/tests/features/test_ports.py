@@ -9,7 +9,7 @@ from mcp_server.features.verify_payment.handler import handle as verify
 from mcp_server.features.verify_payment.schemas import Payment
 from mcp_server.shared.errors import Failure
 from mcp_server.shared.llm.client import Source
-from mcp_server.shared.models.transaction import Model, Transaction, TransactionPair, Transactions, Verification
+from mcp_server.shared.models.transaction import Transaction, TransactionPair, Transactions, Verification
 
 pytestmark = pytest.mark.anyio
 PAIR = TransactionPair(original_id="original", disputed_id="disputed")
@@ -27,13 +27,13 @@ async def test_check_only_needs_a_payment_processor():
 
 
 class LostResponse:
-    async def claim[T: Model](self, request: ClaimRequest, response: type[T]) -> T:
+    async def claim(self, request: ClaimRequest) -> Claim:
         raise Failure("upstream_unavailable", transient=True)
 
 
 async def test_missing_bank_reply_does_not_create_a_receipt():
     with pytest.raises(Failure, match="outcome_unknown") as failed:
-        await register(ClaimRequest(pair=PAIR), LostResponse(), response=Claim)
+        await register(ClaimRequest(pair=PAIR), LostResponse())
     assert failed.value.transient
 
 

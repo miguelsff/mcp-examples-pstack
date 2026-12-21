@@ -19,14 +19,9 @@ class PendingSelection:
 @dataclass(frozen=True)
 class Review:
     candidate: Candidate
-    original: Transaction
     charge: Transaction
     evidence: Verification
     report: Summary
-
-    @property
-    def amount(self) -> str:
-        return self.charge.amount.removeprefix("-")
 
     @property
     def card(self) -> str:
@@ -38,27 +33,10 @@ class Review:
             args["verification_id"] = self.evidence.verification_id
         return args
 
-    def panel(self) -> dict:
-        return {
-            "pair": self.candidate.pair.model_dump(),
-            "transactions": [
-                {"transaction_id": tx.transaction_id, "posted_at": tx.posted_at}
-                for tx in (self.original, self.charge)
-            ],
-            "seconds_apart": self.candidate.seconds_apart,
-            "merchant_name": self.charge.merchant_name,
-            "masked_card": self.card,
-            "amount": self.amount,
-            "currency": self.charge.currency,
-            "verdict": self.evidence.verdict,
-            "summary": self.report.summary,
-            "source": self.report.source,
-        }
-
 
 def select(
     text: str, movements: Transactions, candidates: list[Candidate], *, clarifying: bool,
-) -> list[tuple[Candidate, Transaction, Transaction]]:
+) -> list[tuple[Candidate, Transaction]]:
     description = describe(text, clarifying=clarifying)
     by_id = {item.transaction_id: item for item in movements.transactions}
     matches = []
@@ -75,7 +53,7 @@ def select(
         ):
             raise Failure("upstream_unavailable")
         if description and description.matches(original, charge):
-            matches.append((candidate, original, charge))
+            matches.append((candidate, charge))
     return matches
 
 
@@ -116,7 +94,7 @@ async def investigate(
     matches = select(text, movements, found.candidates, clarifying=isinstance(start, PendingSelection))
     if len(matches) != 1:
         return PendingSelection(movements, found)
-    candidate, original, charge = matches[0]
+    candidate, charge = matches[0]
     args = {"pair": candidate.pair.model_dump()}
     action = await agent.propose(Stage.PAIR_SELECTED)
     evidence = await invoke(tools, action, args, Verification)
@@ -126,4 +104,4 @@ async def investigate(
         raise Failure("upstream_unavailable")
     action = await agent.propose(Stage.PAYMENT_CHECKED)
     report = await invoke(tools, action, args, Summary)
-    return Review(candidate, original, charge, evidence, report)
+    return Review(candidate, charge, evidence, report)

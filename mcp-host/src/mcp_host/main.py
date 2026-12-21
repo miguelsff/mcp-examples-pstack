@@ -15,7 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from starlette.exceptions import HTTPException
 
 from mcp_host.features.duplicate_charge.agent import build_agent
-from mcp_host.features.duplicate_charge.handler import ActiveClaims, CaseBook
+from mcp_host.features.duplicate_charge.handler import CaseBook
 from mcp_host.settings import Settings, load_settings
 from mcp_host.shared.errors import Failure
 from mcp_host.shared.mcp_client.client import Gateway
@@ -32,7 +32,6 @@ ASSET_TYPES = {
     "traces.js": "text/javascript",
     "traces.css": "text/css",
     "scenarios.js": "text/javascript",
-    "advisor.js": "text/javascript",
     "styles.css": "text/css",
     "mark.svg": "image/svg+xml",
     "cards.svg": "image/svg+xml",
@@ -52,7 +51,7 @@ PUBLIC_FIELDS = {
     "message": True,
     "examples": True,
     "proposal_id": True,
-    "result": {"claim_id", "reversal_id", "amount", "currency"},
+    "result": {"claim_id"},
 }
 Text = Annotated[str, Field(pattern=r"\S")]
 
@@ -92,8 +91,7 @@ def build_sessions(settings: Settings, http: httpx.AsyncClient) -> Sessions:
     cas = CAS(http, str(settings.security.cas_url), mocks)
     tools = Gateway(settings.mcp, gateway)
     agent = build_agent(settings.llm, http)
-    claims = ActiveClaims()
-    return Sessions(cas, lambda identity: CaseBook(identity, cas, tools, agent, claims))
+    return Sessions(cas, lambda identity: CaseBook(identity, cas, tools, agent))
 
 
 def read_ui_file(relative_path: str, media_type: str) -> Response:
@@ -200,20 +198,12 @@ def create_app(settings: Settings | None = None, *, sessions: Sessions | None = 
 
     @app.post("/api/session")
     async def login(data: Login, response: Response) -> dict:
-        if settings.profile != "test" and data.username == "asesor":
-            raise Failure("invalid_credentials")
         session = await app.state.sessions.login(data.username, data.password)
         response.set_cookie(
             COOKIE, session.key, max_age=int(session.expires_at - time.monotonic()),
             httponly=True, secure=secure, samesite="strict",
         )
-        if not session.identity.advisor:
-            return {"customer_id": session.identity.subject, "csrf_token": session.csrf}
-        return {
-            "advisor_id": session.identity.subject,
-            "attention_id": session.identity.attention_id,
-            "csrf_token": session.csrf,
-        }
+        return {"customer_id": session.identity.subject, "csrf_token": session.csrf}
 
     @app.get("/api/chat/examples")
     async def examples(session: Current) -> dict:
@@ -230,29 +220,6 @@ def create_app(settings: Settings | None = None, *, sessions: Sessions | None = 
     async def consent(data: Consent, session: Current) -> dict:
         async with app.state.sessions.authorized(session) as book:
             return await book.consent(data.conversation_id, data.proposal_id, data.accepted)
-
-    if settings.profile == "test":
-        async def advisor(session: Current) -> Session:
-            if not session.identity.advisor:
-                raise Failure("forbidden")
-            return session
-
-        Advisor = Annotated[Session, Depends(advisor)]
-
-        @app.get("/api/advisor/cases/{conversation_id}")
-        async def panel(conversation_id: str, session: Advisor) -> dict:
-            async with app.state.sessions.authorized(session) as book:
-                return book.panel(conversation_id)
-
-        @app.post("/api/advisor/claims/{claim_id}/confirm", dependencies=[Depends(empty)])
-        async def confirm(claim_id: str, session: Advisor) -> dict:
-            async with app.state.sessions.authorized(session) as book:
-                return await book.confirm(claim_id)
-
-        @app.post("/api/advisor/claims/{claim_id}/defer", dependencies=[Depends(empty)])
-        async def defer(claim_id: str, session: Advisor) -> dict:
-            async with app.state.sessions.authorized(session) as book:
-                return await book.defer(claim_id)
 
     @app.delete("/api/session", status_code=204, dependencies=[Depends(empty)])
     async def logout(request: Request, session: Current, response: Response):

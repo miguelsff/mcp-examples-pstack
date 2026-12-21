@@ -1,7 +1,7 @@
 [project]
 name = "mcp-dev-mocks"
 version = "0.1.0"
-description = "Servicios sintéticos de identidad, autorización, pagos, banco y mensajería"
+description = "Servicios sintéticos de identidad, autorización, pagos, banco y Foundry"
 requires-python = ">=3.13,<3.14"
 dependencies = [
     "fastapi==0.162.0",

@@ -1,4 +1,5 @@
 import asyncio
+import json
 import os
 import sys
 from pathlib import Path
@@ -11,8 +12,6 @@ from cryptography.hazmat.primitives.asymmetric.rsa import generate_private_key
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "mocks"))
-sys.path.insert(0, str(ROOT / "tests"))
-from advisor import contracts
 from main import create_app
 
 
@@ -29,10 +28,9 @@ def configured(monkeypatch, tmp_path, key):
     ))
     monkeypatch.setenv("APP_PROFILE", "test")
     monkeypatch.setenv("FRAUD_PRIVATE_KEY_FILE", str(pem))
-    monkeypatch.setenv("FRAUD_ADVISOR_PASSWORD", token_urlsafe())
-    monkeypatch.setenv("OPA_POLICY_FILE", str(contracts.HERE / "access.yaml"))
-    monkeypatch.delenv("FRAUD_CUSTOMER_A_PASSWORD", raising=False)
-    monkeypatch.delenv("FRAUD_CUSTOMER_B_PASSWORD", raising=False)
+    monkeypatch.delenv("OPA_POLICY_FILE", raising=False)
+    for customer in ("A", "B"):
+        monkeypatch.setenv(f"FRAUD_CUSTOMER_{customer}_PASSWORD", token_urlsafe())
     monkeypatch.delenv("FRAUD_MCP_AUDIENCE", raising=False)
     monkeypatch.delenv("FRAUD_MOCKS_PORT", raising=False)
     for service in ("HOST", "GATEWAY", "SERVER"):
@@ -40,10 +38,12 @@ def configured(monkeypatch, tmp_path, key):
 
 
 class Client:
-    def __init__(self, app, attention):
+    def __init__(self, app, customer):
         self.app = app
-        self.attention = attention
-        self.session = self.login()["access_token"]
+        self.customer = customer
+        session = self.login()
+        self.attention = session["attention_id"]
+        self.session = session["access_token"]
 
     def request(self, method, path, **kwargs):
         async def send():
@@ -70,9 +70,11 @@ class Client:
         return result.json()
 
     def login(self):
-        return self.call("/cas/login", {
-            "username": "asesor", "password": os.environ["FRAUD_ADVISOR_PASSWORD"],
+        channel = self.call("/cas/login", {
+            "username": f"cliente-{self.customer.lower()}",
+            "password": os.environ[f"FRAUD_CUSTOMER_{self.customer}_PASSWORD"],
         }, service="host")
+        return self.call("/cas/exchange/mcp", service="host", token=channel["access_token"])
 
     def consent(self, pair):
         return self.call("/cas/consents", {"attention_id": self.attention, "pair": pair},
@@ -92,28 +94,18 @@ class Client:
         grant = self.exchange("create_claim", "bank:claims:create", ref=self.consent(pair), pair=pair)
         return self.call("/bank/claims", {"pair": pair, **fields}, token=grant)
 
-    def confirmation(self, claim_id, status=200):
-        return self.call("/cas/confirmations", {"claim_id": claim_id, "attention_id": self.attention},
-                         service="host", token=self.session, status=status)
 
-
-@pytest.fixture(params=["A01"])
+@pytest.fixture
 def client(configured, request):
-    return Client(create_app(advisor=request.param), "ATT-" + request.param[1:])
+    return Client(create_app(), getattr(request, "param", "A"))
 
 
 @pytest.fixture(scope="session")
 def calls():
-    return contracts.calls()
+    path = ROOT / "contracts/fraud/examples.v1.json"
+    return json.loads(path.read_text(encoding="utf-8"))["calls"]
 
 
 @pytest.fixture
 def pair(calls):
     return calls["verify_payment"][0]["input"]["pair"]
-
-
-@pytest.fixture
-def claim(client, calls):
-    sample = calls["create_claim"][0]
-    assert client.register(**sample["input"]) == sample["output"]
-    return sample["output"]["claim_id"]

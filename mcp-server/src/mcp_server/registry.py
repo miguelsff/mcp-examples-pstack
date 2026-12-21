@@ -7,10 +7,10 @@ from .features.create_claim.tool import create_claim
 from .features.detect_duplicates.tool import detect_duplicates
 from .features.get_transactions.tool import get_transactions
 from .features.schema import schema
-from .features.security import load_credentials
 from .features.summarize_case.tool import summarize_case
 from .features.verify_payment.tool import verify_payment
 from .shared.context import Call
+from .shared.security.identity import Credentials
 from .shared.tool import Catalog
 
 __all__ = ["Settings", "build_catalog", "load_credentials"]
@@ -36,6 +36,13 @@ else:
 
 class Settings(BaseSettings):
     required_by = REQUIRED_BY
+
+
+def load_credentials() -> Credentials:
+    return Credentials.load(
+        roles=("customer_claims", "customer_read"),
+        env_prefix="FRAUD", service_key="FRAUD_SERVER_MOCKS_TOKEN", audience_key="FRAUD_MCP_AUDIENCE",
+    )
 
 
 def build_catalog(settings: Settings, http: httpx.AsyncClient) -> Catalog:

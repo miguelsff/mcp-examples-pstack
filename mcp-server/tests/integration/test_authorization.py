@@ -11,11 +11,8 @@ pytestmark = pytest.mark.anyio
 @pytest.mark.parametrize("changes", [
     {"iss": "http://other"}, {"aud": "http://other"}, {"role": "other"},
     {"sid": ""}, {"jti": ""}, {"sub": ""}, {"purpose": "delegated"},
-    {"exp": 1}, {"iat": int(time.time()) + 500},
-    {"confirmation": True, "exp": int(time.time()) + 120},
-    {"confirmation": True, "approval_ref": ""}, {"confirmation": True, "amount": "-899.00"},
+    {"purpose": "channel"}, {"exp": int(time.time()) + 1200}, {"exp": 1}, {"iat": int(time.time()) + 500},
 ])
-@pytest.mark.parametrize("demo", ["customer", "advisor"], indirect=True)
 async def test_reject_invalid_claims_before_cas(demo, changes):
     response = await demo.rpc("initialize", demo.headers(**changes))
     assert response.status_code == 401
@@ -106,11 +103,11 @@ async def test_an_unexpected_product_is_not_relayed_even_with_valid_bank_data(de
 
 
 @pytest.mark.parametrize("changes", [
-    {"sub": "A02"}, {"sid": "S2"}, {"attention_id": "ATT-02"},
+    {"sub": "CUS-0002"}, {"sid": "S2"}, {"attention_id": "ATT-02"},
     {"products": [""]}, {"products": []}, {"products": "CARD-0001"}, {"allow": False},
 ])
 async def test_malformed_or_mismatched_context_never_reaches_the_bank(demo, changes):
-    data = {"sub": "A01", "sid": "S1", "attention_id": "ATT-01", "products": ["CARD-0001"]}
+    data = {"sub": "CUS-0001", "sid": "S1", "attention_id": "ATT-01", "products": ["CARD-0001"]}
     demo.overrides["POST", "/cas/context"] = httpx.Response(200, json=data | changes)
     response = await demo.call(await demo.connect(), "get_transactions")
     assert response["error"]["code"] == -32003

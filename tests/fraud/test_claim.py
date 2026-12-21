@@ -120,7 +120,7 @@ async def test_accepted_claim_is_the_same_for_the_reverse_order(chat, customers)
             "conversation_id": offer["conversation_id"], "text": "¿Y ahora?",
         })
         assert followup.json() == reply
-        assert "extorno" not in reply["message"].lower()
+        assert "devolución" not in reply["message"].lower()
 
     actor = await customers.login("cliente-a")
     proof = await customers.cas.consent(actor, PAIR)
@@ -139,7 +139,7 @@ async def test_lost_registration_reply_never_claims_success_or_retries(chat, cus
         offer = await proposal(client)
         confirmation = {**offer, "accepted": True}
         reply = await client.post(CONSENT, json=confirmation)
-        assert customers.ledger.claim(ASSIGNMENTS["A01"], "REC-0001").status == "awaiting_confirmation"
+        assert customers.ledger.claim(ASSIGNMENTS["cliente-a"], "REC-0001").status == "awaiting_confirmation"
         assert reply.status_code == 503 and reply.json() == {"code": "outcome_unknown"}
         assert (await client.post(CONSENT, json=confirmation)).status_code == 409
         followup = await client.post(MESSAGES, json={
@@ -173,9 +173,9 @@ async def test_customer_consent_does_not_replace_confirmed_evidence(customers):
 
 @pytest.mark.parametrize("invalid", [
     {"claim_id": "PRIVATE-DETAIL"},
-    {"status": "reversed"},
-    {"status": "resolved_no_duplicate"},
-    {"status": "pending_review"},
+    {"status": "unknown"},
+    {"status": None},
+    {"status": 1},
 ])
 async def test_server_never_returns_an_invalid_customer_claim_as_success(customers, caplog, invalid):
     actor = await customers.login("cliente-a")

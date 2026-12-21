@@ -1,6 +1,5 @@
 import json
 import os
-import sys
 import time
 from pathlib import Path
 from secrets import token_urlsafe
@@ -14,10 +13,6 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from mcp_server.server import create_app
 
 CONTRACT = Path(__file__).resolve().parents[3] / "contracts/fraud"
-sys.path.insert(0, str(CONTRACT.parents[1] / "tests"))
-
-from advisor import contracts
-from advisor.server import advisor_registry
 
 CALLS = json.loads((CONTRACT / "examples.v1.json").read_text(encoding="utf-8"))["calls"]
 TOOLS = json.loads((CONTRACT / "tools.v1.json").read_text(encoding="utf-8"))["tools"]
@@ -33,36 +28,26 @@ def keys():
 class Demo:
     client: httpx.AsyncClient
 
-    def __init__(self, keys, advisor):
-        self.advisor = advisor
-        self.permissions = contracts.http()["mcp"]["permissions"] if advisor else PERMISSIONS
-        calls = contracts.calls() if advisor else CALLS
-        tools = contracts.catalog() if advisor else TOOLS
+    def __init__(self, keys):
         self.keys = keys
         self.gateway = token_urlsafe()
         self.service = token_urlsafe()
         self.requests = []
         self.overrides = {}
-        self.inputs = {name: samples[0]["input"] for name, samples in calls.items()}
-        self.outputs = {name: samples[0]["output"] for name, samples in calls.items()}
-        self.tools = {tool["name"]: tool for tool in tools}
+        self.inputs = {name: samples[0]["input"] for name, samples in CALLS.items()}
+        self.outputs = {name: samples[0]["output"] for name, samples in CALLS.items()}
+        self.tools = {tool["name"]: tool for tool in TOOLS}
 
-    def headers(self, confirmation=False, **claims):
+    def headers(self, **claims):
         now = int(time.time())
         session = {
             "iat": now, "exp": now + 900, "iss": ORIGIN + "/cas",
-            "aud": "http://127.0.0.1:8100/tools", "sid": "S1", "sub": "A01",
-            "role": "advisor" if self.advisor else "customer_claims", "jti": token_urlsafe(), "purpose": "session",
+            "aud": "http://127.0.0.1:8100/tools", "sid": "S1", "sub": "CUS-0001",
+            "role": "customer_claims", "jti": token_urlsafe(), "purpose": "session",
             "scope": "tools:list " + " ".join(
-                spec["scope"] for spec in self.permissions.values() if spec["purpose"] == "session"
+                spec["scope"] for spec in PERMISSIONS.values()
             ),
         }
-        if confirmation:
-            session.update(
-                exp=now + 60, purpose="confirmation", scope="transactions:reverse",
-                attention_id="ATT-01", approval_ref=token_urlsafe(), claim_id="REC-0001",
-                transaction_id="MOV-1007", amount="899.00", currency="PEN",
-            )
         token = jwt.encode(session | claims, self.keys, algorithm="RS256")
         return {
             "Authorization": "Bearer " + token, "X-Service-Authorization": self.gateway,
@@ -114,11 +99,11 @@ class Demo:
             data = {"summary": body["choices"][0]}
         elif path == "/cas/introspect":
             assert ("pair" in body) == ("x-consent-ref" in request.headers)
-            data = {"active": True, "sub": "A01", "sid": "S1", "attention_id": "ATT-01"}
+            data = {"active": True, "sub": "CUS-0001", "sid": "S1", "attention_id": "ATT-01"}
         elif path == "/cas/context":
-            data = {"sub": "A01", "sid": "S1", "attention_id": "ATT-01", "products": ["CARD-0001"]}
+            data = {"sub": "CUS-0001", "sid": "S1", "attention_id": "ATT-01", "products": ["CARD-0001"]}
         elif path == "/cas/exchange":
-            spec = self.permissions[body["tool"]]
+            spec = PERMISSIONS[body["tool"]]
             assert body["scope"] in spec["delegatedScopes"]
             assert body["audience"] == ORIGIN + "/" + body["scope"].split(":")[0]
             assert set(body) == {"tool", "scope", "audience", "attention_id",
@@ -126,14 +111,10 @@ class Demo:
             if body["tool"] == "create_claim":
                 assert request.headers["x-consent-ref"] == "consent"
             data = {"access_token": "delegated", "token_type": "Bearer", "expires_in": 30}
-        elif path.endswith("/notification-context"):
-            data = {"template": "reversed", "template_data": self.outputs["reverse_transaction"],
-                    "recipient_ref": "private"}
         else:
             name = {
                 "/bank/claims": "create_claim", "/bank/transactions": "get_transactions",
-                "/bank/claims/REC-0001/reversal": "reverse_transaction",
-                "/payments/verify": "verify_payment", "/messages/notifications": "notify_customer",
+                "/payments/verify": "verify_payment",
             }[path]
             data = self.outputs[name]
         return httpx.Response(200, json=data)
@@ -146,7 +127,7 @@ def anyio_backend():
 
 @pytest.fixture
 async def demo(monkeypatch, tmp_path, keys, request):
-    demo = Demo(keys, getattr(request, "param", None) == "advisor")
+    demo = Demo(keys)
     key_path = tmp_path / "public.pem"
     key_path.write_bytes(keys.public_key().public_bytes(
         serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo,
@@ -163,11 +144,7 @@ async def demo(monkeypatch, tmp_path, keys, request):
     monkeypatch.setenv("FRAUD_GATEWAY_SERVER_TOKEN", demo.gateway)
     monkeypatch.setenv("FRAUD_SERVER_MOCKS_TOKEN", demo.service)
     transport = httpx.MockTransport(demo.upstream)
-    if demo.advisor:
-        with advisor_registry():
-            app = create_app(transport=transport)
-    else:
-        app = create_app(transport=transport)
+    app = create_app(transport=transport)
     async with app.router.lifespan_context(app):
         async with httpx.AsyncClient(
             transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1:8200",

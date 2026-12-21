@@ -13,14 +13,13 @@ def test_exact_permission_matrix():
     contract = Path(__file__).resolve().parents[3] / "contracts" / "fraud" / "http.v1.json"
     permissions = json.loads(contract.read_text(encoding="utf-8"))["mcp"]["permissions"]
     tools = publications(load_settings().security.publication_file)
-    assert {name: (rule.scope, rule.purpose) for name, rule in tools.items()} == {
-        name: (permission["scope"], permission["purpose"])
-        for name, permission in permissions.items()
+    assert {name: rule.scope for name, rule in tools.items()} == {
+        name: permission["scope"] for name, permission in permissions.items()
     }
 
 
 def test_empty_filtered_page_preserves_next_cursor_and_metadata():
-    page = {"result": {"tools": [{"name": "reverse_transaction"}], "nextCursor": "c2", "_meta": {}}}
+    page = {"result": {"tools": [{"name": "create_claim"}], "nextCursor": "c2", "_meta": {}}}
     filter_page(page, {"verify_payment"})
     assert page == {"result": {"tools": [], "nextCursor": "c2", "_meta": {}}}
 

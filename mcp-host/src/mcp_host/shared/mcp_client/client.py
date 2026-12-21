@@ -8,22 +8,21 @@ from fastmcp.client.transports import StreamableHttpTransport
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import SchemaError
 from mcp.shared.exceptions import McpError
-from mcp.types import CONNECTION_CLOSED
 from referencing import Registry
 from referencing.exceptions import Unresolvable
 
 from mcp_host.settings import McpSettings
-from mcp_host.shared.errors import Failure, LostConfirmationReply
+from mcp_host.shared.errors import Failure
 from mcp_host.shared.identity import Identity
 from mcp_host.shared.tracing import collect, denied, propagate
 
 
-_ORDINARY = {
+_DEMO_TOOLS = {
     "get_transactions", "detect_duplicates", "verify_payment", "summarize_case",
     "create_claim",
 }
-_WRITES = {"create_claim", "reverse_transaction", "notify_customer"}
-_TOOL_ERRORS = {"consent_required", "claim_not_reversible", "upstream_unavailable", "outcome_unknown"}
+_WRITES = {"create_claim"}
+_TOOL_ERRORS = {"consent_required", "upstream_unavailable", "outcome_unknown"}
 
 
 def _validate(schema: dict | None, value: dict) -> None:
@@ -42,10 +41,10 @@ def _validate(schema: dict | None, value: dict) -> None:
 
 
 class _Tools:
-    def __init__(self, names: set[str], consent: str | None, reads: tuple[str, ...]):
+    def __init__(self, consent: str | None, reads: tuple[str, ...]):
         self._stack = AsyncExitStack()
         self._reads = set(reads) - _WRITES
-        self._names = names | self._reads
+        self._names = _DEMO_TOOLS | self._reads
         self._consent = consent
         self._catalog = {}
         self._peer: Client | None = None
@@ -65,7 +64,7 @@ class _Tools:
         # The MCP transport may surface an HTTP denial as a closed stream.
         if response.request.method != "POST":
             return
-        collect(response, _ORDINARY | _WRITES | self._reads)
+        collect(response, _DEMO_TOOLS | self._reads)
         if response.status_code == 401:
             self._denial = "invalid_credentials"
         elif response.status_code == 403:
@@ -95,7 +94,7 @@ class _Tools:
             catalog = await peer.list_tools()
             names = {t.name for t in catalog}
             # Un catálogo ampliado no cambia las operaciones de esta sesión.
-            if len(catalog) == len(names) and names & (_ORDINARY | _WRITES) <= self._names:
+            if len(catalog) == len(names):
                 self._peer = peer
                 self._names.intersection_update(names)
                 self._catalog = {tool.name: tool for tool in catalog if tool.name in self._names}
@@ -141,10 +140,6 @@ class _Tools:
             raise Failure("forbidden")
         if name == "create_claim" and not self._consent:
             raise Failure("consent_required")
-        if name == "reverse_transaction":
-            claim = arguments.get("claim_id")
-            if arguments.keys() != {"claim_id"} or not isinstance(claim, str) or not claim.strip():
-                raise Failure("invalid_input")
         if name in _WRITES:
             self._names.remove(name)
         self._denial = None
@@ -155,15 +150,8 @@ class _Tools:
         try:
             result = await peer.call_tool(name, arguments, raise_on_error=False)
         except McpError as exc:
-            if (name == "reverse_transaction" and not self._denial
-                    and exc.error.code in (CONNECTION_CLOSED, 408)):
-                raise LostConfirmationReply() from None
             code = {-32003: "forbidden", -32602: "invalid_input"}.get(exc.error.code)
             raise Failure(self._denial or code or fallback) from None
-        except (httpx.TransportError, TimeoutError, ConnectionError):
-            if name == "reverse_transaction" and not self._denial:
-                raise LostConfirmationReply() from None
-            raise Failure(self._denial or fallback) from None
         except Exception:
             raise Failure(self._denial or fallback) from None
         if result.is_error:
@@ -180,19 +168,11 @@ class Gateway:
         self._service = service
 
     @asynccontextmanager
-    async def connect(
-        self, identity: Identity, *, consent: str | None = None, confirmation: str | None = None
-    ):
-        if confirmation is not None and (not identity.advisor or not confirmation or consent is not None):
-            raise Failure("forbidden")
-        names = _ORDINARY | {"notify_customer"} if identity.advisor else _ORDINARY
-        tools = _Tools(
-            {"reverse_transaction"} if confirmation else names, consent,
-            () if confirmation else self._settings.scenario_reads,
-        )
+    async def connect(self, identity: Identity, *, consent: str | None = None):
+        tools = _Tools(consent, self._settings.scenario_reads)
         headers = {
             "X-Service-Authorization": self._service,
-            "Authorization": f"Bearer {confirmation or identity.bearer}",
+            "Authorization": f"Bearer {identity.bearer}",
             "X-Attention-Id": identity.attention_id,
         }
         transport = StreamableHttpTransport(

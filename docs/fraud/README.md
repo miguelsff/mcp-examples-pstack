@@ -16,7 +16,7 @@ El cliente A puede registrar un reclamo con consentimiento. El cliente B termina
 | [mcp-server](../../mcp-server/README.md) | Cinco herramientas registradas en Python por `/mcp` | 8200 |
 | [mocks](../../mocks/README.md) | CAS, OPA, banco en memoria, pagos y Foundry simulado | 8300 |
 
-La [arquitectura vigente](Arquitectura-MCP-Fraude.md) describe la consulta, la detección, la verificación y el registro. El [diseño del asesor](MCP-Server-Fraude.md) y el [flujo de extorno](Autenticacion-MCP-Offline.md) son históricos.
+La [arquitectura vigente](Arquitectura-MCP-Fraude.md) describe la consulta, la detección, la verificación y el registro.
 
 ## Diagnosticar la configuración
 

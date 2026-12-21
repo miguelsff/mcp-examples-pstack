@@ -49,8 +49,7 @@ def installed(wheel):
 def test_only_server_code_and_runtime_dependencies_are_delivered(wheel, installed):
     forbidden = {
         "mcp_host", "mcp_gateway", "mocks", "tests", "inspector", "scripts",
-        "notify_customer", "reverse_transaction", "notification_client.py", "advisor",
-        "calculation.py", "operations.py", "foundry.py", "mock_foundry.py",
+        "calculation.py", "operations.py", "foundry.py",
     }
     with ZipFile(wheel) as archive:
         assert "mcp_server/shared/llm/providers/mock_client.py" in archive.namelist()
@@ -72,8 +71,8 @@ def test_only_server_code_and_runtime_dependencies_are_delivered(wheel, installe
     assert "mcp-server" in names
     assert not any("editable_project_location" in package for package in packages)
     assert not names.intersection({
-        "mcp-host", "mcp-gateway", "mcp-dev-mocks", "mcp-inspector", "mcp-server-example",
-        "mcp-client-example", "fastapi", "pytest", "pytest-asyncio",
+        "mcp-host", "mcp-gateway", "mcp-dev-mocks", "mcp-inspector",
+        "fastapi", "pytest", "pytest-asyncio",
     })
 
 

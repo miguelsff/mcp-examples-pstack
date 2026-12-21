@@ -37,8 +37,7 @@ _OPERATIONS = {
     "Foundry": {"summary"},
     "Ollama": {"summary"},
     "Server": {"tools/list", "validate", "ownership", "execute"},
-    "API": {"bank:read", "bank:claims:create", "bank:claims:read", "bank:reverse",
-            "payments:verify", "messages:send", "messages:read"},
+    "API": {"bank:read", "bank:claims:create", "payments:verify"},
 }
 
 

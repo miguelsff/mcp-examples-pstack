@@ -2,7 +2,7 @@
 
 Para otro dominio, sigue la [guía de adaptación y prueba del paquete aislado](../docs/Adaptar-servidor.md). Para probar la demo, [prepara los cuatro entornos](../docs/fraud/Demo-local.md).
 
-El Server expone Streamable HTTP en `http://127.0.0.1:8200/mcp`. En la demo el cliente A puede registrar reclamos y el cliente B solo puede consultar. La autorización de extornos se conserva únicamente en las pruebas de regresión del asesor.
+El Server expone Streamable HTTP en `http://127.0.0.1:8200/mcp`. En la demo el cliente A puede registrar reclamos y el cliente B solo puede consultar.
 
 ## Ejecutar pruebas locales
 
@@ -72,7 +72,7 @@ Desde la raíz del repositorio, con el entorno Python del servidor activo y la c
 
 La suite copia el servidor a un directorio temporal. Excluye las herramientas, los clientes, los modelos de datos y los archivos de configuración de la demo. Sustituye [el registro](src/mcp_server/registry.py) por [un registro de prueba](../tests/architecture/registry.py). Arranca FastMCP en un puerto local. El cliente usa Streamable HTTP y credenciales temporales.
 
-Las [pruebas de sesión](../tests/architecture/test_sessions.py) usan el CAS simulado por HTTP en modo `security_only`. También usan el cliente compartido de autorización del Host (`mcp-host/src/mcp_host/shared`). No cargan el banco, los pagos ni la mensajería. Las demás pruebas usan una respuesta controlada de introspección.
+Las [pruebas de sesión](../tests/architecture/test_sessions.py) usan el CAS simulado por HTTP en modo `security_only` y el cliente compartido de autorización del Host (`mcp-host/src/mcp_host/shared`). No cargan el banco ni el procesador de pagos. Las demás pruebas usan una respuesta controlada de introspección.
 
 Las [pruebas directas](../tests/architecture/test_catalog.py) incluyen la suma pura y seis comprobaciones por catálogo. Un catálogo registra la suma y el otro la multiplicación, con campos y anotaciones distintos. Las [pruebas a través del Gateway](../tests/architecture/test_gateway.py) comprueban además la publicación, el filtrado por OPA y la revocación de permisos durante la sesión. El [ensayo de adaptación](../tests/architecture/test_adaptation.py) instala cada catálogo en una wheel desechable. La wheel de entrega excluye ambos cálculos.
 

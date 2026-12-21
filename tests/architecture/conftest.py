@@ -99,7 +99,7 @@ def client(server, case, request):
     now = int(time.time())
     token = jwt.encode({
         "iat": now, "exp": now + 300, "iss": ISSUER, "aud": AUDIENCE, "sid": "session",
-        "sub": "user", "role": "advisor", "jti": token_urlsafe(), "purpose": "session",
+        "sub": "user", "role": "customer_claims", "jti": token_urlsafe(), "purpose": "session",
         "scope": case.permissions[getattr(request, "param", "authorized")],
     }, server.key, algorithm="RS256")
     headers = {

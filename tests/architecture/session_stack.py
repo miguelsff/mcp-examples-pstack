@@ -80,7 +80,6 @@ async def stack(authority):
         "GATEWAY_SECURITY__OPA_URL": origin + "/opa",
     }.items():
         monkeypatch.setenv(key, value)
-    monkeypatch.delenv("FRAUD_ADVISOR_PASSWORD", raising=False)
     app = create_app()
     services = create_mocks(security_only=True)
     mocks = uvicorn.Server(uvicorn.Config(services, log_level="error", ws="none"))

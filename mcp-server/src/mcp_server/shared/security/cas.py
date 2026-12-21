@@ -41,9 +41,6 @@ class CAS:
                 if self.identity.consent and response.json().get("code") == "consent_required":
                     raise Failure("consent_required")
                 raise Failure("forbidden")
-            if response.status_code == 409 and path == "exchange":
-                if response.json().get("code") == "claim_not_reversible":
-                    raise Failure("claim_not_reversible")
             response.raise_for_status()
             data = response.json()
             if not isinstance(data, dict):

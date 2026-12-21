@@ -1,6 +1,6 @@
 from typing import TYPE_CHECKING, Protocol
 
-from mcp_server.shared.models.transaction import ClaimRequest, Model, TransactionPair, Transactions, Verification
+from mcp_server.shared.models.transaction import Claim, ClaimRequest, TransactionPair, Transactions, Verification
 
 if TYPE_CHECKING:
     from mcp_server.shared.llm.client import Source
@@ -11,7 +11,7 @@ class PaymentCheck(Protocol):
 
 
 class ClaimRegistration(Protocol):
-    async def claim[T: Model](self, request: ClaimRequest, response: type[T]) -> T: ...
+    async def claim(self, request: ClaimRequest) -> Claim: ...
 
 
 class CaseSummary(PaymentCheck, Protocol):

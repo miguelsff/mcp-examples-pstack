@@ -21,23 +21,12 @@ class Identity(BaseModel):
     sub: Text
     sid: Text
     jti: Text
-    role: Literal["advisor", "customer_claims", "customer_read"]
-    purpose: Literal["session", "confirmation"]
+    role: Literal["customer_claims", "customer_read"]
+    purpose: Literal["session"]
     scope: Text
     iat: int
     exp: int
     attention_id: Text | None = None
-
-
-class Confirmation(Identity):
-    purpose: Literal["confirmation"]
-    scope: Literal["transactions:reverse"]
-    attention_id: Text
-    approval_ref: Text
-    claim_id: Text
-    transaction_id: Text
-    amount: Annotated[str, StringConstraints(pattern=r"^(?:[1-9][0-9]*\.[0-9]{2}|0\.(?:0[1-9]|[1-9][0-9]))$")]
-    currency: Annotated[str, StringConstraints(pattern=r"^[A-Z]{3}$")]
 
 
 @dataclass(frozen=True, repr=False)
@@ -84,15 +73,13 @@ class Credentials:
                 token, self.key, algorithms=["RS256"], audience=self.audience, issuer=issuer,
                 options={"strict_aud": True, "require": ["iat", "exp", "iss", "aud"]},
             )
-            model = Confirmation if payload.get("purpose") == "confirmation" else Identity
-            identity = model.model_validate(payload)
+            identity = Identity.model_validate(payload)
         except (jwt.PyJWTError, ValidationError, ValueError, TypeError, OverflowError, RecursionError):
             raise HTTPException(401, "invalid_credentials") from None
-        lifetime = 60 if isinstance(identity, Confirmation) else 900
+        lifetime = 900
         attention = headers.get("x-attention-id", "")
         if identity.application == "inspector":
-            if (not local or "x-service-authorization" in headers or not identity.attention_id
-                    or identity.purpose != "session" or identity.role == "advisor"):
+            if not local or "x-service-authorization" in headers or not identity.attention_id:
                 raise HTTPException(401, "invalid_credentials")
             lifetime = 120
             attention = attention or identity.attention_id

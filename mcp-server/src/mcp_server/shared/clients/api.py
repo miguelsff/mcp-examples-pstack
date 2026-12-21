@@ -38,7 +38,7 @@ class API:
             if response.status_code in (401, 403, 404, 409, 422):
                 code = response.json().get("code")
                 if code in ("invalid_credentials", "forbidden", "not_found", "invalid_input",
-                            "claim_not_reversible", "consent_required"):
+                            "consent_required"):
                     raise Failure(code)
                 raise Failure("forbidden")
             response.raise_for_status()

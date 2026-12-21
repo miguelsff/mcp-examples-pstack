@@ -10,7 +10,7 @@ from mcp_gateway.shared.security import Identity
 async def visible_tools(policy: Policy, identity: Identity, params: dict) -> set[str]:
     if params.keys() - {"cursor", "_meta"} or not isinstance(params.get("cursor", ""), str):
         raise HTTPException(422, "invalid_input")
-    if identity.purpose == "session" and "tools:list" not in identity.scope.split(" "):
+    if "tools:list" not in identity.scope.split(" "):
         raise HTTPException(403, "forbidden")
     tools = publications(policy.settings.publication_file)
     names = [name for name, rule in tools.items() if rule.granted(identity)]

@@ -13,8 +13,7 @@ from mcp_host.shared.errors import Failure
 @pytest.mark.parametrize("output", [
     {"action": "verify_payment"},
     {"action": "create_claim"},
-    {"action": "reverse_transaction"},
-    {"action": "notify_customer"},
+    {"action": "unknown_tool"},
     {"action": "get_transactions", "amount": "899.00"},
     {"action": "get_transactions", "arguments": {"approved": True}},
     {"action": True},
@@ -48,7 +47,7 @@ async def test_ollama_receives_only_read_stages_and_no_inherited_credentials():
     async with httpx.AsyncClient(
         transport=httpx.MockTransport(respond),
         headers={"Authorization": "Bearer private", "X-Service-Authorization": "private"},
-        cookies={"session": "private"}, auth=("advisor", "private"),
+        cookies={"session": "private"}, auth=("cliente-a", "private"),
     ) as http:
         agent = build_agent(settings, http)
         assert await agent.scenarios() is None

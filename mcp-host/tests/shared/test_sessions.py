@@ -16,7 +16,7 @@ pytestmark = pytest.mark.asyncio
 @pytest.fixture
 def store():
     cas = AsyncMock()
-    cas.login.return_value = Identity("A01", "ATT-01", "secret", time.monotonic() + 900)
+    cas.login.return_value = Identity("CUS-0001", "ATT-01", "secret", time.monotonic() + 900, "sid")
     return Sessions(cas, lambda identity: object())
 
 

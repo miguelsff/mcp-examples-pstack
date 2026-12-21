@@ -63,5 +63,3 @@ Con los entornos instalados y la demo detenida, ejecuta desde la raíz:
 - Para [depurar desde el IDE](docs/fraud/Depurar-servidor.md), reinicia solo el Server y deja el resto del entorno activo.
 - Para [adaptar la plantilla](docs/Adaptar-servidor.md), sustituye el catálogo en una copia limpia, ajusta publicación y permisos, y prueba el paquete instalado de forma aislada.
 - Para validar cambios en el chat, consulta las [pruebas de navegador](mcp-host/README.md#personalizar-los-ejemplos). Para la suite completa, ejecuta por separado los [comandos de cada entorno](docs/Matriz-de-cumplimiento-MCP.md#repetir-las-pruebas).
-
-Los ejemplos de [cliente](mcp-client-example/README.md) y [servidor bancario](mcp-server-example/README.md) cubren cuentas, tarjetas y cuotas. Son independientes de esta plantilla. El flujo histórico del asesor se conserva para [pruebas de regresión](tests/advisor/); no forma parte del chat de clientes.

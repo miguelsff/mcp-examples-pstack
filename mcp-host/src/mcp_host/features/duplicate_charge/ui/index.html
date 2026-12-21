@@ -22,17 +22,7 @@
       <symbol id="i-chat" viewBox="0 0 24 24"><path d="M5 4h14a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3H9l-6 3v-5a3 3 0 0 1-1-2V7a3 3 0 0 1 3-3Z"/><path d="M7 9h10M7 14h6"/></symbol>
       <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 2c4 3 8 3 8 3v7c0 5-4.5 8.5-8 10-3.5-1.5-8-5-8-10V5s4 0 8-3Z"/><path d="m8.5 12 2.4 2.5 4.6-5"/></symbol>
       <symbol id="i-send" viewBox="0 0 24 24"><path d="m21 3-7.2 18-4-7-7-4Z" stroke-linejoin="round"/><path d="M10 14 21 3"/></symbol>
-      <symbol id="i-reload" viewBox="0 0 24 24"><path d="M21 11a9 9 0 0 0-15-5L3 9m0-6v6h6M3 13a9 9 0 0 0 15 5l3-3m0 6v-6h-6"/></symbol>
-      <symbol id="i-card" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20M6 15h4"/></symbol>
-      <symbol id="i-store" viewBox="0 0 24 24"><path d="M4 11v9h16v-9M3 4h18l1 5a3.33 3.33 0 0 1-6.66 0 3.34 3.34 0 0 1-6.68 0A3.33 3.33 0 0 1 2 9ZM9 20v-5h6v5"/></symbol>
-      <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
-      <symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></symbol>
-      <symbol id="i-timer" viewBox="0 0 24 24"><path d="M9 2h6m-3 0v3m6 2 2-2m-8 5v4"/><circle cx="12" cy="14" r="8"/></symbol>
-      <symbol id="i-receipt" viewBox="0 0 24 24"><path d="M5 3h14v18l-3.5-2-3.5 2-3.5-2L5 21V3ZM9 8h6m-6 4h6"/></symbol>
-      <symbol id="i-spark" viewBox="0 0 24 24"><path d="m10 4 2.2 6.8L19 13l-6.8 2.2L10 22l-2.2-6.8L1 13l6.8-2.2ZM19 2v6m-3-3h6"/></symbol>
-      <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.1"/></symbol>
       <symbol id="i-list" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8m-8 4h8m-8 4h5"/></symbol>
-      <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 10 6 6 6-6"/></symbol>
     </defs>
   </svg>
   <main>
@@ -89,7 +79,6 @@
           <section id="conversation" tabindex="-1" class="panel" aria-labelledby="chat-title">
             <div class="panel-header">
               <svg class="icon" aria-hidden="true"><use href="#i-chat"></use></svg><h2 id="chat-title">Mi chat</h2>
-              <a class="jump" href="#advisor">Ver panel <svg class="icon" aria-hidden="true"><use href="#i-down"></use></svg></a>
             </div>
             <div id="chat-log" role="log" aria-label="Conversación simulada" tabindex="0"></div>
             <div id="consent" hidden>
@@ -104,20 +93,6 @@
                 <button id="send" type="submit" aria-label="Enviar mensaje" class="primary"><svg class="icon" aria-hidden="true"><use href="#i-send"></use></svg></button>
               </form>
             </div>
-          </section>
-          <section id="advisor" tabindex="-1" class="panel" aria-labelledby="private-title">
-            <div class="panel-header">
-              <svg class="icon" aria-hidden="true"><use href="#i-lock"></use></svg><h2 id="private-title">Panel del asesor</h2>
-              <span class="privacy">Privado</span>
-              <button id="refresh" disabled aria-label="Actualizar caso" title="Actualizar caso"><svg class="icon" aria-hidden="true"><use href="#i-reload"></use></svg></button>
-            </div>
-            <div id="advisor-content" aria-live="polite"></div>
-            <p class="error" id="advisor-error" role="alert"></p>
-            <div id="advisor-actions" hidden>
-              <button id="confirm" class="primary" disabled></button>
-              <button id="defer" class="secondary" disabled>Dejar pendiente</button>
-            </div>
-            <a class="jump back" href="#conversation">Volver al chat <svg class="icon" aria-hidden="true"><use href="#i-down"></use></svg></a>
           </section>
           <section id="traces" class="panel" aria-labelledby="trace-title">
             <div class="panel-header">

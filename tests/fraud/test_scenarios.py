@@ -139,7 +139,7 @@ async def test_the_same_simulator_can_propose_just_an_authorized_query(chat, cus
         assert customers.calls == ["get_transactions"]
 
 
-@pytest.mark.parametrize("name", ["verify_payment", "summarize_case", "create_claim", "notify_customer"])
+@pytest.mark.parametrize("name", ["verify_payment", "summarize_case", "create_claim", "unknown_tool"])
 async def test_a_plan_cannot_order_a_write_or_skip_selection(chat, customers, name):
     customers.overrides[FOUNDRY] = JSONResponse({"scenarios": [scenario(READ, {"name": name})]})
     async with chat() as client:

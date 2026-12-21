@@ -5,7 +5,9 @@ from .settings import Settings
 from .shared.security.identity import Credentials
 from .shared.tool import Catalog
 
-load_credentials = Credentials.load
+
+def load_credentials() -> Credentials:
+    return Credentials.load(roles=("customer_claims", "customer_read"))
 
 
 def build_catalog(settings: Settings, http) -> Catalog:

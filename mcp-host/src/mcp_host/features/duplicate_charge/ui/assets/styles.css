@@ -9,11 +9,11 @@
   --green: #067456;
 }
 * { box-sizing: border-box }
-body, h1, h2, h3, p { margin: 0 }
+body, h1, h2, p { margin: 0 }
 [hidden] { display: none !important }
 button, textarea, input { font: inherit; color: inherit }
-button, .jump, .brand, .session, .context, .demo, .login-foot, .elapsed, .card, .proof strong,
-.summary h3, .state-info, .byline, .panel-header, .topbar .wrap, .field, .title {
+button, .brand, .session, .context, .demo, .login-foot,
+.byline, .panel-header, .topbar .wrap, .field, .title {
   display: flex;
   align-items: center;
   gap: 9px;
@@ -75,7 +75,7 @@ button:focus-visible, a:focus-visible, #chat-log:focus-visible {
 .field:focus-within, #chat-form:focus-within { border-color: #326cf0; box-shadow: 0 0 0 3px #dceaff }
 .field input { border: 0; outline: none; background: transparent; min-width: 0; flex: 1; height: 50px; color: var(--ink) }
 ::placeholder { color: #78879d; opacity: 1 }
-#show-password, #refresh { padding: 9px }
+#show-password { padding: 9px }
 #show-password[aria-pressed="true"] .icon:first-child, #show-password[aria-pressed="false"] .icon:last-child { display: none }
 #login-error { margin: 18px 0 -8px }
 #retry-logout { margin-top: 20px; width: 100% }
@@ -140,12 +140,7 @@ button:focus-visible, a:focus-visible, #chat-log:focus-visible {
 .panel-header { border-bottom: 1px solid #e7ebf1; min-height: 64px; padding: 11px 23px; gap: 10px }
 .panel-header > .icon { color: var(--blue); width: 21px; height: 21px }
 .panel-header h2 { font-size: 18px; font-weight: 640; letter-spacing: -.025em }
-.privacy, .source { padding: 3px 9px; font-size: 12px; font-weight: 550; border-radius: 6px; line-height: 1.4; background: #edf2fa; color: #526480 }
-#refresh { margin-left: auto; color: #526781 }
-#refresh .icon { width: 17px }
-#conversation:has(+ #advisor[hidden]) { grid-column: 1 / -1 }
-.jump { display: none }
-#chat-error, #advisor-error { margin: 8px 20px }
+#chat-error { margin: 8px 20px }
 #chat-log { flex: 1 1 0; height: 0; min-height: 240px; overflow: auto; padding: 22px 24px 14px; scrollbar-width: thin; scrollbar-color: #cbd5e6 transparent; overscroll-behavior: contain }
 .entry { width: fit-content; max-width: 88%; margin-bottom: 19px; position: relative }
 .agent { padding-left: 39px }
@@ -169,69 +164,19 @@ button:focus-visible, a:focus-visible, #chat-log:focus-visible {
 #send { padding: 10px; width: 40px; height: 40px; border-radius: 10px }
 #send:disabled { background: #9aaec9; color: #fff }
 
-#advisor-content { flex: 1; padding: 20px 23px; display: flex; flex-direction: column; gap: 17px; overflow-wrap: anywhere }
-.empty { margin: auto; max-width: 310px; text-align: center; padding: 36px 0 }
-.preview { position: relative; display: inline-grid; place-items: center; width: 76px; height: 76px; border-radius: 50%; background: #eff5ff; color: #306bea; margin-bottom: 14px }
-.preview .icon:first-child { width: 36px; height: 36px; stroke-width: 1.5 }
-.preview .icon:last-child { position: absolute; right: 8px; bottom: 13px; width: 22px; height: 22px; color: var(--green); background: #eff5ff; border-radius: 50% }
-.empty h3 { font-size: 17px; font-weight: 600; margin-bottom: 7px }
-.empty p, .case-state p, .summary p { color: var(--muted); font-size: 14px; line-height: 1.5 }
-.case-state { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 14px }
-.case-state p { font-size: 13px }
-.state-info { gap: 11px }
-.state-info strong { font-size: 14px; font-variant-numeric: tabular-nums; font-weight: 600 }
-.state { display: inline-block; font-size: 13px; border-radius: 20px; padding: 5px 10px; font-weight: 600; background: #edf2fb }
-.done { color: var(--green) }
-.state.done { background: #dff7ed }
-.warn { color: #8d4d00 }
-.state.warn { background: #fff1d8 }
-.wait { background: #e8f0ff; color: #1c53c4 }
-.quiet-state { color: var(--muted) }
-.payment { border: 1px solid var(--border); border-radius: 13px; overflow: hidden }
-.merchant, .charge, .proof { display: flex; align-items: center; justify-content: space-between; gap: 9px; font-size: 14px }
-.merchant, .charge { padding: 13px 15px; font-variant-numeric: tabular-nums }
-.merchant-icon { width: 38px; height: 38px; display: grid; place-items: center; color: #2156c5; border-radius: 11px; background: #edf3ff; flex: none }
-.merchant-title { margin-right: auto }
-.merchant-title h3 { font-size: 16px; font-weight: 650 }
-.card, .elapsed { gap: 6px; color: var(--muted); font-size: 13px }
-.card .icon, .elapsed .icon { width: 16px; height: 16px }
-.charge { border-top: 1px solid #e7ecf4; flex-wrap: wrap; row-gap: 6px }
-.charge-label { display: flex; align-items: center; gap: 8px }
-.charge-label b, .charge strong { font-weight: 600 }
-.charge-label small { font-size: 12px; color: var(--muted) }
-.charge time { color: var(--muted); font-size: 13px }
-.disputed { background: #f4f8ff }
-.disputed small { color: #1853c6; font-weight: 600 }
-.charge strong { font-size: 16px; margin-left: auto }
-.proof { color: var(--muted) }
-.proof strong { gap: 5px; font-weight: 600; text-align: right }
-.proof .icon { width: 18px }
-.summary { padding: 14px 16px; background: #f2f6fc; border-radius: 12px }
-.summary h3 { font-weight: 600; font-size: 14px; gap: 7px; margin-bottom: 7px }
-.summary .icon { color: var(--blue); width: 18px }
-.source { margin-left: auto; background: #e3ebf8; color: #3c577e }
-#advisor-actions { border-top: 1px solid #e7ecf3; display: flex; flex-wrap: wrap; padding: 17px 23px 20px; gap: 10px }
-#confirm, #defer { font-size: 14px; min-height: 45px; padding: 10px 12px }
-#confirm { flex: 2 1 auto }
-#defer { flex: 1 1 auto }
-
 @media (max-height: 810px) and (min-width: 801px) {
   .title { margin: 17px 0 }
   .topbar .wrap { height: 62px }
   .panel-header { min-height: 56px; padding-block: 8px }
-  #advisor-content { padding-block: 16px; gap: 14px }
-  .merchant, .charge { padding-block: 11px }
   .art img { top: 43%; height: 75% }
   .panels { min-height: max(550px, calc(100dvh - 155px)) }
 }
 @media (min-width: 801px) and (max-width: 1120px) {
   .panels { grid-template-columns: 1fr 1.03fr; gap: 16px }
-  #advisor-content, #advisor-actions, .panel-header, #chat-log { padding-inline: 16px }
+  .panel-header, #chat-log { padding-inline: 16px }
   .login-side { padding-inline: 4vw }
   #login-form { padding-right: 3vw }
   .art img { top: 41% }
-  .charge time { order: 3; width: 100% }
-  #confirm, #defer { width: 100% }
 }
 @media (max-width: 800px) {
   #login { display: flex; flex-direction: column; padding: 0 }
@@ -243,27 +188,19 @@ button:focus-visible, a:focus-visible, #chat-log:focus-visible {
   .context, .session .icon { display: none }
   .wrap { width: min(95%, 620px) }
   .panels { display: flex; flex-direction: column; gap: 16px }
-  .panel { scroll-margin-top: 12px }
   .title { margin: 19px 4px 16px }
   .title h1 { font-size: 24px }
   .topbar .wrap { height: 62px }
   .session { font-size: 13px }
   #logout { margin-left: 3px; gap: 6px; padding: 7px 10px }
-  .jump { display: flex; margin-left: auto; color: #124ecc; text-decoration: none; font-size: 13px; font-weight: 600; padding: 6px 0; gap: 3px }
-  .jump .icon { height: 16px; width: 16px }
-  .back { margin: 0 auto 9px; padding: 10px }
-  .back .icon { transform: rotate(180deg) }
   .panel-header { min-height: 57px; padding: 8px 17px }
   #conversation { height: clamp(460px, calc(100svh - 159px), 660px) }
   #chat-log { padding: 19px 16px 8px; overscroll-behavior: auto }
   .entry { max-width: 92%; margin-bottom: 11px }
   .entry:last-child { margin-bottom: 0 }
-  .composer, #consent, #advisor-actions, #advisor-content { padding: 14px 16px }
+  .composer, #consent { padding: 14px 16px }
   #consent { padding-block: 7px; flex-wrap: wrap }
   #consent button { padding-inline: 12px }
-  #advisor-content { gap: 15px }
-  #advisor-actions { padding-bottom: 5px }
-  .empty { padding: 18px 0 }
   .field input { width: 1px }
 }
 @media (max-width: 505px) {
@@ -282,22 +219,11 @@ button:focus-visible, a:focus-visible, #chat-log:focus-visible {
   .agent::before { width: 25px; height: 25px; background-size: 16px }
   .bubble { font-size: 14px; padding: 10px 13px }
   .suggestion { font-size: 13px; padding-inline: 10px }
-  #advisor-actions { flex-direction: column }
-  .merchant, .charge { padding: 12px; flex-wrap: wrap }
-  .merchant-title h3, .charge strong { font-size: 15px }
-  .merchant-icon { display: none }
-  .elapsed { font-size: 12px }
-  .charge time { order: 3; width: 100%; font-size: 12px }
-  .proof { flex-wrap: wrap; font-size: 13px }
-  .source { font-size: 11px }
-  .summary { padding: 12px }
-  #confirm { font-size: 13px; padding-inline: 5px }
 }
 @media (max-width: 355px) {
   #logout .icon, .demo span { display: none }
   #logout { font-size: 13px; padding-inline: 6px }
   .title h1 { font-size: 19px }
   .title { gap: 3px }
-  .summary .icon { display: none }
   .topbar .brand { font-size: 18px }
 }

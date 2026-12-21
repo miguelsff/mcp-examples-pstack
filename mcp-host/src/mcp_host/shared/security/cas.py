@@ -52,9 +52,6 @@ class CAS:
         data = await self._post("login", {"username": username, "password": password})
         channel = _token(data, 900)
         attention = _value(data, "attention_id")
-        if username == "asesor" and "advisor_id" in data:
-            return Identity(_value(data, "advisor_id"), attention, channel,
-                            started + data["expires_in"], advisor=True)
         customer, sid = _value(data, "customer_id"), _value(data, "sid")
         delegated = await self._post("exchange/mcp", {}, channel)
         token = _token(delegated, data["expires_in"])
@@ -72,7 +69,7 @@ class CAS:
         if data.get("active") is not True:
             raise Failure("dependency_unavailable")
         sid = _value(data, "sid")
-        if identity.sid and sid != identity.sid:
+        if sid != identity.sid:
             raise Failure("forbidden")
         if (_value(data, "sub"), _value(data, "attention_id")) != (
             identity.subject, identity.attention_id
@@ -82,11 +79,6 @@ class CAS:
     async def consent(self, identity: Identity, pair: dict) -> str:
         body = {"attention_id": identity.attention_id, "pair": pair}
         return _value(await self._post("consents", body, identity.bearer), "consent_ref")
-
-    async def confirmation(self, identity: Identity, claim_id: str) -> str:
-        body = {"attention_id": identity.attention_id, "claim_id": claim_id}
-        data = await self._post("confirmations", body, identity.bearer)
-        return _token(data, 60)
 
     async def logout(self, identity: Identity) -> None:
         data = await self._post("logout", {}, identity.bearer)

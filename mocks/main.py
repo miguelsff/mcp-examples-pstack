@@ -14,10 +14,10 @@ from pydantic import BaseModel, ConfigDict, field_validator
 
 import opa
 from telemetry import trace_request
-from cas import Approval, Authority
+from cas import Authority
 from cas.models import (
-    ASSIGNMENTS, Confirmation, Consent, Decision, Exchange, Failure, Input,
-    Introspection, Login, Registration, Text, Verification, require,
+    Consent, Decision, Exchange, Failure, Input,
+    Introspection, Login, Registration, Verification, require,
 )
 
 if TYPE_CHECKING:
@@ -35,12 +35,6 @@ class Dates(BaseModel):
         if isinstance(value, str) and date.fromisoformat(value).isoformat() != value:
             raise ValueError("Usa AAAA-MM-DD")
         return value
-
-
-class NotificationLookup(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    claim_id: Text
-    request_id: Text | None = None
 
 
 async def validate_request(request: Request, response: Response):
@@ -64,11 +58,11 @@ def port() -> int:
     return value
 
 
-def create_app(*, advisor: str = "A01", security_only: bool = False,
+def create_app(*, security_only: bool = False,
                ledger: "Ledger | None" = None) -> FastAPI:
     if os.getenv("APP_PROFILE", "local") not in ("local", "test"):
         raise RuntimeError("Los simuladores solo admiten local y test")
-    cas = Authority(ASSIGNMENTS[advisor], port())
+    cas = Authority(port())
     app = FastAPI(
         openapi_url=None, redirect_slashes=False, dependencies=[Depends(validate_request)]
     )
@@ -83,11 +77,11 @@ def create_app(*, advisor: str = "A01", security_only: bool = False,
         )
 
     @contextmanager
-    def access(request: Request, *callers: str, scope: str | None = None, tool: str | None = None,
+    def access(request: Request, *callers: str, scope: str | None = None,
                channel: bool = False):
         headers = request.headers
         caller = cas.service(headers.get("x-service-authorization", ""), callers or ("server",))
-        with cas.access(headers.get("authorization", ""), scope, tool, channel=channel) as (token, session):
+        with cas.access(headers.get("authorization", ""), scope, channel=channel) as (token, session):
             if caller == "host":
                 require(token.application == "host")
             require(headers.get("x-attention-id", token.attention_id) == token.attention_id)
@@ -98,11 +92,10 @@ def create_app(*, advisor: str = "A01", security_only: bool = False,
         cas.service(request.headers.get("x-service-authorization", ""), ("host",))
         return cas.login(data)
 
-    if not cas.advisor_regression:
-        @app.post("/cas/inspector")
-        def inspector(request: Request, data: Login):
-            require(not {"origin", "authorization", "x-service-authorization"} & set(request.headers))
-            return cas.login(data, "inspector")
+    @app.post("/cas/inspector")
+    def inspector(request: Request, data: Login):
+        require(not {"origin", "authorization", "x-service-authorization"} & set(request.headers))
+        return cas.login(data, "inspector")
 
     @app.post("/cas/exchange/mcp")
     def exchange_channel(request: Request, data: Input = Input()):
@@ -129,15 +122,8 @@ def create_app(*, advisor: str = "A01", security_only: bool = False,
             cas.logout(token)
             return {"active": False}
 
-    def validate_operation(data: Decision | Exchange):
-        if cas.advisor_regression:
-            return
-        if data.claim_id is not None or (isinstance(data, Decision) and "application" not in data.model_fields_set):
-            raise Failure("invalid_input", 422)
-
     @app.post("/opa/decision")
     def decide(request: Request, data: Decision):
-        validate_operation(data)
         with access(request, "gateway") as (token, session):
             ref = request.headers.get("x-consent-ref")
             try:
@@ -181,21 +167,16 @@ def create_app(*, advisor: str = "A01", security_only: bool = False,
 
     @app.post("/cas/exchange")
     def exchange(request: Request, data: Exchange):
-        validate_operation(data)
         with access(request) as (token, session):
             ref = request.headers.get("x-consent-ref")
             rule = opa.authorize(data, token, session.account, bank, ref)
             require(data.scope in rule.delegated)
             require(data.audience == cas.origin + "/" + data.scope.split(":")[0])
             expires = min(int(time()) + 30, token.exp)
-            fields = data.model_dump(include={"tool", "claim_id", "pair"}, exclude_none=True)
+            fields = data.model_dump(include={"tool", "pair"}, exclude_none=True)
             if data.tool == "create_claim":
                 expires = min(expires, session.check_consent(ref, data.pair))
                 fields["consent_ref"] = ref
-            if token.purpose == "confirmation":
-                if data.scope == "bank:reverse" and session.approval(token).used:
-                    raise Failure("claim_not_reversible", 409)
-                fields.update(token.binding(), approval_ref=token.approval_ref)
             return cas.issue(
                 session, token.sid, data.scope, token.purpose, expires, audience=data.audience, **fields
             )
@@ -221,65 +202,7 @@ def create_app(*, advisor: str = "A01", security_only: bool = False,
         with access(request, scope="bank:claims:create") as (token, session):
             require(token.pair == data.pair)
             session.check_consent(token.consent_ref, data.pair)
-            return bank.register(session.account, data, confirmed_only=session.role != "advisor")
-
-    if not cas.advisor_regression:
-        return app
-
-    from messages import Messages, Notification
-
-    messages = Messages()
-
-    @app.post("/cas/confirmations")
-    def confirm(request: Request, data: Confirmation):
-        with access(request, "host") as (token, session):
-            require(token.purpose == "session" and data.attention_id == session.account.attention)
-            require(token.role == "advisor")
-            binding = bank.binding(bank.claim(session.account, data.claim_id))
-            ref = token_urlsafe()
-            expires = min(int(time()) + 60, token.exp)
-            session.approvals[ref] = Approval(binding, expires)
-            return cas.issue(
-                session, token.sid, "transactions:reverse", "confirmation", expires, approval_ref=ref, **binding
-            )
-
-    @app.post("/bank/claims/{claim_id}/reversal")
-    def reverse(request: Request, claim_id: str, data: Input = Input()):
-        with access(request, scope="bank:reverse") as (token, session):
-            require(claim_id == token.claim_id)
-            claim = bank.claim(session.account, claim_id)
-            grant = session.approval(token)
-            receipt = bank.reverse(claim, grant.binding, grant.used)
-            grant.used = True
-            return receipt
-
-    @app.get("/bank/claims/{claim_id}/reversal")
-    def receipt(request: Request, claim_id: str, query: Annotated[Input, Query()]):
-        with access(request, scope="bank:claims:read", tool="reverse_transaction") as (token, session):
-            require(claim_id == token.claim_id)
-            receipt = bank.claim(session.account, claim_id).receipt
-            if not receipt:
-                raise Failure("not_found", 404)
-            return receipt
-
-    @app.get("/bank/claims/{claim_id}/notification-context")
-    def context(request: Request, claim_id: str, query: Annotated[Input, Query()]):
-        with access(request, scope="bank:claims:read", tool="notify_customer") as (token, session):
-            require(claim_id == token.claim_id)
-            return bank.notification_context(bank.claim(session.account, claim_id))
-
-    @app.post("/messages/notifications")
-    def send(request: Request, data: Notification):
-        with access(request, scope="messages:send") as (token, session):
-            require(data.claim_id == token.claim_id)
-            return messages.send(data, bank.notification_context(bank.claim(session.account, data.claim_id)))
-
-    @app.get("/messages/notifications")
-    def lookup(request: Request, query: Annotated[NotificationLookup, Query()]):
-        with access(request, scope="messages:read") as (token, session):
-            require(query.claim_id == token.claim_id)
-            bank.claim(session.account, query.claim_id)
-            return messages.find(query.claim_id, query.request_id)
+            return bank.register(session.account, data)
 
     return app
 

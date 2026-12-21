@@ -7,7 +7,7 @@ from fastapi import HTTPException
 from pydantic import AfterValidator, BaseModel, ConfigDict, StringConstraints, TypeAdapter, ValidationError
 
 from mcp_gateway.shared.clients import Policy
-from mcp_gateway.shared.security import Confirmation, Identity, Text
+from mcp_gateway.shared.security import Identity, Text
 
 
 DateText = Annotated[
@@ -66,20 +66,15 @@ class Claim(VerifiedPair):
     summary: NotRequired[Text]
 
 
-class ClaimReference(TypedDict):
-    claim_id: Text
-
-
 class Publication(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     published: bool = False
     scope: Text | None = None
-    purpose: Literal["session", "confirmation"] = "session"
-    validation: Literal["dates", "transactions", "pair", "summary", "claim", "reference"] | None = None
+    validation: Literal["dates", "transactions", "pair", "summary", "claim"] | None = None
     consent: bool = False
 
     def granted(self, identity: Identity) -> bool:
-        return self.published and identity.purpose == self.purpose and (
+        return self.published and (
             self.scope is None or self.scope in identity.scope.split(" ")
         )
 
@@ -107,11 +102,10 @@ VALIDATORS: dict[str, TypeAdapter] = {
     "pair": TypeAdapter(Verify),
     "summary": TypeAdapter(Summary),
     "claim": TypeAdapter(Claim),
-    "reference": TypeAdapter(ClaimReference),
 }
 
 
-def validation_context(rule: Publication, arguments: dict, identity: Identity) -> dict:
+def validation_context(rule: Publication, arguments: dict) -> dict:
     if not isinstance(arguments, dict):
         raise HTTPException(422, "invalid_input")
     if rule.validation is None:
@@ -124,9 +118,7 @@ def validation_context(rule: Publication, arguments: dict, identity: Identity) -
         raise HTTPException(422, "invalid_input")
     if args.get("date_from", date.min) > args.get("date_to", date.max):
         raise HTTPException(422, "invalid_input")
-    if isinstance(identity, Confirmation) and args.get("claim_id") != identity.claim_id:
-        raise HTTPException(403, "forbidden")
-    return {key: args[key] for key in ("pair", "claim_id") if key in args}
+    return {"pair": args["pair"]} if "pair" in args else {}
 
 
 async def authorize_call(policy: Policy, identity: Identity, params: dict):
@@ -139,7 +131,7 @@ async def authorize_call(policy: Policy, identity: Identity, params: dict):
     consent = "x-consent-ref" in policy.headers
     if consent and not rule.consent:
         raise HTTPException(403, "forbidden")
-    context = validation_context(rule, params.get("arguments", {}), identity)
+    context = validation_context(rule, params.get("arguments", {}))
     await policy.introspect(identity, **(context if consent else {}))
     if rule.consent and not consent:
         raise HTTPException(403, "consent_required")

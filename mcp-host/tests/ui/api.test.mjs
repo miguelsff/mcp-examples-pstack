@@ -2,18 +2,17 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { ApiError, publicChatError, publicReply, request } from "../../src/mcp_host/features/duplicate_charge/ui/assets/api.js";
 
-test("acepta el mensaje original y la constancia del contrato público", () => {
-  const message = { conversation_id: "conversation", message: "Tu constancia es EXT-0001." };
+test("acepta el mensaje original y el reclamo del contrato público", () => {
+  const message = { conversation_id: "conversation", message: "Tu reclamo sigue en revisión." };
   const reply = {
     ...message,
-    result: { claim_id: "REC-0001", reversal_id: "EXT-0001", amount: "899.00", currency: "PEN" },
+    result: { claim_id: "REC-0001" },
   };
   assert.equal(publicReply(reply, "conversation"), reply);
   assert.equal(publicReply({ ...message, proposal_id: "proposal" }).proposal_id, "proposal");
-  assert.equal(publicReply({ ...message, result: { claim_id: "REC-0001" } }).message, message.message);
 });
 
-test("rechaza campos privados, constancias incompletas y respuestas de otro chat", () => {
+test("rechaza campos privados, reclamos inválidos y respuestas de otro chat", () => {
   const reply = { conversation_id: "conversation", message: "Tu reclamo está registrado." };
   assert.throws(() => publicReply({ ...reply, verdict: "confirmed" }), TypeError);
   assert.throws(() => publicReply({
@@ -22,7 +21,7 @@ test("rechaza campos privados, constancias incompletas y respuestas de otro chat
   }), TypeError);
   assert.throws(() => publicReply({
     ...reply,
-    result: { claim_id: "REC-0001", reversal_id: "EXT-0001" },
+    result: { claim_id: "invalid" },
   }), TypeError);
   assert.throws(() => publicReply({ ...reply, message: "  " }), TypeError);
   assert.throws(() => publicReply(reply, "different"), TypeError);
@@ -31,11 +30,11 @@ test("rechaza campos privados, constancias incompletas y respuestas de otro chat
 test("limita las solicitudes al mismo origen con CSRF en memoria y sin caché", async (t) => {
   const fetchMock = t.mock.method(globalThis, "fetch", async () => Response.json({ status: "proposed" }));
   const { signal } = new AbortController();
-  await request("advisor/cases/conversation", { signal });
+  await request("chat/examples", { signal });
   await request("chat/consent", { method: "POST", body: { accepted: true }, csrf: "csrf", signal });
 
   const [first, second] = fetchMock.mock.calls.map(({ arguments: args }) => args);
-  assert.equal(first[0], "/api/advisor/cases/conversation");
+  assert.equal(first[0], "/api/chat/examples");
   assert.deepEqual(first[1].headers, { Accept: "application/json" });
   assert.equal(second[0], "/api/chat/consent");
   assert.deepEqual(second[1].headers, {
@@ -56,9 +55,9 @@ test("limita las solicitudes al mismo origen con CSRF en memoria y sin caché", 
 test("distingue un conflicto de una revocación sin cuerpo", async (t) => {
   t.mock.method(globalThis, "fetch", async (_url, { method }) => method === "DELETE"
     ? new Response(null, { status: 204 })
-    : Response.json({ code: "claim_not_reversible" }, { status: 409 }));
-  await assert.rejects(request("advisor/claims/REC-0001/confirm", { method: "POST", csrf: "csrf" }),
-    (error) => error instanceof ApiError && error.status === 409 && error.code === "claim_not_reversible");
+    : Response.json({ code: "proposal_stale" }, { status: 409 }));
+  await assert.rejects(request("chat/consent", { method: "POST", csrf: "csrf" }),
+    (error) => error instanceof ApiError && error.status === 409 && error.code === "proposal_stale");
   assert.equal(await request("session", { method: "DELETE", csrf: "csrf", keepalive: true }), undefined);
 });
 

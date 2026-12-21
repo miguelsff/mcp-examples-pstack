@@ -7,5 +7,4 @@ class Identity:
     attention_id: str
     bearer: str
     expires_at: float
-    sid: str | None = None
-    advisor: bool = False
+    sid: str
