@@ -172,22 +172,47 @@ async def test_confirmed_payment_is_not_a_write_permission(chat, customers):
     assert customers.calls == ["get_transactions", "detect_duplicates", "verify_payment", "summarize_case"]
 
 
-@pytest.mark.parametrize("second", [
-    {"verdict": "confirmed", "verification_id": "VER-0002"},
-    {"verdict": "distinct", "verification_id": "VER-0001"},
-    {"verdict": "inconclusive", "verification_id": "VER-0001"},
+@pytest.mark.parametrize("changes", [
+    {"verification_id": "VER-0002"},
+    {"expected_verdict": "distinct"},
+    {"expected_verdict": "inconclusive"},
 ])
-async def test_revalidation_must_match_reference_and_verdict_before_reporting(chat, customers, second):
-    customers.overrides["/payments/verify"] = [
-        JSONResponse({"verdict": "confirmed", "verification_id": "VER-0001"}),
-        JSONResponse(second),
-    ]
-    async with chat("cliente-a") as client:
-        reply = await client.post(MESSAGES, json={"text": "Me cobraron dos veces"})
-    assert reply.status_code == 403 and reply.json() == {"code": "forbidden"}
-    assert customers.payment_pairs == [A["pair"], A["pair"]]
+async def test_reference_and_verdict_must_match_the_verified_pair(customers, changes):
+    actor = await customers.login("cliente-a")
+    async with customers.host.connect(actor) as tools:
+        await tools.call("verify_payment", {"pair": A["pair"]})
+        with pytest.raises(Failure, match="forbidden"):
+            await tools.call("summarize_case", A | {"expected_verdict": "confirmed"} | changes)
+    assert customers.payment_pairs == [A["pair"]]
     assert not customers.summary_requests
     assert "create_claim" not in customers.calls
+
+
+async def test_summary_cannot_reuse_evidence_after_an_intervening_tool(customers):
+    actor = await customers.login("cliente-a")
+    async with customers.host.connect(actor) as tools:
+        await tools.call("verify_payment", {"pair": A["pair"]})
+        await tools.call("get_transactions", {})
+        customers.overrides["/payments/verify"] = JSONResponse({"verdict": "inconclusive"})
+        with pytest.raises(Failure, match="forbidden"):
+            await tools.call("summarize_case", A)
+    assert customers.payment_pairs == [A["pair"], A["pair"]]
+    assert not customers.summary_requests
+
+
+async def test_only_the_next_summary_in_the_same_mcp_session_can_use_the_check(customers):
+    actor = await customers.login("cliente-a")
+    async with customers.host.connect(actor) as first, customers.host.connect(actor) as second:
+        await first.call("verify_payment", {"pair": A["pair"]})
+        customers.overrides["/payments/verify"] = JSONResponse({"verdict": "distinct", "verification_id": "OTHER"})
+        with pytest.raises(Failure, match="forbidden"):
+            await second.call("summarize_case", A)
+        report = await first.call("summarize_case", A | {"expected_verdict": "confirmed"})
+        assert "una sola compra" in report["summary"].lower()
+        with pytest.raises(Failure, match="forbidden"):
+            await first.call("summarize_case", A)
+    assert customers.payment_pairs == [A["pair"]] * 3
+    assert len(customers.summary_requests) == 1
 
 
 @pytest.mark.parametrize("customers", [{

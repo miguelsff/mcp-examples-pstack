@@ -31,11 +31,7 @@ def assert_only_green_checked(customers, reply):
     assert reply.status_code == 200
     assert "distintas" in reply.json()["message"]
     assert customers.calls == ["get_transactions", "detect_duplicates", "verify_payment", "summarize_case"]
-    # El resumen vuelve a contrastar la referencia del procesador para el mismo par.
-    assert customers.payment_pairs and all(
-        pair == {"original_id": "MOV-2001", "disputed_id": "MOV-2002"}
-        for pair in customers.payment_pairs
-    )
+    assert customers.payment_pairs == [{"original_id": "MOV-2001", "disputed_id": "MOV-2002"}]
     assert customers.foundry_requests == [("GET", "", 0)]
 
 

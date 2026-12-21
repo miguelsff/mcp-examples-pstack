@@ -53,6 +53,12 @@ def configure(tool: ToolDefinition, settings: DemoSettings, llm: "LLMClient | No
     )
 
 
+@dataclass(frozen=True, repr=False)
+class CheckedPayment:
+    pair: TransactionPair
+    evidence: Verification
+
+
 @dataclass(frozen=True)
 class DemoCall(Call):
     resources: Resources
@@ -78,8 +84,14 @@ class DemoCall(Call):
         return await self.bank.transactions({}, pair)
 
     async def verify(self, pair: TransactionPair) -> Verification:
+        previous = self.previous
+        if self.tool == "summarize_case" and isinstance(previous, CheckedPayment) and previous.pair == pair:
+            return previous.evidence
         assert self.resources.payment is not None
-        return await self.resources.payment(self.cas, self.tool).verify(pair)
+        evidence = await self.resources.payment(self.cas, self.tool).verify(pair)
+        if self.tool == "verify_payment":
+            self.handoff.value = CheckedPayment(pair, evidence)
+        return evidence
 
     async def claim(self, request: ClaimRequest) -> Claim:
         return await self.bank.claim(request)

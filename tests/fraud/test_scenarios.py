@@ -31,7 +31,7 @@ async def test_two_sessions_reach_the_same_pair_from_text_and_the_configured_but
             assert reply.status_code == 200
             assert "899.00" in reply.json()["message"]
             assert customers.calls == ["get_transactions", "detect_duplicates", "verify_payment", "summarize_case"]
-            assert customers.payment_pairs[0] == {"original_id": "MOV-1002", "disputed_id": "MOV-1007"}
+            assert customers.payment_pairs == [{"original_id": "MOV-1002", "disputed_id": "MOV-1007"}]
             assert customers.bank_reads[0] == ("GET", "get_transactions", {"date_from": "2025-10-11"})
 
 

@@ -1,4 +1,5 @@
 import logging
+from dataclasses import dataclass, field, replace
 from time import perf_counter, time
 
 import httpx
@@ -8,6 +9,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 
 from mcp_server.settings import Settings
+from mcp_server.shared.context import Handoff
 from mcp_server.shared.tool import Catalog
 from mcp_server.shared.tracing import Trace
 
@@ -30,6 +32,13 @@ def failure(code: str, rpc_id):
     return JSONResponse(payload)
 
 
+@dataclass
+class Session:
+    owner: tuple[str, str, str]
+    expires: int
+    handoff: Handoff = field(default_factory=Handoff)
+
+
 class GatewayGuard(BaseHTTPMiddleware):
     def __init__(self, app, *, settings: Settings, credentials: Credentials,
                  http: httpx.AsyncClient, catalog: Catalog):
@@ -41,7 +50,7 @@ class GatewayGuard(BaseHTTPMiddleware):
         self.tools = {tool.name: tool for tool in catalog.tools}
         self.http = http
         self.context = catalog.context
-        self.sessions: dict[str, tuple[tuple[str, str, str], int]] = {}
+        self.sessions: dict[str, Session] = {}
 
     async def dispatch(self, request: Request, call_next):
         started = perf_counter()
@@ -68,14 +77,20 @@ class GatewayGuard(BaseHTTPMiddleware):
                 if session_id is not None:
                     raise Failure("forbidden")
                 now = time()
-                self.sessions = {k: v for k, v in self.sessions.items() if v[1] > now}
+                self.sessions = {k: v for k, v in self.sessions.items() if v.expires > now}
+                binding = Session(identity.binding, identity.claims.exp)
             else:
                 binding = self.sessions.get(session_id) if session_id else None
-                if not binding or binding[0] != identity.binding or binding[1] <= time():
+                if not binding or binding.owner != identity.binding or binding.expires <= time():
                     raise Failure("forbidden")
             cas = CAS(self.http, self.issuer, self.credentials.service, identity, trace, self.context_timeout)
             resource = None
+            previous = None
+            outgoing = Handoff()
             if method == "tools/call":
+                # Rotar antes del primer await: dos llamadas no pueden consumir el mismo resultado.
+                previous = binding.handoff.value
+                binding.handoff = outgoing
                 params = rpc.get("params")
                 if not isinstance(params, dict) or not isinstance(params.get("name"), str):
                     raise Failure("invalid_input")
@@ -101,7 +116,7 @@ class GatewayGuard(BaseHTTPMiddleware):
             if identity.consent is not None and resource is None:
                 raise Failure("forbidden")
             await cas.introspect(resource)
-            request.state.call = self.context(operation, cas)
+            request.state.call = replace(self.context(operation, cas), previous=previous, handoff=outgoing)
             request.state.error = None
             # Mantener las credenciales fuera del contexto que recibe FastMCP.
             private = {b"authorization", b"x-service-authorization", b"x-consent-ref"}
@@ -116,7 +131,7 @@ class GatewayGuard(BaseHTTPMiddleware):
                 response = await call_next(request)
             if response.status_code == 200 and method == "initialize":
                 if new_id := response.headers.get("mcp-session-id"):
-                    self.sessions[new_id] = identity.binding, identity.claims.exp
+                    self.sessions[new_id] = binding
             if request.method == "DELETE" and session_id and response.status_code < 300:
                 self.sessions.pop(session_id, None)
             failed = request.state.error

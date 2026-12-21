@@ -38,7 +38,7 @@ El [módulo Python de fraude del Host](../../mcp-host/src/mcp_host/features/dupl
 
 Por ejemplo, si hay dos posibles compras duplicadas de S/ 35 y S/ 45,50, el Host puede preguntar por el importe. Si el cliente responde «S/ 35», el Host verifica solo los dos cargos de ese importe. Esta respuesta continúa la revisión en curso.
 
-Tras la verificación, el Host solicita el resumen mediante `summarize_case`. Registrar el reclamo requiere permiso y consentimiento para esos cargos.
+Tras la verificación, el Host solicita el resumen mediante `summarize_case` en la misma sesión MCP. El Server [contrasta la referencia con la respuesta del procesador](../../contracts/fraud/README.md#resumen-de-la-evidencia) sin repetir la verificación del par elegido. El resumen también funciona por separado: si no hay una verificación previa utilizable, comprueba la referencia consultando al procesador. Registrar el reclamo requiere permiso y consentimiento para esos cargos.
 
 ### Objetivos didácticos de la plantilla
 

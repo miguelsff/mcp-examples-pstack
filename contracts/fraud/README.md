@@ -57,7 +57,9 @@ La [prueba de clientes](../../tests/fraud/test_customer_catalog.py) usa copias t
 
 ### Resumen de la evidencia
 
-`summarize_case` valida la titularidad de ambos cargos y consulta al banco con el par exacto. Rechaza movimientos ajenos o incoherentes. Si recibe una referencia, consulta al procesador para ese par y la referencia debe coincidir, incluso si la nueva verificación es inconclusa. Con la referencia, el Host envía el veredicto anterior en `expected_verdict`. Este campo opcional solo sirve para rechazar discrepancias antes de consultar al modelo. Sin referencia, el resumen solo puede indicar evidencia insuficiente.
+`summarize_case` valida de nuevo la titularidad de ambos cargos y consulta al banco con el par exacto. Rechaza movimientos ajenos o incoherentes. En el chat, `verify_payment` consulta al procesador **una sola vez**. El Server conserva el par y la respuesta del procesador para la siguiente invocación de herramienta en esa sesión MCP autenticada. Solo el resumen del mismo par puede aprovechar esa respuesta. Otra invocación la descarta. Cerrar la sesión elimina el dato.
+
+Si el resumen recibe una referencia y no dispone de esa respuesta (por ejemplo, en una sesión nueva), consulta directamente al procesador. En ambos recorridos comprueba que la referencia coincida y rechaza un `expected_verdict` contradictorio antes de llamar al modelo. Este campo opcional nunca acredita el veredicto. Sin referencia, el resumen solo puede indicar evidencia insuficiente.
 
 El Server envía al simulador (`POST /foundry/summary`) únicamente el prompt y dos alternativas compatibles con la evidencia, sin importe ni identificadores. Con [Foundry seleccionado por YAML](../../docs/fraud/Foundry.md), envía las mismas opciones mediante `POST /openai/v1/chat/completions` al despliegue configurado. Solo admite una de las redacciones propuestas. Completa el importe localmente cuando corresponde. La respuesta MCP incluye `summary` y `source`; el chat identifica el origen en el mensaje. Un fallo del modelo devuelve `upstream_unavailable` sin resumen. B termina en la consulta. A solo recibe una propuesta si hay duplicidad confirmada y permiso de registro.
 
