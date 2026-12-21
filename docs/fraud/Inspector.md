@@ -38,9 +38,18 @@ await runTui([process.execPath, process.argv[1],
 ```
 
 3. En PowerShell, desde la raíz del repositorio, ejecuta `./mcp-server/.venv/Scripts/python.exe -m dev demo`. Espera **Demo lista** sin abrir el chat. Localiza **Cuentas**, **CAS** y **Gateway**.
-4. Desde otra terminal privada en la misma raíz ejecuta `node C:/ruta/privada/abrir.mjs A`. Sustituye la ruta. Si usaste `--dynamic-ports`, añade los puertos anunciados, primero CAS y después Gateway. Lee en **Cuentas** la contraseña de `cliente-a` y escríbela cuando se solicite, no en la orden. El fragmento ejecuta `python -m dev.token --client A` con el intérprete del proyecto y captura su única línea de salida. Si ejecutas la utilidad por separado, **esa salida es una credencial**.
-5. Pulsa **c** para conectar y **t** para abrir Tools. Pulsa **Tab**, selecciona una herramienta con las flechas y pulsa **Intro**. En `get_transactions`, deja ambas fechas vacías, baja hasta **Submit form** y pulsa **Intro**. Comprueba el resultado de la tabla. **Esc** cierra el diálogo. Para `create_claim` introduce el par indicado sin adjuntar prueba de consentimiento.
-6. Sin desconectar, espera más de 120 segundos desde la emisión y repite la consulta. Debe fallar con `invalid_credentials`. Cierra la TUI con **Esc** y repite el paso 4 para obtener otra credencial, reconectar y volver a consultar. No inicies un flujo OAuth ni guardes perfiles.
+4. Abre otra terminal privada en la misma raíz. Sustituye la ruta del ejemplo por la de tu archivo.
+   - Ejecuta `node C:/ruta/privada/abrir.mjs A`. Si usaste `--dynamic-ports`, añade los puertos anunciados en este orden: CAS y Gateway.
+   - Busca en **Cuentas** la contraseña de `cliente-a`. Escríbela cuando la utilidad la solicite. No la incluyas en la orden.
+   - El fragmento ejecuta `python -m dev.token --client A` con el intérprete del proyecto. Captura la única línea de salida. **Esa salida es una credencial**, incluso si ejecutas la utilidad por separado.
+5. Pulsa **c** para conectar. Pulsa **t** para abrir **Tools**.
+   - Pulsa **Tab**. Selecciona una herramienta con las flechas. Pulsa **Intro**.
+   - En `get_transactions`, deja ambas fechas vacías. Baja hasta **Submit form**. Pulsa **Intro**.
+   - Compara la respuesta con la tabla. Pulsa **Esc** para cerrar el diálogo.
+   - En `create_claim`, introduce el par indicado sin adjuntar la prueba de consentimiento.
+6. Mantén la conexión abierta más de 120 segundos desde la emisión. Repite la consulta. Debe fallar con `invalid_credentials`.
+   - Cierra la TUI con **Esc**. Repite el paso 4 para obtener otra credencial.
+   - Repite el paso 5 para consultar de nuevo. No inicies un flujo OAuth. No guardes perfiles.
 7. Repite con `B` y la contraseña de `cliente-b`. Cierra la TUI y después la demo con **Intro** en su terminal.
 
 | Perfil | Tools | Movimientos de `get_transactions` | Registro |
@@ -61,4 +70,6 @@ Con el Inspector cerrado, ejecuta desde la raíz:
 ./mcp-host/.venv/Scripts/python.exe -m pytest -q -c mcp-host/pyproject.toml tests/integration/test_demo.py
 ```
 
-La primera orden compara los contratos completos del canal y de la sesión independiente. Envía `tools/call` directamente como B y como A sin consentimiento válido, comprueba que el banco no recibió registros y prueba la caducidad en la sesión abierta. Solo la prueba de vencimiento configura el CAS aislado para cuatro segundos. La segunda levanta y cierra la demo y recorre el chat de ambos clientes.
+La primera orden compara los contratos completos del canal y de la sesión independiente. Envía `tools/call` como B y como A sin consentimiento válido. Comprueba que el banco no recibió registros. También prueba la caducidad en la sesión abierta. Solo esta prueba configura el CAS aislado para cuatro segundos.
+
+La segunda orden inicia la demo. Recorre el chat de ambos clientes. Por último, cierra la demo.
