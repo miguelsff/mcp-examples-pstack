@@ -114,3 +114,11 @@ async def test_malformed_or_mismatched_context_never_reaches_the_bank(demo, chan
     response = await demo.call(await demo.connect(), "get_transactions")
     assert response["error"]["code"] == -32003
     assert not any(path in ("/cas/exchange", "/bank/transactions") for _, path, *_ in demo.requests)
+
+
+async def test_unavailable_context_preserves_the_cas_transport_error(demo):
+    demo.overrides["POST", "/cas/context"] = httpx.Response(503)
+    response = await demo.rpc("tools/call", await demo.connect(), {"name": "get_transactions"})
+    assert response.status_code == 503
+    assert response.json() == {"code": "dependency_unavailable"}
+    assert not any(path in ("/cas/exchange", "/bank/transactions") for _, path, *_ in demo.requests)

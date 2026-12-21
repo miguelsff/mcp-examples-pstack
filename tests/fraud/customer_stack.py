@@ -9,11 +9,11 @@ from secrets import token_urlsafe
 
 import httpx
 import jwt
-import pytest
 import pytest_asyncio
 import uvicorn
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "mcp-server/src"))
 sys.path.insert(0, str(ROOT / "mcp-host/src"))
 sys.path.insert(0, str(ROOT / "mcp-gateway/tests/integration"))
 
@@ -82,13 +82,8 @@ class Customers:
         return await call_next(request)
 
 
-@pytest.fixture
-def entries():
-    return None
-
-
 @pytest_asyncio.fixture
-async def customers(tmp_path, monkeypatch, request, entries):
+async def customers(tmp_path, monkeypatch, request, bank_entries):
     for key in tuple(os.environ):
         if key.startswith(("SERVER_", "GATEWAY_", "FRAUD_")) or key == "OPA_POLICY_FILE":
             monkeypatch.delenv(key)
@@ -117,7 +112,7 @@ async def customers(tmp_path, monkeypatch, request, entries):
 
         async with httpx.AsyncClient(trust_env=False) as http:
             stack = Customers(http, mocks, audience, passwords)
-            services = create_mocks(ledger=Ledger(products=stack.products, entries=entries))
+            services = create_mocks(ledger=Ledger(products=stack.products, entries=bank_entries))
             services.middleware("http")(stack.observe)
             async with (
                 serve(services, backend),

@@ -56,12 +56,7 @@ class CAS:
         self._require_binding(data)
 
     async def products(self, resource: dict) -> frozenset[str]:
-        try:
-            data = await self._post("context", resource)
-        except Failure as error:
-            if error.code == "dependency_unavailable":
-                raise Failure("forbidden", transient=error.transient) from None
-            raise
+        data = await self._post("context", resource)
         if set(data) != {"sub", "sid", "attention_id", "products"}:
             raise Failure("forbidden")
         self._require_binding(data)

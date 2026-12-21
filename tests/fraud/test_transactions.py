@@ -5,6 +5,7 @@ import pytest
 from fastapi.responses import JSONResponse
 
 from bank import Transaction
+from customer_stack import customers as customers
 from mcp_host.features.duplicate_charge.agent import Agent
 from mcp_host.features.duplicate_charge.review import investigate, Review
 from mcp_host.shared.llm.providers.mock_client import MockClient
@@ -14,7 +15,7 @@ pytestmark = pytest.mark.asyncio
 
 
 @pytest.fixture
-def entries():
+def bank_entries():
     return {
         name: Transaction(
             name, card, "SHOP", "Prueba", Decimal("-48.00"),
@@ -85,7 +86,7 @@ async def test_unavailable_context_denies_before_token_exchange_and_bank_read(cu
     async with customers.host.connect(a) as tools:
         with pytest.raises(Failure) as error:
             await tools.call("get_transactions", {})
-    assert error.value.code == "forbidden"
+    assert error.value.code == "dependency_unavailable"
     assert [r[0] for r in customers.requests] == ["/cas/exchange/mcp", "/cas/context"]
 
 
@@ -109,7 +110,7 @@ async def test_bank_503_is_a_single_failed_execution_not_an_empty_result(custome
 
 @pytest.mark.parametrize("customers,delayed,code", [
     ({"SERVER_CLIENTS__BANK_TIMEOUT_SECONDS": "0.1"}, "/bank/transactions", "upstream_unavailable"),
-    ({"SERVER_SECURITY__CONTEXT_TIMEOUT_SECONDS": "0.1"}, "/cas/context", "forbidden"),
+    ({"SERVER_SECURITY__CONTEXT_TIMEOUT_SECONDS": "0.1"}, "/cas/context", "dependency_unavailable"),
 ], indirect=["customers"])
 async def test_context_and_bank_have_independent_timeouts(customers, delayed, code):
     a = await customers.login("cliente-a")
