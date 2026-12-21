@@ -1,0 +1,169 @@
+"""Run the installed Server outside the checkout, with external CAS, Gateway and bank."""
+import asyncio
+import json
+import os
+import subprocess
+import sys
+from contextlib import asynccontextmanager
+from dataclasses import dataclass
+from pathlib import Path, PurePosixPath
+from shutil import copyfile
+from zipfile import ZipFile
+
+import httpx
+import pytest
+
+from customer_stack import ROOT, customer_services
+from isolated_stack import _stop
+
+SERVER = ROOT / "mcp-server"
+
+
+@dataclass(frozen=True)
+class Installation:
+    python: Path
+    config: Path
+
+    @property
+    def command(self):
+        return [self.python, "-I", "-m", "mcp_server.server"]
+
+
+@pytest.fixture(scope="module")
+def wheel(tmp_path_factory):
+    root = tmp_path_factory.mktemp("delivery")
+    assert not root.resolve().is_relative_to(ROOT)
+    subprocess.run(["uv", "--offline", "build", "--wheel", SERVER, "--out-dir", root],
+                   cwd=root, check=True)
+    artifact, = root.glob("*.whl")
+    return artifact
+
+
+@pytest.fixture(scope="module")
+def installed(wheel):
+    root = wheel.parent
+
+    def uv(*args):
+        subprocess.run(["uv", "--offline", "--quiet", *args], cwd=root, check=True)
+
+    uv("export", "--project", SERVER, "--locked", "--no-dev", "--no-emit-project",
+       "--output-file", root / "runtime.txt")
+    uv("venv", "--python", sys.executable, ".venv")
+    python = root / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    uv("pip", "sync", "--python", python, "runtime.txt")
+    uv("pip", "install", "--python", python, wheel)
+    uv("pip", "check", "--python", python)
+    config = root / "settings"
+    config.mkdir()
+    for name in ("application.yaml", "application-local.yaml"):
+        copyfile(SERVER / "config" / name, config / name)
+    return Installation(python, config)
+
+
+def test_only_server_code_and_runtime_dependencies_are_delivered(wheel, installed):
+    forbidden = {
+        "mcp_host", "mcp_gateway", "mocks", "tests", "inspector", "scripts",
+        "calculation.py", "operations.py", "mock_client.py",
+    }
+    with ZipFile(wheel) as archive:
+        for member in archive.infolist():
+            if member.is_dir():
+                continue
+            file = PurePosixPath(member.filename)
+            if file.parts[0].endswith(".dist-info"):
+                continue
+            assert file.parts[0] == "mcp_server"
+            assert forbidden.isdisjoint(file.parts), file
+            assert file.suffix in {".py", ".md"}
+
+    packages = json.loads(subprocess.check_output(
+        ["uv", "--offline", "pip", "list", "--format", "json", "--python", installed.python],
+        cwd=wheel.parent,
+    ))
+    names = {package["name"] for package in packages}
+    assert "mcp-server" in names
+    assert not any("editable_project_location" in package for package in packages)
+    assert not names.intersection({
+        "mcp-host", "mcp-gateway", "mcp-dev-mocks", "mcp-inspector", "mcp-server-example",
+        "mcp-client-example", "fastapi", "pytest", "pytest-asyncio",
+    })
+
+
+def server_environment(config, port):
+    env = {key: os.environ[key] for key in (
+        "FRAUD_PUBLIC_KEY_FILE", "FRAUD_GATEWAY_SERVER_TOKEN", "FRAUD_SERVER_MOCKS_TOKEN",
+        "FRAUD_MCP_AUDIENCE", "SERVER_SECURITY__CAS_URL", "SERVER_CLIENTS__BANK_URL",
+        "SERVER_CLIENTS__PAYMENT_URL", "SYSTEMROOT", "TEMP", "TMP",
+    ) if key in os.environ}
+    env.update(APP_PROFILE="local", SERVER_CONFIG_DIR=str(config), SERVER_HTTP__PORT=str(port),
+               FASTMCP_CHECK_FOR_UPDATES="off", OTEL_SDK_DISABLED="true")
+    return env
+
+
+async def wait_for_startup(proc, port):
+    async with asyncio.timeout(30):
+        while proc.poll() is None:
+            try:
+                _, writer = await asyncio.open_connection("127.0.0.1", port)
+            except OSError:
+                await asyncio.sleep(.1)
+            else:
+                writer.close()
+                await writer.wait_closed()
+                return
+        pytest.fail("The installed Server stopped before startup")
+
+
+@asynccontextmanager
+async def start_server(installed, directory, port):
+    directory.mkdir()
+    env = server_environment(installed.config, port)
+    with subprocess.Popen(installed.command, cwd=directory, env=env) as proc:
+        try:
+            await wait_for_startup(proc, port)
+            yield
+        finally:
+            _stop(proc)
+
+
+async def transactions(services, actor):
+    async with services.host.connect(actor) as tools:
+        answer = await tools.call("get_transactions", {})
+        return [tx["transaction_id"] for tx in answer["transactions"]]
+
+
+@pytest.mark.asyncio
+async def test_unavailable_demo_provider_is_reported_at_startup(installed, tmp_path, monkeypatch):
+    async with customer_services(tmp_path, monkeypatch) as (_, reservation):
+        env = server_environment(installed.config, reservation.getsockname()[1])
+        env["SERVER_LLM__PROVIDER"] = "mock"
+        result = subprocess.run(installed.command, cwd=tmp_path, env=env, capture_output=True, timeout=30)
+        assert result.returncode != 0
+        assert b"summarize_case: llm.provider=mock" in result.stderr
+        assert b"ModuleNotFoundError" not in result.stderr
+
+
+@pytest.mark.asyncio
+async def test_authorized_transactions_across_a_restart(installed, tmp_path, monkeypatch):
+    async with customer_services(tmp_path, monkeypatch) as (services, reservation):
+        port = reservation.getsockname()[1]
+        reservation.close()
+        actor = await services.login("cliente-a")
+        async with start_server(installed, tmp_path / "first", port):
+            async with httpx.AsyncClient(trust_env=False) as client:
+                denied = await client.post(f"http://127.0.0.1:{port}/mcp", json={
+                    "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                    "params": {"name": "get_transactions", "arguments": {}},
+                })
+            assert denied.status_code == 401
+            assert denied.json() == {"code": "invalid_credentials"}
+            assert not services.bank_reads
+            assert await transactions(services, actor) == ["MOV-1002", "MOV-1007"]
+
+        services.products["CUS-0001"] = {"CARD-0002"}
+        services.products["CUS-0002"].clear()
+        async with start_server(installed, tmp_path / "second", port):
+            assert await transactions(services, actor) == [
+                "MOV-2001", "MOV-2002", "MOV-2003", "MOV-2004",
+            ]
+        assert len(services.bank_reads) == 2
