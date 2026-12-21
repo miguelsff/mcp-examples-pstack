@@ -9,4 +9,4 @@ El entorno local reproduce dos canjes de tokens para que cada servicio reciba un
 
 Ambos canjes conservan la identidad del cliente. Cada cliente MCP respeta los permisos de su propia sesión. El agente no elige la identidad del cliente a partir del texto de la conversación.
 
-Esta decisión reemplaza la sesión del asesor en el chat del [diseño inicial](../fraud/Arquitectura-MCP-Fraude.md). El cliente puede consentir el registro de su reclamo. La aprobación de la devolución del cargo duplicado (extorno) sigue reservada al asesor, como establece el [ADR 0001](0001-desplegar-solo-el-mcp-server.md).
+Esta decisión reemplaza la sesión del asesor en el chat del [diseño inicial](../fraud/Diseno-inicial-asesor.md). El cliente puede consentir el registro de su reclamo. La aprobación de la devolución del cargo duplicado (extorno) sigue reservada al asesor, como establece el [ADR 0001](0001-desplegar-solo-el-mcp-server.md).

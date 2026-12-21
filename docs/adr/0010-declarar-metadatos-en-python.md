@@ -1,6 +1,6 @@
 # Separar la clasificación de la herramienta en Python de las políticas de acceso en YAML
 
-**Decisión aceptada. Implementación pendiente.** El apartado 2.5.1 de ARQ_REF_A1 especifica la información de clasificación. La plantilla distribuye esa información según quién la mantiene y qué cambia entre ambientes.
+**Decisión aceptada.** El apartado 2.5.1 de ARQ_REF_A1 especifica la información de clasificación. La plantilla distribuye esa información según quién la mantiene y qué cambia entre ambientes.
 
 | Ubicación | Responsable | Qué define |
 | --- | --- | --- |
@@ -19,7 +19,7 @@ El código actual ya declara el permiso requerido y la anotación `readOnlyHint`
 | Qué hace | Consulta movimientos | Registra o actualiza un reclamo |
 | Permiso declarado hoy | `transactions:read` | `claims:create` |
 | Tipo de operación | Lectura | Escritura |
-| Sensibilidad de los datos | Confidencial | Confidencial |
+| Sensibilidad de los datos | Restringida (`restricted`) | Restringida (`restricted`) |
 | Criticidad de la operación | Media | Alta |
 | Consentimiento explícito para registrar el reclamo | No aplica | Obligatorio para los dos cargos seleccionados |
 

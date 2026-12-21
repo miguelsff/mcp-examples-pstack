@@ -18,4 +18,4 @@ La redundancia y el escalado se verifican en el ambiente corporativo. La [matriz
 - Todas las invocaciones pasan por el Gateway y respetan los permisos de la sesión. En la demo de fraude, registrar el reclamo exige consentimiento. El extorno sigue reservado al asesor y queda fuera del recorrido del cliente.
 - UC-FRAUD-001 es la demo inicial. Sus reglas pertenecen al ejemplo y deben poder sustituirse sin reescribir la base de la plantilla.
 
-Esta decisión sustituye la propuesta de construir y desplegar tres aplicaciones descrita en la [sección 6 del diseño inicial](../fraud/Arquitectura-MCP-Fraude.md#6-pruebas-nativas-y-despliegue-futuro). Así, cada equipo puede probar el recorrido completo sin asumir la operación del entorno de demostración en los ambientes corporativos.
+Esta decisión sustituye la propuesta de construir y desplegar tres aplicaciones descrita en la [sección 6 del diseño inicial](../fraud/Diseno-inicial-asesor.md#6-pruebas-nativas-y-despliegue-futuro). Así, cada equipo puede probar el recorrido completo sin asumir la operación del entorno de demostración en los ambientes corporativos.

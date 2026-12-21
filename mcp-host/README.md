@@ -14,7 +14,7 @@ En Windows, [demo.cmd](tests/ui/demo.cmd) prepara una sesión de prueba de A con
 
 ### Personalizar los ejemplos
 
-Edita [los escenarios de Foundry simulado](../mocks/scenarios.yaml) y reinicia los simuladores. Cada frase de `messages` se muestra como botón y se compara con el mensaje inicial, sin espacios en los extremos. La respuesta a una aclaración continúa la conversación. Una frase inicial desconocida muestra los ejemplos sin abrir una conexión MCP.
+Edita [los escenarios de Foundry simulado](../mocks/scenarios.yaml) y reinicia los simuladores. Cada frase de `messages` se muestra como botón. Solo «Me cobraron dos veces» rellena un borrador. Al enviar, el simulador compara el texto final con las frases configuradas, sin espacios en los extremos. La respuesta a una aclaración continúa la conversación. Una frase inicial desconocida muestra los ejemplos sin abrir una conexión MCP.
 
 Para describir una compra en una frase de inicio puedes usar «Me cobraron dos veces en Electro Perú por S/ 899 el 11/10/2025». En una aclaración basta con escribir el comercio, una fecha (`DD/MM/AAAA` o `AAAA-MM-DD`) o el importe. El Host verifica un único par si coincide con todos los datos de la respuesta. Si la descripción no coincide, pide una aclaración incluso cuando solo hay un par candidato.
 

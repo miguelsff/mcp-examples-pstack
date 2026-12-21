@@ -45,7 +45,7 @@ Desconecta internet. En **Git Bash** y en **PowerShell** se usa la misma entrada
 
 1. Espera a que aparezca **Demo lista**. Abre la dirección de **Chat** (por defecto, [http://127.0.0.1:8000/](http://127.0.0.1:8000/)). Usa exactamente ese origen.
 2. Abre en un editor local el archivo temporal indicado en **Cuentas**. Contiene las contraseñas ficticias de este arranque. No compartas el archivo ni copies sus valores en comandos, registros o capturas.
-3. Ingresa como `cliente-a`. Escribe «Me cobraron dos veces». Comprueba el resumen y pulsa **Registrar reclamo**. El primer registro muestra `REC-0001` y queda en revisión. No implica un abono.
+3. Ingresa como `cliente-a`. Pulsa **Me cobraron dos veces**. Comprueba que puedes editar el borrador y que **Trazabilidad** sigue sin peticiones. Deja la frase original y pulsa **Enviar**. Comprueba el resumen y pulsa **Registrar reclamo**. El primer registro muestra `REC-0001` y queda en revisión. No implica un abono.
 4. Pulsa **Salir** e ingresa como `cliente-b`. Elige «Tengo un cobro duplicado» y responde «S/ 35». El resumen indica que son compras distintas. No se ofrece el registro.
 5. En la terminal pulsa **Intro** o **Ctrl+C**. El lanzador detiene sus cuatro procesos y elimina el directorio temporal. Al iniciar de nuevo se generan otras contraseñas y el banco simulado vuelve a su estado inicial. Repite los pasos en la otra terminal.
 
