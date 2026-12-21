@@ -100,7 +100,8 @@ El perfil `test` usa `mock`. En `local`, quita `SERVER_LLM__PROVIDER` para usar 
 
 ## Efectos de las herramientas
 
-- `get_transactions`, `detect_duplicates`, `verify_payment` y `summarize_case` consultan o analizan datos. La ventana de detección incluye los 60 segundos. Sin respuesta del procesador, la verificación queda inconclusa.
+- `get_transactions`, `detect_duplicates`, `verify_payment` y `summarize_case` consultan o analizan datos. La ventana de detección incluye los 60 segundos.
+- `verify_payment` comprueba la titularidad de ambos cargos. Si el procesador indica que falta evidencia, devuelve `inconclusive`. Si no responde o su respuesta es inválida, devuelve `isError: true` sin reintentar. Configura `clients.payment_timeout_seconds` o `SERVER_CLIENTS__PAYMENT_TIMEOUT_SECONDS` para usar un límite distinto de `clients.timeout_seconds`.
 - `create_claim` exige la referencia privada de consentimiento para el par de movimientos.
 - `reverse_transaction` solo recibe `claim_id`. Si se pierde la respuesta o la confirmación ya se usó, consulta la constancia bancaria con permiso de lectura. No reenvía el extorno automáticamente.
 - `notify_customer` obtiene del banco el destinatario y la plantilla. Ante un envío incierto, consulta ese intento por su identificador. Si la consulta tampoco lo aclara, devuelve `outcome_unknown` sin reenviar.

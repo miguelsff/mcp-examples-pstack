@@ -16,11 +16,11 @@ class Evidence:
         return {"verdict": self.verdict}
 
 
-def verify(pair: Pair) -> Evidence:
+def verify(pair: Pair) -> Evidence | None:
     try:
         return lookup(pair)
     except (TimeoutError, ConnectionError):
-        return Evidence("inconclusive")
+        return None
 
 
 def lookup(pair: Pair) -> Evidence:

@@ -16,6 +16,6 @@ if __name__ == "__main__":
 
     with (
         patch.object(Authority, "login", short_session),
-        patch.object(payments, "lookup", side_effect=TimeoutError),
+        patch.object(payments, "lookup", return_value=payments.Evidence("inconclusive")),
     ):
         runpy.run_path(str(mocks / "main.py"), run_name="__main__")

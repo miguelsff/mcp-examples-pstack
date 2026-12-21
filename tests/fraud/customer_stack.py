@@ -67,7 +67,7 @@ class Customers:
 
     async def observe(self, request, call_next):
         path = request.url.path
-        if path in ("/cas/exchange/mcp", "/cas/context", "/cas/exchange", "/bank/transactions"):
+        if path in ("/cas/exchange/mcp", "/cas/context", "/cas/exchange", "/bank/transactions", "/payments/verify"):
             token = request.headers["authorization"].removeprefix("Bearer ")
             claims = jwt.decode(token, options={"verify_signature": False})
             self.requests.append((path, claims["sub"], claims["aud"], claims["scope"]))
