@@ -2,15 +2,15 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 from secrets import compare_digest
-from typing import Literal
+from typing import Annotated, Literal
 
 import jwt
 from cryptography.hazmat.primitives.asymmetric.rsa import RSAPublicKey
 from cryptography.hazmat.primitives.serialization import load_pem_public_key
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from starlette.datastructures import Headers
 
-from mcp_server.shared.models.transaction import Credit, Currency, Text
+Text = Annotated[str, Field(min_length=1)]
 
 
 class Failure(Exception):
@@ -28,26 +28,21 @@ class Claims(BaseModel):
     exp: int
     jti: Text
 
+    def permits(self, scope: str) -> bool:
+        return False
+
 
 class Session(Claims):
     purpose: Literal["session"]
     scope: Text
 
-
-class Confirmation(Claims):
-    purpose: Literal["confirmation"]
-    scope: Literal["transactions:reverse"]
-    attention_id: Text
-    approval_ref: Text
-    claim_id: Text
-    transaction_id: Text
-    amount: Credit
-    currency: Currency
+    def permits(self, scope: str) -> bool:
+        return scope in self.scope.split()
 
 
 @dataclass(frozen=True)
 class Identity:
-    claims: Session | Confirmation
+    claims: Claims
     attention_id: str
     bearer: str = field(repr=False)
     consent: str | None = field(repr=False)
@@ -57,9 +52,7 @@ class Identity:
         return self.claims.sub, self.claims.sid, self.attention_id
 
     def permits(self, scope: str):
-        if isinstance(self.claims, Confirmation):
-            return scope == self.claims.scope
-        return scope != "transactions:reverse" and scope in self.claims.scope.split()
+        return self.claims.permits(scope)
 
 
 @dataclass(frozen=True, repr=False)
@@ -67,19 +60,25 @@ class Credentials:
     key: RSAPublicKey
     audience: str
     gateway: str
-    mocks: str
+    service: str
+    session_type: type[Session] = Session
+    confirmation_type: type[Claims] | None = None
 
     @classmethod
-    def load(cls):
-        key = load_pem_public_key(Path(os.environ["FRAUD_PUBLIC_KEY_FILE"]).read_bytes())
-        gateway = os.environ["FRAUD_GATEWAY_SERVER_TOKEN"]
-        mocks = os.environ["FRAUD_SERVER_MOCKS_TOKEN"]
-        audience = os.getenv("FRAUD_MCP_AUDIENCE", "http://127.0.0.1:8100/tools")
+    def load(
+        cls, *, env_prefix: str = "MCP", service_key: str = "MCP_SERVER_CAS_TOKEN",
+        audience_key: str = "MCP_AUDIENCE",
+        session_type: type[Session] = Session, confirmation_type: type[Claims] | None = None,
+    ):
+        key = load_pem_public_key(Path(os.environ[f"{env_prefix}_PUBLIC_KEY_FILE"]).read_bytes())
+        gateway = os.environ[f"{env_prefix}_GATEWAY_SERVER_TOKEN"]
+        service = os.environ[service_key]
+        audience = os.getenv(audience_key, "http://127.0.0.1:8100/tools")
         if not isinstance(key, RSAPublicKey) or not audience:
             raise ValueError("Se requiere la clave pública RSA de CAS y una audiencia MCP")
-        if not gateway.strip() or not mocks.strip() or gateway == mocks:
+        if not gateway.strip() or not service.strip() or gateway == service:
             raise ValueError("Se requieren dos credenciales de servicio distintas")
-        return cls(key, audience, gateway, mocks)
+        return cls(key, audience, gateway, service, session_type, confirmation_type)
 
     def authenticate(self, headers: Headers, issuer: str) -> Identity:
         for name in ("authorization", "x-service-authorization", "x-attention-id",
@@ -99,7 +98,10 @@ class Credentials:
                 options={"require": ["iat", "exp", "iss", "aud"], "strict_aud": True},
             )
             confirmation = data.get("purpose") == "confirmation"
-            claims = (Confirmation if confirmation else Session).model_validate(data)
+            claims_type = self.confirmation_type if confirmation else self.session_type
+            if claims_type is None:
+                raise Failure("invalid_credentials")
+            claims = claims_type.model_validate(data)
         except (jwt.InvalidTokenError, ValidationError, TypeError, ValueError, OverflowError):
             raise Failure("invalid_credentials") from None
         if not 0 < claims.exp - claims.iat <= (60 if confirmation else 900):

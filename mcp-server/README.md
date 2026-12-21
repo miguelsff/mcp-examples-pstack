@@ -13,6 +13,16 @@ uv run --offline --frozen python -m pytest -q
 
 Las pruebas generan claves temporales y sustituyen las dependencias HTTP con `httpx.MockTransport`. Comparan las entradas, salidas y anotaciones publicadas por FastMCP con los [contratos](../contracts/fraud/README.md). No requieren servicios activos.
 
+### Probar el servidor sin la demo
+
+Desde la raíz del repositorio, con el entorno Python del servidor activo, ejecuta `python -m pytest tests/architecture -q`.
+
+La suite copia el servidor a un directorio temporal. Excluye las herramientas, los clientes, los modelos de datos y los archivos de configuración de la demo. Sustituye [el registro](src/mcp_server/registry.py) por [un registro de prueba](../tests/architecture/registry.py) y arranca FastMCP en un puerto local. El cliente usa Streamable HTTP, credenciales temporales y una respuesta simulada de introspección de CAS. El Gateway queda fuera de esta prueba.
+
+Las 13 pruebas incluyen la suma pura y seis comprobaciones por catálogo. Un catálogo registra la suma y el otro la multiplicación, con campos y anotaciones distintos. Los cálculos quedan fuera del paquete del servidor.
+
+Para probar otra operación con campos obligatorios y sin entradas extra, declara su contrato en [operations.py](../tests/architecture/operations.py) e inclúyela en el registro de prueba. En [conftest.py](../tests/architecture/conftest.py), añade un caso independiente con los tipos de entrada y salida, las anotaciones, los permisos, los argumentos y el resultado esperado. Indica también una operación no registrada y argumentos válidos para invocarla.
+
 ## Iniciar el servidor
 
 Arranca primero los simuladores del puerto 8300. Configura estas variables en el proceso del Server. Mantén las credenciales fuera del repositorio.

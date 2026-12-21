@@ -3,13 +3,13 @@ from decimal import Decimal
 import httpx
 from pydantic.experimental.missing_sentinel import MISSING
 
-from mcp_server.shared.context import Call
+from mcp_server.features.context import DemoCall
 from mcp_server.shared.security.identity import Failure
 
 from .schemas import Case, Summary
 
 
-async def handle(request: Case, call: Call) -> Summary:
+async def handle(request: Case, call: DemoCall) -> Summary:
     pair = request.pair
     movements = await call.bank.transactions({}, pair)
     charges = {

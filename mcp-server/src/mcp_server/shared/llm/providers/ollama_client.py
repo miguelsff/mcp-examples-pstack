@@ -2,7 +2,7 @@ from dataclasses import dataclass
 
 import httpx
 
-from mcp_server.settings import OllamaSettings
+from ..settings import OllamaSettings
 
 
 @dataclass(frozen=True)

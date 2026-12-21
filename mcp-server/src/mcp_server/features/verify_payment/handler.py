@@ -1,7 +1,7 @@
-from mcp_server.shared.context import Call
+from mcp_server.features.context import DemoCall
 
 from .schemas import Payment, Verification
 
 
-async def handle(request: Payment, call: Call) -> Verification:
+async def handle(request: Payment, call: DemoCall) -> Verification:
     return await call.payments.verify(request.pair)

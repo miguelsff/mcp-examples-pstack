@@ -47,6 +47,7 @@ def test_default_profile_uses_own_yaml_and_ignores_dotenv(monkeypatch, tmp_path)
     settings = load_settings()
 
     assert isinstance(settings, Settings)
+    assert Settings() == settings
     assert settings.profile == "local"
     assert settings.http.host == "127.0.0.1"
     assert settings.http.port == 8200

@@ -1,12 +1,12 @@
 from uuid import uuid4
 
-from mcp_server.shared.context import Call
+from mcp_server.features.context import DemoCall
 from mcp_server.shared.security.identity import Failure
 
 from .schemas import Notification, NotificationRequest
 
 
-async def handle(request: NotificationRequest, call: Call) -> Notification:
+async def handle(request: NotificationRequest, call: DemoCall) -> Notification:
     claim = request.claim_id
     context = await call.bank.notification_context(claim)
     messages = call.messages
