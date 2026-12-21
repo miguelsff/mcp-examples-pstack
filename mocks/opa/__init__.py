@@ -1,47 +1,53 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+import os
+from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
-from cas.models import Assignment, Decision, Failure, Operation, require
+import yaml
+from pydantic import BaseModel, ConfigDict
+
+from cas.models import Assignment, Decision, Failure, Operation, Text, require
 
 if TYPE_CHECKING:
     from bank import Ledger
     from cas import Token
 
 
-@dataclass(frozen=True)
-class Permission:
-    scope: str
-    delegated: tuple[str, ...]
+class Permission(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    scope: Text
+    roles: tuple[Text, ...]
+    applications: tuple[Text, ...]
+    environments: tuple[Text, ...]
+    delegated: tuple[Text, ...] = ()
     resource: Literal["pair", "claim_id"] | None = None
     purpose: Literal["session", "confirmation"] = "session"
 
 
-PERMISSIONS = {
-    "get_transactions": Permission("transactions:read", ("bank:read",)),
-    "detect_duplicates": Permission("transactions:read", ()),
-    "verify_payment": Permission("payments:verify", ("payments:verify",), "pair"),
-    "summarize_case": Permission("cases:summarize", ("bank:read", "payments:verify"), "pair"),
-    "create_claim": Permission("claims:create", ("bank:claims:create",), "pair"),
-    "reverse_transaction": Permission(
-        "transactions:reverse", ("bank:reverse", "bank:claims:read"), "claim_id", "confirmation"
-    ),
-    "notify_customer": Permission(
-        "notifications:send", ("bank:claims:read", "messages:send", "messages:read"), "claim_id"
-    ),
-}
-SESSION_SCOPE = " ".join(dict.fromkeys(
-    ["tools:list"] + [p.scope for p in PERMISSIONS.values() if p.purpose == "session"]
-))
+class Permissions(BaseModel):
+    tools: dict[Text, Permission]
+
+
+def permissions() -> dict[str, Permission]:
+    path = Path(os.getenv("OPA_POLICY_FILE", str(Path(__file__).with_name("access.yaml"))))
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        return Permissions.model_validate(data).tools
+    except (OSError, ValueError, yaml.YAMLError):
+        return {}
 
 
 def authorize(
-    data: Operation, token: Token, account: Assignment, bank: Ledger, consent: str | None
+    data: Operation, token: Token, account: Assignment, bank: Ledger | None, consent: str | None
 ) -> Permission:
-    rule = PERMISSIONS.get(data.tool)
+    rule = permissions().get(data.tool)
     if not rule or data.attention_id != account.attention:
         raise Failure()
+    require(token.role in rule.roles)
+    require(os.getenv("APP_PROFILE", "local") in rule.environments)
+    if isinstance(data, Decision):
+        require(data.application in rule.applications)
     require(token.purpose == rule.purpose and rule.scope in token.scope.split())
     if isinstance(data, Decision) and data.action == "list":
         require(token.purpose == "confirmation" or "tools:list" in token.scope.split())
@@ -50,8 +56,10 @@ def authorize(
     require((data.pair is not None) == (rule.resource == "pair"))
     require((data.claim_id is not None) == (rule.resource == "claim_id"))
     if data.pair:
-        require(bank.owns(account, data.pair))
+        require(bank is not None and bank.owns(account, data.pair))
     if data.claim_id:
+        if bank is None:
+            raise Failure()
         claim = bank.claim(account, data.claim_id)
         if rule.purpose == "confirmation":
             require(data.claim_id == token.claim_id)

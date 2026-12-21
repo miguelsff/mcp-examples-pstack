@@ -83,6 +83,9 @@ class Session:
 class Authority:
     def __init__(self, account: Assignment, port: int):
         self.account = account
+        self.session_scope = " ".join(dict.fromkeys(
+            ["tools:list"] + [p.scope for p in opa.permissions().values() if p.purpose == "session"]
+        ))
         self.origin = f"http://127.0.0.1:{port}"
         self.issuer = self.origin + "/cas"
         self.audience = os.getenv("FRAUD_MCP_AUDIENCE", "http://127.0.0.1:8100/tools")
@@ -124,7 +127,7 @@ class Authority:
             raise invalid()
         sid = token_urlsafe()
         expires = int(time()) + 900
-        response = self.issue(sid, opa.SESSION_SCOPE, "session", expires)
+        response = self.issue(sid, self.session_scope, "session", expires)
         with self._lock:
             now = int(time())
             self._sessions = {sid: s for sid, s in self._sessions.items() if s.expires > now}
@@ -158,7 +161,7 @@ class Authority:
             if token.purpose == "confirmation":
                 session.approval(token)
             if scope:
-                rule = opa.PERMISSIONS.get(token.tool)
+                rule = opa.permissions().get(token.tool)
                 require(token.scope == scope and (tool is None or token.tool == tool))
                 require(rule is not None and rule.purpose == token.purpose and scope in rule.delegated)
             else:
@@ -166,5 +169,5 @@ class Authority:
                 if token.purpose == "confirmation":
                     require(token.scope == "transactions:reverse")
                 else:
-                    require(set(token.scope.split()) == set(opa.SESSION_SCOPE.split()))
+                    require(set(token.scope.split()) == set(self.session_scope.split()))
             yield token, session

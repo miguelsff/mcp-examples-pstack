@@ -60,6 +60,7 @@ class HttpSettings(_Section):
 class SecuritySettings(_Section):
     cas_url: Endpoint
     opa_url: Endpoint
+    publication_file: Path = _CONFIG_DIR / "publication.yaml"
     allowed_hosts: tuple[NonBlank, ...] = ()
 
 

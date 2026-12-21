@@ -2,7 +2,7 @@ import asyncio
 
 from fastapi import HTTPException
 
-from mcp_gateway.features.call_tool import TOOLS
+from mcp_gateway.features.call_tool import publications
 from mcp_gateway.shared.clients import Policy
 from mcp_gateway.shared.security import Identity
 
@@ -12,7 +12,8 @@ async def visible_tools(policy: Policy, identity: Identity, params: dict) -> set
         raise HTTPException(422, "invalid_input")
     if identity.purpose == "session" and "tools:list" not in identity.scope.split(" "):
         raise HTTPException(403, "forbidden")
-    names = [name for name, rule in TOOLS.items() if rule.granted(identity)]
+    tools = publications(policy.settings.publication_file)
+    names = [name for name, rule in tools.items() if rule.granted(identity)]
     decisions = await asyncio.gather(*(policy.allows("list", name) for name in names))
     return {name for name, allowed in zip(names, decisions, strict=True) if allowed}
 

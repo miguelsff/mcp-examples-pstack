@@ -2,6 +2,7 @@ import httpx
 import pytest
 
 from calculation import add
+from checks import assert_public_contract
 
 
 def test_add_is_a_pure_rule():
@@ -18,22 +19,9 @@ def test_authorized_calculation(client, case, server):
     assert server.executions() == [*before, case.name]
 
 
-def assert_required_fields(schema, expected_types):
-    assert schema["type"] == "object"
-    assert sorted(schema["required"]) == sorted(expected_types)
-    assert {field: prop["type"] for field, prop in schema["properties"].items()} == expected_types
-
-
 def test_public_contract(client, case):
     operation, = client.tools()
-    assert operation["name"] == case.name
-    assert operation["title"] == case.title
-    assert operation["description"] == case.description
-    assert operation["annotations"] == case.annotations
-    assert "scope" not in operation
-    assert operation["inputSchema"]["additionalProperties"] is False
-    assert_required_fields(operation["inputSchema"], case.input_types)
-    assert_required_fields(operation["outputSchema"], case.output_types)
+    assert_public_contract(operation, case)
 
 
 def test_call_without_credentials_is_rejected(server, case, client):

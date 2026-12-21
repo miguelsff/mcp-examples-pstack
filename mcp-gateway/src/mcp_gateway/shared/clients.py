@@ -49,7 +49,7 @@ class Policy:
 
     async def allows(self, action: str, tool: str, **context) -> bool:
         result = await self._post(
-            f"{self.settings.opa_url}/decision", action=action, tool=tool, **context
+            f"{self.settings.opa_url}/decision", action=action, tool=tool, application="host", **context
         )
         if type(result.get("allow")) is not bool:
             raise HTTPException(503, "dependency_unavailable")

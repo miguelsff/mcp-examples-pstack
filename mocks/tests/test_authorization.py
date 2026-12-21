@@ -107,6 +107,28 @@ def test_exchange_matches_matrix(client, claim, pair):
     client.exchange("reverse_transaction", "bank:reverse", token=confirmation, status=403)
 
 
+def test_opa_reloads_access_for_the_same_authenticated_session(client, monkeypatch, tmp_path):
+    path = tmp_path / "access.yaml"
+    monkeypatch.setenv("OPA_POLICY_FILE", str(path))
+    data = {"action": "call", "tool": "get_transactions", "attention_id": "ATT-01", "application": "host"}
+
+    def allowed():
+        return client.call("/opa/decision", data, token=client.session, service="gateway")["allow"]
+
+    assert allowed() is False
+    path.write_text(
+        "tools:\n  get_transactions: {scope: 'transactions:read', roles: [advisor], "
+        "applications: [host], environments: [test]}\n",
+        encoding="utf-8",
+    )
+    assert allowed() is True
+    data["application"] = "inspector"
+    assert allowed() is False
+    data["application"] = "host"
+    path.write_text("tools: {}\n", encoding="utf-8")
+    assert allowed() is False
+
+
 def test_consent_cannot_cross_sessions_or_attentions(client, pair, calls, monkeypatch):
     ref = client.consent(pair)
     data = {"attention_id": client.attention, "pair": pair}
