@@ -70,7 +70,7 @@ class CaseBook:
             review = await investigate(self.agent, tools, text, start)
             can_register = tools.allows("create_claim")
         if isinstance(review, PendingSelection):
-            case = Case(conversation_id, "needs_amount", pending=review)
+            case = Case(conversation_id, "needs_purchase_details", pending=review)
         elif isinstance(review, Review) and (
             not can_register or (not self.identity.advisor and review.evidence.verdict != "confirmed")
         ):
