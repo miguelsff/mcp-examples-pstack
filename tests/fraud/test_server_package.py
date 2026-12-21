@@ -145,6 +145,24 @@ async def test_nonlocal_simulator_is_rejected_at_startup(installed, tmp_path, mo
 
 
 @pytest.mark.asyncio
+async def test_same_claim_after_restarting_the_installed_server(installed, tmp_path, monkeypatch):
+    pair = {"original_id": "MOV-1002", "disputed_id": "MOV-1007"}
+    reversed_pair = {"original_id": "MOV-1007", "disputed_id": "MOV-1002"}
+    async with customer_services(tmp_path, monkeypatch) as (services, reservation):
+        port = reservation.getsockname()[1]
+        reservation.close()
+        actor = await services.login("cliente-a")
+        proof = await services.cas.consent(actor, pair)
+        for run, selection in enumerate((pair, reversed_pair)):
+            async with start_server(installed, tmp_path / f"claim-{run}", port):
+                async with services.host.connect(actor, consent=proof) as tools:
+                    claim = await tools.call("create_claim", {"pair": selection})
+            assert claim == {"claim_id": "REC-0001", "status": "awaiting_confirmation"}
+            assert services.ledger.claim_count == 1
+        assert [p for p, _ in services.received].count("/bank/claims") == 2
+
+
+@pytest.mark.asyncio
 async def test_authorized_transactions_across_a_restart(installed, tmp_path, monkeypatch):
     async with customer_services(tmp_path, monkeypatch) as (services, reservation):
         port = reservation.getsockname()[1]

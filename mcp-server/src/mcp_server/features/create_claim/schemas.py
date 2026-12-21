@@ -1,5 +1,6 @@
 from typing import Literal
 
+from pydantic import Field
 from pydantic.experimental.missing_sentinel import MISSING
 
 from mcp_server.shared.models.transaction import Model, Text, TransactionPair
@@ -12,5 +13,5 @@ class ClaimRequest(Model):
 
 
 class Claim(Model):
-    claim_id: Text
+    claim_id: Text = Field(pattern=r"^REC-[0-9]+$")
     status: Literal["pending_review", "resolved_no_duplicate", "awaiting_confirmation", "reversed"]

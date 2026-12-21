@@ -56,7 +56,7 @@ class CaseBook:
             if case.pending:
                 start = case.pending
             elif case.status not in ("expired", "declined", "no_candidates", "examples", "read_complete"):
-                case.follow_up = True
+                case.follow_up = self.identity.advisor
                 return case.public(conversation_id)
 
         if start is None and (catalog := await self.agent.scenarios()):
@@ -90,7 +90,7 @@ class CaseBook:
 
     async def consent(self, conversation_id: str, proposal_id: str, accepted: bool) -> dict:
         case = self._case(conversation_id)
-        if case.status != "proposed" or case.proposal_id != proposal_id:
+        if case.status != "proposed" or case.proposal_id != proposal_id or case.review is None:
             raise Failure("proposal_stale")
         if type(accepted) is not bool:
             raise Failure("invalid_input")
@@ -113,13 +113,15 @@ class CaseBook:
         except CancelledError:
             case.status = "registration_unknown"
             raise
-        if case.status in ("resolved_no_duplicate", "pending_review"):
+        if self.identity.advisor and case.status in ("resolved_no_duplicate", "pending_review"):
             await self._notify(case)
         return case.public(conversation_id)
 
     def _register(self, proposal: Case, claim: Claim) -> Case:
         # Keep one authoritative state and one actionable panel per bank claim.
         case = self._claims.get(claim.claim_id, proposal)
+        if case.review is None or proposal.review is None:
+            raise Failure("outcome_unknown")
         if case.review.candidate.pair.ids != proposal.review.candidate.pair.ids:
             raise Failure("outcome_unknown")
         if (case.status == "reversed" or case.result.receipt) and claim.status != "reversed":

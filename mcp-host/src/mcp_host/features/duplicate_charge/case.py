@@ -71,7 +71,7 @@ class Case:
             "declined": "No registramos el reclamo.",
             "expired": "La propuesta venció. Solicita otra revisión de los cargos.",
             "registering": "Estamos registrando tu reclamo.",
-            "registration_unknown": "Estamos verificando si se registró tu reclamo.",
+            "registration_unknown": "No pudimos confirmar si el banco registró tu reclamo.",
             "awaiting_confirmation": f"Registramos tu reclamo {self.claim_id}. Sigue en revisión.",
             "pending_review": f"Tu reclamo {self.claim_id} queda pendiente de revisión.",
             "resolved_no_duplicate": f"El reclamo {self.claim_id} se cerró. Son compras distintas.",

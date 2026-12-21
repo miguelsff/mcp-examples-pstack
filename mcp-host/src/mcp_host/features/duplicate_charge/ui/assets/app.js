@@ -195,6 +195,17 @@ async function run(current, operation) {
   }
 }
 
+function consentError(error, accepted) {
+  if (error.code === "proposal_stale" || error.code === "consent_required") {
+    return "Esta propuesta ya no está vigente.";
+  }
+  if (!accepted) return "No pudimos confirmar la cancelación de la propuesta.";
+  if (error.code === "forbidden" || error.code === "dependency_unavailable") {
+    return "No pudimos validar la autorización para registrar tu reclamo.";
+  }
+  return "No pudimos confirmar si el banco registró tu reclamo.";
+}
+
 async function writeChat(current, path, body, customerText, usedProposal) {
   addMessage("customer", customerText);
   chatError.textContent = "";
@@ -213,7 +224,7 @@ async function writeChat(current, path, body, customerText, usedProposal) {
     if (authFailure(current, error)) return;
     setTyping(false);
     if (usedProposal && !current.advisor) {
-      chatError.textContent = "No pudimos verificar el registro del reclamo.";
+      chatError.textContent = consentError(error, body.accepted);
     } else if (usedProposal) {
       const conflict = error.status === 409;
       await readPanel(current);

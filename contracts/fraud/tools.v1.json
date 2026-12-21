@@ -417,7 +417,8 @@
         "properties": {
           "claim_id": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "pattern": "^REC-[0-9]+$"
           },
           "status": {
             "type": "string",

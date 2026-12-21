@@ -93,16 +93,28 @@ class Ledger:
             raise Failure()
         return claim
 
-    def register(self, account: Assignment, data: Registration) -> dict:
+    @property
+    def claim_count(self) -> int:
+        return len(self._claims)
+
+    def register(self, account: Assignment, data: Registration, *, confirmed_only: bool) -> dict:
         require(self.owns(account, data.pair))
+        evidence = payments.verify(data.pair)
+        if confirmed_only:
+            if evidence is None:
+                raise Failure("upstream_unavailable", 503)
+            require(evidence.verdict == "confirmed" and bool(evidence.verification_id))
+            require(data.verification_id in (None, evidence.verification_id))
         key = account.customer, data.pair.ids
         if key not in self._by_pair:
             claim = Claim(f"REC-{len(self._claims) + 1:04}", account.customer, data.pair)
             self._by_pair[key] = self._claims[claim.claim_id] = claim
         claim = self._by_pair[key]
         if claim.status == Status.PENDING:
-            evidence = payments.verify(data.pair)
-            if evidence is not None and data.verification_id and data.verification_id == evidence.verification_id:
+            if (
+                evidence and evidence.verification_id
+                and (confirmed_only or data.verification_id == evidence.verification_id)
+            ):
                 claim.verification_id = evidence.verification_id
                 claim.status = {
                     "confirmed": Status.CONFIRMED,
