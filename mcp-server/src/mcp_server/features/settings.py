@@ -15,7 +15,6 @@ class ClientsSettings(_Section):
     bank_timeout_seconds: Seconds | None = None
     payment_url: Endpoint
     payment_timeout_seconds: Seconds | None = None
-    notification_url: Endpoint
     timeout_seconds: Seconds
 
 
@@ -43,7 +42,6 @@ class DemoSettings(Settings):
             **super().endpoints(),
             "clients.bank_url": self.clients.bank_url,
             "clients.payment_url": self.clients.payment_url,
-            "clients.notification_url": self.clients.notification_url,
         }
         provider = self.llm.provider
         allowed_providers = {

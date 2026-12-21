@@ -9,10 +9,6 @@ Amount = Annotated[str, Field(
     pattern=r"^-?(0|[1-9][0-9]*)\.[0-9]{2}$",
     json_schema_extra={"not": {"pattern": r"\s"}},
 )]
-Credit = Annotated[str, Field(
-    pattern=r"^(?:[1-9][0-9]*\.[0-9]{2}|0\.(?:0[1-9]|[1-9][0-9]))$",
-    json_schema_extra={"not": {"pattern": r"\s"}},
-)]
 
 
 class Model(BaseModel):

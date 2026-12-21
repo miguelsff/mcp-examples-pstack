@@ -4,8 +4,20 @@ import pytest
 pytestmark = pytest.mark.anyio
 
 
+async def test_default_server_rejects_advisor_credentials_and_retired_names(demo):
+    headers = await demo.connect(scope="tools:list transactions:reverse notifications:send")
+    assert (await demo.rpc("tools/list", headers)).json()["result"]["tools"] == []
+    for name in ("reverse_transaction", "notify_customer"):
+        answer = await demo.call(headers, name, {"claim_id": "REC-0001"})
+        assert answer["error"]["code"] == -32003
+    for obsolete in (demo.headers(role="advisor"), demo.headers(confirmation=True)):
+        rejected = await demo.rpc("tools/list", obsolete | {"MCP-Session-Id": headers["MCP-Session-Id"]})
+        assert rejected.status_code == 401
+
+
+@pytest.mark.parametrize("demo", ["customer", "advisor"], indirect=True)
 async def test_contract_and_calls(demo):
-    for confirmation in (False, True):
+    for confirmation in ((False, True) if demo.advisor else (False,)):
         headers = await demo.connect(confirmation=confirmation)
         catalog = (await demo.rpc("tools/list", headers)).json()["result"]["tools"]
         expected = {name for name in demo.tools if (name == "reverse_transaction") == confirmation}
@@ -21,6 +33,7 @@ async def test_contract_and_calls(demo):
         assert (await demo.client.delete("/mcp", headers=headers)).is_success
 
 
+@pytest.mark.parametrize("demo", ["advisor"], indirect=True)
 async def test_forbidden_and_bad_input(demo):
     headers = await demo.connect()
     assert (await demo.call(headers, "reverse_transaction"))["error"]["code"] == -32003
@@ -41,6 +54,23 @@ async def test_forbidden_and_bad_input(demo):
     assert not any(path in ("/cas/context", "/cas/exchange", "/payments/verify") for _, path, *_ in demo.requests)
 
 
+@pytest.mark.parametrize("demo", ["advisor"], indirect=True)
+async def test_advisor_notifications_cannot_leave_the_bank_simulator(demo, monkeypatch):
+    monkeypatch.setenv("TEST_MESSAGES_URL", "https://unlisted.example.test/messages")
+    result = await demo.call(await demo.connect(), "notify_customer")
+    assert result["result"]["structuredContent"] == demo.outputs["notify_customer"]
+
+
+@pytest.mark.parametrize("demo", ["customer", "advisor"], indirect=True)
+async def test_lost_claim_reply_never_retries_or_assumes_rejection(demo):
+    demo.overrides["POST", "/bank/claims"] = httpx.ReadTimeout("lost response")
+    headers = await demo.connect()
+    result = (await demo.call(headers | {"X-Consent-Ref": "consent"}, "create_claim"))["result"]
+    assert result["isError"] and "structuredContent" not in result
+    assert result["content"][0]["text"] == "outcome_unknown"
+    assert sum(path == "/bank/claims" for _, path, *_ in demo.requests) == 1
+
+
 async def test_bank_and_payment_failures_in_the_same_session(demo):
     headers = await demo.connect()
     demo.overrides["GET", "/bank/transactions"] = httpx.Response(503)
@@ -57,6 +87,7 @@ async def test_bank_and_payment_failures_in_the_same_session(demo):
     ("notify_customer", "/messages/notifications"),
 ])
 @pytest.mark.parametrize("known", [True, False])
+@pytest.mark.parametrize("demo", ["advisor"], indirect=True)
 async def test_reconcile_without_resending(demo, name, path, known):
     headers = await demo.connect(confirmation=name == "reverse_transaction")
     demo.overrides["POST", path] = httpx.ReadTimeout("lost response")
@@ -127,6 +158,7 @@ async def test_unexpected_bank_fields_never_leave_server(demo, caplog):
 
 
 @pytest.mark.parametrize("known", [True, False])
+@pytest.mark.parametrize("demo", ["advisor"], indirect=True)
 async def test_reversal_conflict_only_queries_receipt(demo, known):
     path = "/bank/claims/REC-0001/reversal"
     demo.overrides["POST", path] = httpx.Response(409, json={"code": "claim_not_reversible"})

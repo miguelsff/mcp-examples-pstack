@@ -20,7 +20,7 @@ from mcp_host.shared.tracing import collect, denied, propagate
 
 _ORDINARY = {
     "get_transactions", "detect_duplicates", "verify_payment", "summarize_case",
-    "create_claim", "notify_customer",
+    "create_claim",
 }
 _WRITES = {"create_claim", "reverse_transaction", "notify_customer"}
 _TOOL_ERRORS = {"consent_required", "claim_not_reversible", "upstream_unavailable", "outcome_unknown"}
@@ -168,10 +168,11 @@ class Gateway:
     async def connect(
         self, identity: Identity, *, consent: str | None = None, confirmation: str | None = None
     ):
-        if confirmation is not None and (not confirmation or consent is not None):
+        if confirmation is not None and (not identity.advisor or not confirmation or consent is not None):
             raise Failure("forbidden")
+        names = _ORDINARY | {"notify_customer"} if identity.advisor else _ORDINARY
         tools = _Tools(
-            {"reverse_transaction"} if confirmation else _ORDINARY, consent,
+            {"reverse_transaction"} if confirmation else names, consent,
             () if confirmation else self._settings.scenario_reads,
         )
         headers = {

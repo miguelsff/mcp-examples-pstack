@@ -14,4 +14,4 @@ class ClaimRequest(Model):
 
 class Claim(Model):
     claim_id: Text = Field(pattern=r"^REC-[0-9]+$")
-    status: Literal["pending_review", "resolved_no_duplicate", "awaiting_confirmation", "reversed"]
+    status: Literal["awaiting_confirmation"]

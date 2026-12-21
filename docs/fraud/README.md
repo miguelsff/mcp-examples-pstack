@@ -1,6 +1,6 @@
 # UC-FRAUD-001 · Base para investigar un cobro duplicado
 
-La PR-01 deja listos la configuración por aplicación, los cuatro entornos y el contrato de integración. En esta etapa puedes comprobar cómo se carga cada perfil y qué datos acepta cada herramienta. El acceso web y el extorno real de la simulación se prueban cuando existan los servicios.
+El cliente A puede registrar un reclamo con consentimiento. El cliente B termina al recibir el resumen. Consulta el [catálogo de la demo](../../contracts/fraud/README.md#catálogo-de-clientes) para comprobar los permisos de ambas sesiones.
 
 ## Probar los contratos de fraude con Python
 
@@ -41,8 +41,8 @@ La prueba en vivo carga los tres lectores desde el entorno del Host para contras
 | --- | --- | --- |
 | [mcp-host](../../mcp-host/README.md) | FastAPI, agente y cliente FastMCP en 8000 | Configuración y pruebas |
 | [mcp-gateway](../../mcp-gateway/README.md) | Simulación de APIM en 8100/tools | Configuración y pruebas |
-| [mcp-server](../../mcp-server/README.md) | Siete herramientas en 8200/mcp | Configuración y pruebas |
-| `mocks` | CAS, OPA, banco en memoria, pagos y mensajes en 8300 | Dependencias listas. Los ejemplos anteriores se conservan |
+| [mcp-server](../../mcp-server/README.md) | Cinco herramientas en 8200/mcp | Configuración y pruebas |
+| `mocks` | CAS, OPA, banco en memoria, pagos y Foundry simulado en 8300 | Dependencias listas. Los ejemplos anteriores se conservan |
 | [contracts/fraud](../../contracts/fraud/README.md) | Esquemas, matriz de permisos y ejemplos ficticios | Contratos de prueba. El catálogo en ejecución se registrará en Python |
 
 ## Decisiones cerradas
@@ -50,7 +50,7 @@ La prueba en vivo carga los tres lectores desde el entorno del Host para contras
 - Cada paquete lee `APP_PROFILE`. La precedencia es entorno, YAML del perfil, YAML base y valores predeterminados. No se carga `.env`. En local y test solo se admiten destinos de loopback.
 - El perfil de test fuerza el proveedor simulado. Para la demo local se fijan `HOST_LLM__PROVIDER=mock` y `SERVER_LLM__PROVIDER=mock`. El grupo opcional `foundry` queda fuera de la instalación predeterminada.
 - Para producción, cada aplicación exige una lista JSON de destinos permitidos en su propia variable `SECURITY__ALLOWED_HOSTS` con prefijo. Una dirección HTTPS que falte en esa lista bloquea el inicio. Los valores de prueba usan dominios ficticios y no abren conexiones.
-- La clienta acepta el registro del reclamo. El Host acredita el consentimiento con CAS mediante `/cas/consents` y una referencia privada. Solo el panel del asesor puede pedir un permiso de extorno. CAS conserva `approval_ref` en el canje. El banco debe consumir esa referencia de manera atómica y deduplicar por cargo. La matriz define la conducta que se implementará en PR-02 a PR-05.
+- La clienta acepta el registro del reclamo. El Host acredita el consentimiento con CAS mediante `/cas/consents` y una referencia privada. El banco conserva el número del reclamo para ese cliente y par.
 - Los locks de Host y Server cubren Windows. La caché de preparación no tenía los paquetes de sistema de Linux. La versión de caio conserva los metadatos del paquete 0.9.25 para resolver sin red. PR-08 deberá ampliar plataformas y validar locks en el agente remoto antes de construir imágenes para Linux. Las dependencias de Playwright y Chromium se preparan con la interfaz en PR-06.
 
 ## Continuar en un chat nuevo

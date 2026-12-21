@@ -33,7 +33,6 @@ def prod_env(monkeypatch):
         "SERVER_SECURITY__ALLOWED_HOSTS": '["fraud.example.test","model.example.test"]',
         "SERVER_CLIENTS__BANK_URL": "https://fraud.example.test/bank",
         "SERVER_CLIENTS__PAYMENT_URL": "https://fraud.example.test/payments",
-        "SERVER_CLIENTS__NOTIFICATION_URL": "https://fraud.example.test/messages",
         "SERVER_SECURITY__CAS_URL": "https://fraud.example.test/cas",
         "SERVER_LLM__FOUNDRY__ENDPOINT": "https://model.example.test",
         "SERVER_LLM__FOUNDRY__DEPLOYMENT": "sample-deployment",

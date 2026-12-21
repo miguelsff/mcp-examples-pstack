@@ -4,5 +4,3 @@ tools:
   verify_payment: {published: true, scope: 'payments:verify', validation: pair}
   summarize_case: {published: true, scope: 'cases:summarize', validation: summary}
   create_claim: {published: true, scope: 'claims:create', validation: claim, consent: true}
-  reverse_transaction: {published: true, scope: 'transactions:reverse', purpose: confirmation, validation: reference}
-  notify_customer: {published: true, scope: 'notifications:send', validation: reference}

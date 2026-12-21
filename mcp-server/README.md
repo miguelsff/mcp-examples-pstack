@@ -54,7 +54,7 @@ uv pip install --offline --python $python (Get-Item *.whl).FullName
 uv pip check --offline --python $python
 ```
 
-Prepara las [credenciales del Server](#iniciar-el-servidor) por separado en el proceso. Usa una ruta absoluta para la clave pública. Configura CAS y las API en `settings/application-local.yaml` o mediante `SERVER_SECURITY__CAS_URL`, `SERVER_CLIENTS__BANK_URL`, `SERVER_CLIENTS__PAYMENT_URL`, `SERVER_CLIENTS__NOTIFICATION_URL` y `SERVER_LLM__MOCK_URL`. En este perfil todos los destinos deben ser de loopback. La wheel incluye el cliente HTTP del modelo, no el simulador ni sus datos.
+Prepara las [credenciales del Server](#iniciar-el-servidor) por separado en el proceso. Usa una ruta absoluta para la clave pública. Configura CAS y las API en `settings/application-local.yaml` o mediante `SERVER_SECURITY__CAS_URL`, `SERVER_CLIENTS__BANK_URL`, `SERVER_CLIENTS__PAYMENT_URL` y `SERVER_LLM__MOCK_URL`. En este perfil todos los destinos deben ser de loopback. La wheel incluye el cliente HTTP del modelo, no el simulador ni sus datos.
 
 ```powershell
 $env:SERVER_CONFIG_DIR = (Resolve-Path settings).Path
@@ -106,6 +106,6 @@ El Server valida los cargos con el banco y contrasta la referencia, si existe, c
 
 - `get_transactions`, `detect_duplicates`, `verify_payment` y `summarize_case` consultan o analizan datos. La ventana de detección incluye los 60 segundos.
 - `verify_payment` comprueba la titularidad de ambos cargos. Si el procesador indica que falta evidencia, devuelve `inconclusive`. Si no responde o su respuesta es inválida, devuelve `isError: true` sin reintentar. Configura `clients.payment_timeout_seconds` o `SERVER_CLIENTS__PAYMENT_TIMEOUT_SECONDS` para usar un límite distinto de `clients.timeout_seconds`.
-- `create_claim` exige la referencia privada de consentimiento para el par de movimientos.
-- `reverse_transaction` solo recibe `claim_id`. Si se pierde la respuesta o la confirmación ya se usó, consulta la constancia bancaria con permiso de lectura. No reenvía el extorno automáticamente.
-- `notify_customer` obtiene del banco el destinatario y la plantilla. Ante un envío incierto, consulta ese intento por su identificador. Si la consulta tampoco lo aclara, devuelve `outcome_unknown` sin reenviar.
+- `create_claim` exige la referencia privada de consentimiento para el par de movimientos. El mismo cliente y par conservan el identificador aunque se invierta el orden. No se registra una devolución.
+
+El [registro](src/mcp_server/registry.py) solo contiene estas cinco operaciones. Declara en cada `tool.py` un título, descripción, permiso, esquemas, controles y una `Classification` interna. Las cinco herramientas tratan movimientos o solicitudes. La demo utiliza sensibilidad restringida (`restricted`), no la categoría ilustrativa del [ADR 0010](../docs/adr/0010-declarar-metadatos-en-python.md). Antes de aplicar estos controles en otro entorno, valida la clasificación con Arquitectura y Seguridad. El adaptador publica únicamente los campos del [contrato MCP](../contracts/fraud/tools.v1.json), sin conceder permisos a partir de anotaciones. Para comprobar las dos sesiones y suspender la escritura, consulta el [procedimiento de prueba](../contracts/fraud/README.md#catálogo-de-clientes).

@@ -3,7 +3,7 @@ from pathlib import Path
 from pydantic import BaseModel, ConfigDict
 
 from .calculation import add
-from .shared.tool import tool
+from .shared.tool import Classification, tool
 
 
 class Operands(BaseModel):
@@ -43,9 +43,11 @@ async def multiplication(args: Factors, call) -> Product:
 
 sum_tool = tool(
     "add", "Sum two integers.", "math:add", Operands, Answer, addition,
+    classification=Classification("read", "public", "low"),
     title="Addition", readOnlyHint=True, openWorldHint=False,
 )
 product_tool = tool(
     "multiply", "Multiply two integers.", "math:multiply", Factors, Product, multiplication,
+    classification=Classification("read", "public", "low"),
     title="Multiplication", readOnlyHint=True, openWorldHint=False, idempotentHint=True,
 )

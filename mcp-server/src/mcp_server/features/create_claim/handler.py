@@ -1,16 +1,14 @@
 from mcp_server.features.context import DemoCall
 from mcp_server.shared.errors import Failure
+from mcp_server.shared.models.transaction import Model
 
-from .schemas import Claim, ClaimRequest
+from .schemas import ClaimRequest
 
 
-async def handle(request: ClaimRequest, call: DemoCall) -> Claim:
+async def handle[T: Model](request: ClaimRequest, call: DemoCall, *, response: type[T]) -> T:
     try:
-        claim = await call.bank.claim(request)
+        return await call.bank.claim(request, response)
     except Failure as error:
         if error.code != "upstream_unavailable":
             raise
         raise Failure("outcome_unknown", transient=error.transient) from None
-    if call.cas.identity.claims.role != "advisor" and claim.status != "awaiting_confirmation":
-        raise Failure("outcome_unknown")
-    return claim

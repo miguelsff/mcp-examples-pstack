@@ -73,7 +73,7 @@ Esta decisión sustituye las respuestas de respaldo del diseño inicial que se c
 
 ### Permisos de los dos clientes ficticios
 
-El MCP Server de la demo [registrará explícitamente en Python](../adr/0012-registrar-herramientas-explicitamente.md) las cinco herramientas de la tabla. El [registro actual](../../mcp-server/src/mcp_server/server.py) todavía incluye dos herramientas del diseño inicial, `reverse_transaction` y `notify_customer`, que quedan fuera del alcance acordado.
+El MCP Server de la demo [registra explícitamente en Python](../../mcp-server/src/mcp_server/registry.py) las cinco herramientas de la tabla. Las operaciones del asesor quedan aisladas en [pruebas](../../tests/advisor/README.md), fuera del paquete del Server.
 
 | Herramienta | Cliente A | Cliente B |
 | --- | --- | --- |
@@ -138,7 +138,7 @@ La demo aportará dos perfiles y datos ficticios para las [pruebas reutilizables
 
 ## Diseño inicial del 18 de diciembre de 2026
 
-Las secciones siguientes describen el flujo original de siete herramientas. Se conservan como referencia de la implementación actual mientras se adapta al alcance acordado.
+Las secciones siguientes describen el flujo original de siete herramientas. Son una referencia histórica. No describen la demo ni su contrato vigente.
 
 El objetivo es demostrar cómo un agente atiende un reclamo de S/ 899.00 por una compra cobrada dos veces. La demo funciona sin internet y permite observar cada llamada desde el chat hasta el banco simulado. El único rol interno es el asesor.
 

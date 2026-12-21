@@ -141,10 +141,8 @@ def create_app(*, advisor: str = "A01", security_only: bool = False,
     import payments
     from foundry import SummaryRequest, load_scenarios
     from bank import Ledger, Transaction
-    from messages import Messages, Notification
 
     bank = ledger if ledger is not None else Ledger()
-    messages = Messages()
     scenarios = load_scenarios()
 
     @app.get("/foundry/scenarios")
@@ -173,19 +171,6 @@ def create_app(*, advisor: str = "A01", security_only: bool = False,
             ref = token_urlsafe()
             session.consents[ref] = data.pair, min(int(time()) + 120, token.exp)
             return {"consent_ref": ref}
-
-    @app.post("/cas/confirmations")
-    def confirm(request: Request, data: Confirmation):
-        with access(request, "host") as (token, session):
-            require(token.purpose == "session" and data.attention_id == session.account.attention)
-            require(token.role == "advisor")
-            binding = bank.binding(bank.claim(session.account, data.claim_id))
-            ref = token_urlsafe()
-            expires = min(int(time()) + 60, token.exp)
-            session.approvals[ref] = Approval(binding, expires)
-            return cas.issue(
-                session, token.sid, "transactions:reverse", "confirmation", expires, approval_ref=ref, **binding
-            )
 
     @app.post("/cas/exchange")
     def exchange(request: Request, data: Exchange):
@@ -229,6 +214,26 @@ def create_app(*, advisor: str = "A01", security_only: bool = False,
             require(token.pair == data.pair)
             session.check_consent(token.consent_ref, data.pair)
             return bank.register(session.account, data, confirmed_only=session.role != "advisor")
+
+    if not cas.advisor_regression:
+        return app
+
+    from messages import Messages, Notification
+
+    messages = Messages()
+
+    @app.post("/cas/confirmations")
+    def confirm(request: Request, data: Confirmation):
+        with access(request, "host") as (token, session):
+            require(token.purpose == "session" and data.attention_id == session.account.attention)
+            require(token.role == "advisor")
+            binding = bank.binding(bank.claim(session.account, data.claim_id))
+            ref = token_urlsafe()
+            expires = min(int(time()) + 60, token.exp)
+            session.approvals[ref] = Approval(binding, expires)
+            return cas.issue(
+                session, token.sid, "transactions:reverse", "confirmation", expires, approval_ref=ref, **binding
+            )
 
     @app.post("/bank/claims/{claim_id}/reversal")
     def reverse(request: Request, claim_id: str, data: Input = Input()):

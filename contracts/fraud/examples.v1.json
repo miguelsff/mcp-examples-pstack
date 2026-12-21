@@ -2,7 +2,6 @@
   "attentions": [
     {
       "attention_id": "ATT-01",
-      "advisor_id": "A01",
       "sid": "S-DEMO-01",
       "customer_id": "CUS-0001",
       "card_id": "CARD-0001",
@@ -10,11 +9,11 @@
       "transaction_ids": [
         "MOV-1002",
         "MOV-1007"
-      ]
+      ],
+      "username": "cliente-a"
     },
     {
       "attention_id": "ATT-02",
-      "advisor_id": "A02",
       "sid": "S-DEMO-02",
       "customer_id": "CUS-0002",
       "card_id": "CARD-0002",
@@ -24,7 +23,8 @@
         "MOV-2002",
         "MOV-2003",
         "MOV-2004"
-      ]
+      ],
+      "username": "cliente-b"
     }
   ],
   "securityContexts": [
@@ -32,13 +32,17 @@
       "sub": "CUS-0001",
       "sid": "S-DEMO-01",
       "attention_id": "ATT-01",
-      "products": ["CARD-0001"]
+      "products": [
+        "CARD-0001"
+      ]
     },
     {
       "sub": "CUS-0002",
       "sid": "S-DEMO-02",
       "attention_id": "ATT-02",
-      "products": ["CARD-0002"]
+      "products": [
+        "CARD-0002"
+      ]
     }
   ],
   "transactions": [
@@ -300,58 +304,6 @@
         "output": {
           "claim_id": "REC-0001",
           "status": "awaiting_confirmation"
-        }
-      },
-      {
-        "attention_id": "ATT-02",
-        "input": {
-          "pair": {
-            "original_id": "MOV-2001",
-            "disputed_id": "MOV-2002"
-          },
-          "verification_id": "VER-0002"
-        },
-        "output": {
-          "claim_id": "REC-0002",
-          "status": "resolved_no_duplicate"
-        }
-      },
-      {
-        "attention_id": "ATT-02",
-        "input": {
-          "pair": {
-            "original_id": "MOV-2003",
-            "disputed_id": "MOV-2004"
-          }
-        },
-        "output": {
-          "claim_id": "REC-0003",
-          "status": "pending_review"
-        }
-      }
-    ],
-    "reverse_transaction": [
-      {
-        "attention_id": "ATT-01",
-        "input": {
-          "claim_id": "REC-0001"
-        },
-        "output": {
-          "reversal_id": "EXT-0001",
-          "amount": "899.00",
-          "currency": "PEN"
-        }
-      }
-    ],
-    "notify_customer": [
-      {
-        "attention_id": "ATT-01",
-        "input": {
-          "claim_id": "REC-0001"
-        },
-        "output": {
-          "notification_id": "NOT-0001",
-          "status": "sent"
         }
       }
     ]

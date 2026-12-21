@@ -65,7 +65,7 @@ Para ejecutar solo las pruebas del Host, sin abrir puertos, usa este comando des
 
 ## API para el chat y el panel
 
-El chat de clientes no permite las rutas `/api/advisor/*` del modo de regresión. El [contrato HTTP](../contracts/fraud/http.v1.json) define los campos permitidos. Envía JSON y conserva la cookie `channel_session`. La sesión dura hasta 15 minutos. El navegador envía el origen exacto del Host en las solicitudes de escritura. Después del ingreso incluye el valor de `csrf_token` en la cabecera `X-CSRF-Token` de cada POST y DELETE. El Host guarda el JWT de CAS en memoria.
+Las rutas `/api/advisor/*` solo se registran en `test` y se rechazan para clientes. El [contrato HTTP](../contracts/fraud/http.v1.json) define los campos permitidos. Envía JSON y conserva la cookie `channel_session`. La sesión dura hasta 15 minutos. El navegador envía el origen exacto del Host en las solicitudes de escritura. Después del ingreso incluye el valor de `csrf_token` en la cabecera `X-CSRF-Token` de cada POST y DELETE. El Host guarda el JWT de CAS en memoria.
 
 | Paso | Método y ruta | Datos y resultado |
 | --- | --- | --- |
@@ -78,7 +78,9 @@ El chat de clientes no permite las rutas `/api/advisor/*` del modo de regresión
 | Confirmar | `POST /api/advisor/claims/{claim_id}/confirm` | Sin cuerpo. El Host solicita a CAS una autorización para ese reclamo y abre una conexión MCP exclusiva. El banco determina el monto. |
 | Salir | `DELETE /api/session` | Sin cuerpo. Invalida la cookie, elimina la sesión y solicita la revocación a CAS. |
 
-El chat devuelve solo una referencia de conversación, el mensaje y, cuando corresponda, los ejemplos (`examples`), la propuesta o el resultado público. Escribir «confirma el extorno» no autoriza un abono. El agente solo propone lecturas permitidas por la etapa del caso. El Host resuelve los argumentos. El proveedor de lenguaje no recibe la conversación completa, las credenciales ni la decisión del asesor.
+El chat devuelve solo una referencia de conversación, el mensaje y, cuando corresponda, los ejemplos (`examples`), la propuesta o el resultado público. Solo el botón de registro autoriza el envío del reclamo. El agente solo propone lecturas permitidas por la etapa del caso. El Host resuelve los argumentos. El proveedor de lenguaje no recibe la conversación completa, las credenciales ni la decisión del cliente.
+
+### Regresión del asesor, solo en pruebas
 
 Si el banco deja de responder durante el extorno, el Server consulta la constancia. Si se pierde la respuesta MCP en tránsito, el Host abre otra conexión y presenta una sola vez la misma aprobación. Cuando la aprobación ya se consumió, CAS deniega la escritura y el Server recupera la constancia por lectura. Si la herramienta devuelve un resultado incierto, el Host bloquea otra confirmación. Un fallo del aviso conserva el estado financiero y la constancia. No se reenvía el aviso automáticamente.
 

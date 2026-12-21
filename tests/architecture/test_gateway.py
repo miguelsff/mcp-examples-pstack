@@ -1,7 +1,7 @@
 import pytest
 import yaml
 
-from checks import assert_public_contract
+from checks import assert_call_blocked, assert_public_contract
 
 
 @pytest.mark.asyncio
@@ -40,10 +40,7 @@ async def test_gateway_rejects_missing_credentials_before_forwarding(gateway, ca
 
 async def assert_inaccessible(gateway, client, case):
     assert await client.tools() == []
-    before = list(gateway.forwarded)
-    result = await client.call(case.name, case.arguments)
-    assert result["error"]["code"] == -32003
-    assert gateway.forwarded == before
+    await assert_call_blocked(client, case.name, case.arguments, gateway.forwarded)
 
 
 MISSING_RULE = [None, "{}", "tools: {}", "tools: {TOOL: {}}"]
@@ -80,10 +77,7 @@ async def test_opa_revocation_after_discovery_stops_calls_until_restored(gateway
     assert [tool["name"] for tool in await client.tools()] == [case.name]
     original = gateway.policies.read_text(encoding="utf-8")
     replace_config(gateway.policies, policy, case.name)
-    before = list(gateway.forwarded)
-    answer = await client.call(case.name, case.arguments)
-    assert answer["error"]["code"] == -32003
-    assert gateway.forwarded == before
+    await assert_call_blocked(client, case.name, case.arguments, gateway.forwarded)
     assert await client.tools() == []
     gateway.policies.write_text(original, encoding="utf-8")
     assert [tool["name"] for tool in await client.tools()] == [case.name]

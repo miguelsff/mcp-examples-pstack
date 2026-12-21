@@ -1,5 +1,5 @@
 import asyncio
-import json
+import sys
 from contextlib import asynccontextmanager
 from pathlib import Path
 from time import monotonic
@@ -14,7 +14,9 @@ from mcp_host.shared.errors import Failure, LostConfirmationReply
 from mcp_host.shared.identity import Identity
 
 pytestmark = pytest.mark.asyncio
-EXAMPLES = Path(__file__).resolve().parents[4] / "contracts/fraud/examples.v1.json"
+sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "tests"))
+from advisor import contracts
+
 READS = ["get_transactions", "detect_duplicates", "verify_payment", "summarize_case"]
 CLAIM = "REC-0001"
 
@@ -26,7 +28,7 @@ class FirstChoice:
 
 class Services:
     def __init__(self):
-        self.examples = json.loads(EXAMPLES.read_text(encoding="utf-8"))["calls"]
+        self.examples = contracts.calls()
         self.results = {tool: calls[0]["output"] for tool, calls in self.examples.items()}
         self.identity = Identity("A01", "ATT-01", "private-session", monotonic() + 900, advisor=True)
         self.calls = []

@@ -1,5 +1,6 @@
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, replace
+from typing import Literal
 
 from pydantic import BaseModel
 
@@ -9,11 +10,21 @@ from .security.cas import CAS
 
 
 @dataclass(frozen=True)
+class Classification:
+    """Información interna del equipo, no es una anotación MCP ni una política de acceso."""
+
+    operation: Literal["read", "write"]
+    sensitivity: Literal["public", "internal", "confidential", "restricted"]
+    criticality: Literal["low", "medium", "high"]
+
+
+@dataclass(frozen=True)
 class ToolDefinition:
     name: str
     description: str
-    title: str | None
+    title: str
     scope: str
+    classification: Classification
     input_model: type[BaseModel]
     output_model: type[BaseModel]
     handler: Callable[..., Awaitable[BaseModel]]
@@ -37,13 +48,14 @@ class ToolDefinition:
 def tool[I: BaseModel, O: BaseModel, C: Call](
     name: str, description: str, scope: str, inputs: type[I], outputs: type[O],
     handler: Callable[[I, C], Awaitable[O]], *,
-    title: str | None = None, consent_resource: Callable[[I], dict] | None = None,
+    classification: Classification, title: str,
+    consent_resource: Callable[[I], dict] | None = None,
     ownership_resource: Callable[[I], dict] | None = None, **annotations: bool,
 ) -> ToolDefinition:
     return ToolDefinition(
         name=name, description=description, title=title, scope=scope, input_model=inputs,
         output_model=outputs, handler=handler, annotations=annotations, consent_resource=consent_resource,
-        ownership_resource=ownership_resource,
+        ownership_resource=ownership_resource, classification=classification,
     )
 
 

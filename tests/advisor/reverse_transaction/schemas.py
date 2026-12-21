@@ -1,4 +1,6 @@
-from mcp_server.shared.models.transaction import Credit, Currency, Model, Text
+from mcp_server.shared.models.transaction import Currency, Model, Text
+
+from ..security import Credit
 
 
 class ReversalRequest(Model):

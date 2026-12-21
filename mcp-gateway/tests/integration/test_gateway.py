@@ -1,6 +1,7 @@
 import asyncio
 import json
 import os
+import sys
 import time
 from pathlib import Path
 from secrets import token_urlsafe
@@ -16,10 +17,13 @@ from mcp_gateway.main import create_app
 
 
 pytestmark = pytest.mark.asyncio
-CONTRACT = Path(__file__).resolve().parents[3] / "contracts" / "fraud"
-MCP = json.loads((CONTRACT / "http.v1.json").read_text(encoding="utf-8"))["mcp"]
-CATALOG = json.loads((CONTRACT / "tools.v1.json").read_text(encoding="utf-8"))["tools"]
-CALLS = json.loads((CONTRACT / "examples.v1.json").read_text(encoding="utf-8"))["calls"]
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tests"))
+
+from advisor import contracts
+
+MCP = contracts.http()["mcp"]
+CATALOG = contracts.catalog()
+CALLS = contracts.calls()
 APPROVAL = {
     "purpose": "confirmation", "scope": "transactions:reverse", "approval_ref": "approval",
     "claim_id": "REC-0001", "attention_id": "ATT-01", "transaction_id": "MOV-1007",
@@ -105,6 +109,7 @@ def services(monkeypatch, tmp_path, signing_key):
         serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
     ))
     monkeypatch.setenv("APP_PROFILE", "test")
+    monkeypatch.setenv("GATEWAY_SECURITY__PUBLICATION_FILE", str(contracts.HERE / "publication.yaml"))
     monkeypatch.setenv("FRAUD_PUBLIC_KEY_FILE", str(public))
     monkeypatch.setenv("FRAUD_HOST_GATEWAY_TOKEN", env.host)
     monkeypatch.setenv("FRAUD_GATEWAY_SERVER_TOKEN", env.server)

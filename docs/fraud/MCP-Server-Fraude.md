@@ -1,5 +1,7 @@
 # MCP Server de fraude por cobro duplicado
 
+> **Diseño histórico del asesor.** La demo vigente usa [cinco herramientas y dos clientes](../../contracts/fraud/README.md#catálogo-de-clientes). El flujo siguiente solo se conserva para [pruebas de regresión](../../tests/advisor/README.md).
+
 **UC-FRAUD-001 · Propuesta de diseño · 18 de diciembre de 2026**
 
 Una clienta reconoce una compra de S/ 899.00 en Electro Perú y ve dos cargos en la tarjeta terminada en 4521. El asesor necesita saber si hubo dos compras o si una compra se cobró dos veces. Solo en el segundo caso puede confirmar el extorno del cargo duplicado.
