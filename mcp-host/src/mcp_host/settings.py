@@ -1,7 +1,7 @@
 import os
 from ipaddress import ip_address
 from pathlib import Path
-from typing import Annotated, Literal, Self
+from typing import Annotated, ClassVar, Literal, Self
 
 from pydantic import (
     AfterValidator,
@@ -90,13 +90,19 @@ class FoundrySettings(_Section):
     deployment: NonBlank
 
 
+class OpenAISettings(_Section):
+    endpoint: ClassVar[HttpUrl] = HttpUrl("https://api.openai.com/v1/chat/completions")
+    model: NonBlank
+
+
 class LlmSettings(_Section):
-    provider: Literal["mock", "ollama", "foundry"]
+    provider: Literal["mock", "ollama", "foundry", "openai"]
     timeout_seconds: Seconds = 5.0
     mock_url: Endpoint | None = None
     temperature: Annotated[float, Field(ge=0, allow_inf_nan=False), BeforeValidator(_reject_boolean)]
     ollama: OllamaSettings | None = None
     foundry: FoundrySettings | None = None
+    openai: OpenAISettings | None = None
 
 
 class LoggingSettings(_Section):
@@ -169,7 +175,7 @@ class Settings(BaseSettings):
         allowed_providers = {
             "local": ("mock", "ollama", "foundry"),
             "test": ("mock",),
-            "connected": ("mock", "foundry"),
+            "connected": ("mock", "foundry", "openai"),
             "prod": ("foundry",),
         }
         if provider not in allowed_providers[self.profile]:
@@ -182,6 +188,10 @@ class Settings(BaseSettings):
             raise ValueError("llm.ollama requires base_url and model")
         if provider == "foundry" and self.llm.foundry is None:
             raise ValueError("llm.provider=foundry requires llm.foundry.endpoint and deployment")
+        if provider == "openai":
+            if self.llm.openai is None:
+                raise ValueError("llm.openai.model is required")
+            self.security.require_https("llm.openai", self.llm.openai.endpoint)
         if self.llm.ollama is not None:
             endpoints["llm.ollama.base_url"] = self.llm.ollama.base_url
         if self.llm.foundry is not None:

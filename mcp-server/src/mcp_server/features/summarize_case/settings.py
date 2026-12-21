@@ -28,7 +28,7 @@ class SummarySettings(DemoSettings):
         allowed_providers = {
             "local": ("mock", "ollama", "foundry"),
             "test": ("mock",),
-            "connected": ("mock", "foundry"),
+            "connected": ("mock", "foundry", "openai"),
             "prod": ("foundry",),
         }
         if provider not in allowed_providers[self.profile]:
@@ -41,6 +41,10 @@ class SummarySettings(DemoSettings):
             raise ValueError("summarize_case: llm.ollama requires base_url and model")
         if provider == "foundry" and self.llm.foundry is None:
             raise ValueError("summarize_case: llm.provider=foundry requires llm.foundry.endpoint and deployment")
+        if provider == "openai":
+            if self.llm.openai is None:
+                raise ValueError("summarize_case: llm.openai.model is required")
+            self.security.require_https("summarize_case: llm.openai", self.llm.openai.endpoint)
         if self.llm.ollama is not None:
             endpoints["summarize_case: llm.ollama.base_url"] = self.llm.ollama.base_url
         if self.llm.foundry is not None:

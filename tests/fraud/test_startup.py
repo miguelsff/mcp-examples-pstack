@@ -143,7 +143,7 @@ async def test_restore_summary_then_lose_the_provider_during_a_call(tmp_path, mo
     ("bank_client.py", b"get_transactions"),
     ("payment_client.py", b"verify_payment"),
     ("mock_client.py", b"summarize_case"),
-    ("foundry_client.py", None),
+    ("chat_completions.py", None),
 ])
 async def test_only_selected_adapters_must_be_installed(tmp_path, monkeypatch, adapter, operation):
     adapt(tmp_path, ALL, adapter)

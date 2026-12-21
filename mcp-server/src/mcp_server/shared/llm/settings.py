@@ -1,4 +1,4 @@
-from typing import Annotated, Literal
+from typing import Annotated, ClassVar, Literal
 
 from pydantic import AfterValidator, BeforeValidator, Field, HttpUrl
 
@@ -21,10 +21,16 @@ class FoundrySettings(_Section):
     deployment: NonBlank
 
 
+class OpenAISettings(_Section):
+    endpoint: ClassVar[HttpUrl] = HttpUrl("https://api.openai.com/v1/chat/completions")
+    model: NonBlank
+
+
 class LlmSettings(_Section):
-    provider: Literal["mock", "ollama", "foundry"]
+    provider: Literal["mock", "ollama", "foundry", "openai"]
     mock_url: Endpoint | None = None
     temperature: Annotated[float, Field(ge=0, allow_inf_nan=False), BeforeValidator(_reject_boolean)]
     timeout_seconds: Seconds
     ollama: OllamaSettings | None = None
     foundry: FoundrySettings | None = None
+    openai: OpenAISettings | None = None

@@ -364,7 +364,8 @@
             "enum": [
               "mock",
               "ollama",
-              "foundry"
+              "foundry",
+              "openai"
             ]
           }
         },

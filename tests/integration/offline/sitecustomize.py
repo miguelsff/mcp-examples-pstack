@@ -24,6 +24,9 @@ def install(directory):
     def audit(event, args):
         if event == "subprocess.Popen" and args[3] is not None:
             env = args[3]
+            if "OPENAI_API_KEY" in env:
+                with (Path(directory) / "key-recipients.txt").open("a", encoding="ascii") as log:
+                    print(Path(args[2]).name, file=log)
             env["DEMO_TEST_AUDIT"] = directory
             env["PYTHONPATH"] = os.pathsep.join((str(Path(__file__).parent), env.get("PYTHONPATH", "")))
         elif event in ("socket.getaddrinfo", "socket.gethostbyname", "socket.gethostbyaddr"):

@@ -1,6 +1,7 @@
 """Configuración efímera y procesos de la demo local."""
 import json
 import os
+import re
 import socket
 import subprocess
 import time
@@ -15,6 +16,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 ROOT = Path(__file__).resolve().parents[1]
 LOOPBACK = "127.0.0.1"
 PORTS = {"mocks": 8300, "mcp-server": 8200, "mcp-gateway": 8100, "mcp-host": 8000}
+OPENAI_TARGETS = {"host": ("host",), "server": ("server",), "both": ("host", "server")}
 
 
 def write_keys(directory: Path) -> tuple[str, str]:
@@ -30,7 +32,7 @@ def write_keys(directory: Path) -> tuple[str, str]:
     return str(private_path), str(public_path)
 
 
-def configure(directory: Path, ports: dict[str, int]) -> dict[str, dict[str, str]]:
+def configure(directory: Path, ports: dict[str, int], *, openai: str | None = None) -> dict[str, dict[str, str]]:
     private, public = write_keys(directory)
     accounts = {"cliente-a": token_urlsafe(16), "cliente-b": token_urlsafe(16)}
     (directory / "clientes.json").write_text(json.dumps(accounts, indent=2), encoding="utf-8")
@@ -51,6 +53,8 @@ def configure(directory: Path, ports: dict[str, int]) -> dict[str, dict[str, str
         link = f"{source.removeprefix('mcp-')}_{target.removeprefix('mcp-')}".upper()
         key = f"FRAUD_{link}_TOKEN"
         environments[source][key] = environments[target][key] = token_urlsafe()
+    if openai:
+        enable_openai(environments, openai)
     if ports == PORTS:
         return environments
 
@@ -73,6 +77,29 @@ def configure(directory: Path, ports: dict[str, int]) -> dict[str, dict[str, str
         HOST_MCP__GATEWAY_URL=gateway, HOST_LLM__MOCK_URL=mocks + "/foundry",
     )
     return environments
+
+
+def enable_openai(environments: dict[str, dict[str, str]], selection: str) -> None:
+    from dotenv import dotenv_values
+
+    if selection not in OPENAI_TARGETS:
+        raise ValueError("Destino no permitido para --openai.")
+    key = os.environ.get("OPENAI_API_KEY")
+    if key is None:
+        try:
+            key = dotenv_values(ROOT / ".env", encoding="utf-8-sig", interpolate=False).get("OPENAI_API_KEY")
+        except (UnicodeError, OSError):
+            raise RuntimeError("No se pudo leer .env. Verifica los permisos y la codificación UTF-8.") from None
+    if not key or not re.fullmatch(r"[A-Za-z0-9._~+/-]+=*", key) or "..." in key:
+        raise RuntimeError("Define la clave completa OPENAI_API_KEY en .env o en el entorno antes de usar --openai.")
+    for target in OPENAI_TARGETS[selection]:
+        prefix = target.upper()
+        environments[f"mcp-{target}"].update({
+            "APP_PROFILE": "connected",
+            f"{prefix}_LLM__PROVIDER": "openai",
+            f"{prefix}_SECURITY__ALLOWED_HOSTS": '["api.openai.com"]',
+            "OPENAI_API_KEY": key,
+        })
 
 
 def local_environment() -> dict[str, str]:
@@ -123,7 +150,10 @@ def check(processes: dict[str, subprocess.Popen]) -> None:
 
 def launch(
     stack: ExitStack, directory: Path, dynamic: bool, *, server_config: Path | None = None,
+    openai: str | None = None,
 ) -> tuple[dict[str, subprocess.Popen], dict[str, int]]:
+    if openai and server_config is not None:
+        raise RuntimeError("--openai solo está disponible en el modo demo.")
     reservations = {name: stack.enter_context(socket.socket()) for name in PORTS}
     for name, reservation in reservations.items():
         try:
@@ -136,7 +166,7 @@ def launch(
             ) from error
     ports = {name: sock.getsockname()[1] for name, sock in reservations.items()}
     services = {}
-    for name, env in configure(directory, ports).items():
+    for name, env in configure(directory, ports, openai=openai).items():
         reservations[name].close()
         if name == "mcp-server" and server_config:
             server_config.write_text(json.dumps(env), encoding="utf-8")
