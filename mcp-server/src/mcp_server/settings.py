@@ -70,7 +70,10 @@ class LoggingSettings(_Section):
 
 
 def _yaml_source(settings_cls: type[BaseSettings], name: str) -> YamlConfigSettingsSource:
-    path = _CONFIG_DIR / name
+    directory = Path(os.environ.get("SERVER_CONFIG_DIR", _CONFIG_DIR))
+    if not directory.is_absolute():
+        raise ValueError("SERVER_CONFIG_DIR must be an absolute path")
+    path = directory / name
     if not path.is_file():
         raise ValueError(f"Missing settings file {name}")
     try:
