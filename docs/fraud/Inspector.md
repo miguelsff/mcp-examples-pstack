@@ -58,7 +58,7 @@ Con el Inspector cerrado, ejecuta desde la raíz:
 
 ```text
 ./mcp-server/.venv/Scripts/python.exe -m pytest -q -c mcp-server/pyproject.toml tests/fraud/test_inspector.py tests/fraud/test_customer_catalog.py
-./mcp-server/.venv/Scripts/python.exe -m pytest -q -c mcp-host/pyproject.toml tests/integration/test_demo.py
+./mcp-host/.venv/Scripts/python.exe -m pytest -q -c mcp-host/pyproject.toml tests/integration/test_demo.py
 ```
 
 La primera orden compara los contratos completos del canal y de la sesión independiente. Envía `tools/call` directamente como B y como A sin consentimiento válido, comprueba que el banco no recibió registros y prueba la caducidad en la sesión abierta. Solo la prueba de vencimiento configura el CAS aislado para cuatro segundos. La segunda levanta y cierra la demo y recorre el chat de ambos clientes.

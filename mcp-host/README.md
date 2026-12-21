@@ -42,7 +42,7 @@ Con `--edge-cases`, el procesador de pagos simulado responde `inconclusive` por 
 
 Con `--bench` se miden 30 ingresos tras cinco calentamientos. El p95 desde el clic hasta ver la atención debe ser como máximo 1 200 ms. Sin `--screenshots` se omiten las capturas. Usa `--preview` por separado para la demo interactiva.
 
-## Probar el caso completo
+## Probar la regresión histórica del asesor
 
 Desde la raíz del repositorio, con los cuatro [entornos preparados](../docs/fraud/README.md) en Windows y Python 3.13, ejecuta en PowerShell.
 

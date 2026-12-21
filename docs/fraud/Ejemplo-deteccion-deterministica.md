@@ -1,6 +1,6 @@
 # Consulta de movimientos y detección de posibles duplicados
 
-El cliente escribe «Me cobraron dos veces en Electro Perú». El Host utiliza [dos herramientas independientes](../adr/0011-separar-consulta-y-deteccion.md). Los datos de este ejemplo proceden de los [casos de prueba del contrato](../../contracts/fraud/examples.v1.json).
+El cliente escribe «Me cobraron dos veces». El Host utiliza [dos herramientas independientes](../adr/0011-separar-consulta-y-deteccion.md). Los datos de este ejemplo proceden de los [casos de prueba del contrato](../../contracts/fraud/examples.v1.json).
 
 ## 1. Consultar los movimientos con `get_transactions`
 
@@ -13,7 +13,7 @@ Para acotar la prueba al día de la compra, se pueden usar estos argumentos. Amb
 }
 ```
 
-El servidor consulta al banco simulado y devuelve los movimientos autorizados. Si el cliente solo pide su historial, el recorrido termina aquí.
+El servidor consulta al banco simulado y devuelve los movimientos autorizados. En el [escenario predeterminado](../../mocks/scenarios.yaml), el Host pasa la lista a la detección.
 
 ```json
 {
@@ -67,7 +67,7 @@ Las [pruebas por MCP](../../tests/fraud/test_detection.py) publican únicamente 
 Desde la raíz, con las dependencias de desarrollo del servidor instaladas:
 
 ```sh
-uv run --project mcp-server python -m pytest -c mcp-server/pyproject.toml tests/fraud/test_detection.py mcp-server/tests/features/test_detect_duplicates.py
+uv run --offline --no-sync --project mcp-server python -m pytest -c mcp-server/pyproject.toml tests/fraud/test_detection.py mcp-server/tests/features/test_detect_duplicates.py
 ```
 
 | Prueba | Datos de entrada | Resultado esperado |

@@ -6,14 +6,34 @@ Para iniciar y detener solo el MCP Server desde tu IDE, [usa el modo de desarrol
 
 ## Preparar una sola vez
 
-Con [uv](https://docs.astral.sh/uv/) y Python 3.13 instalados, ejecuta estas líneas en cualquiera de las dos terminales. Esta es la única fase que puede descargar paquetes. Si la caché ya está completa, añade `--offline` a cada línea.
+Instala [uv](https://docs.astral.sh/uv/) y CPython 3.13 para Windows con el lanzador `py`. La referencia local usa uv 0.11.29 y CPython 3.13.14. Abre una terminal sin otro entorno virtual activo. Selecciona la instalación completa para evitar que uv elija el Python integrado en otra aplicación, como LibreOffice.
+
+**Git Bash**
+
+```bash
+export UV_PYTHON="$(py -3.13 -c 'import sys; print(sys.executable)' | tr -d '\r')"
+"$UV_PYTHON" --version
+```
+
+**PowerShell**
+
+```powershell
+$env:UV_PYTHON = py -3.13 -c "import sys; print(sys.executable)"
+& $env:UV_PYTHON --version
+```
+
+Comprueba que aparece `Python 3.13.x`. Repite la selección si cambias de terminal. No añadas `--python 3.13`: esa opción sustituye la ruta elegida.
+
+**En cualquiera de las dos terminales**, sincroniza los cuatro entornos. Esta fase puede descargar paquetes. Si la caché ya está completa, añade `--offline` a cada línea.
 
 ```text
-uv sync --locked --python 3.13 --project mocks
-uv sync --locked --python 3.13 --project mcp-server
-uv sync --locked --python 3.13 --project mcp-gateway
-uv sync --locked --python 3.13 --project mcp-host
+uv sync --locked --project mocks
+uv sync --locked --project mcp-server
+uv sync --locked --project mcp-gateway
+uv sync --locked --project mcp-host
 ```
+
+Cada comando debe terminar sin errores y dejar `.venv/Scripts/python.exe` en su proyecto. Si falta un paquete, completa la caché antes de desconectarte. No cambies los archivos `uv.lock`.
 
 ## Arrancar y probar las dos sesiones
 
@@ -30,6 +50,23 @@ Desconecta internet. En **Git Bash** y en **PowerShell** se usa la misma entrada
 5. En la terminal pulsa **Intro** o **Ctrl+C**. El lanzador detiene sus cuatro procesos y elimina el directorio temporal. Al iniciar de nuevo se generan otras contraseñas y el banco simulado vuelve a su estado inicial. Repite los pasos en la otra terminal.
 
 Con la configuración local inicial, el Host habla con el Gateway en `8100/tools` y el Gateway con el Server en `8200/mcp`. CAS, OPA, banco, pagos y [Foundry simulado](Foundry.md) comparten el puerto 8300. Todos usan `127.0.0.1`. Si un puerto ya está en uso, no cierres procesos ajenos: añade `--dynamic-ports` al comando y usa las direcciones que anuncie.
+
+## Seguir una petición y localizar un rechazo
+
+En **Trazabilidad**, elige **Petición del chat** antes de cerrar la sesión. Contrasta el identificador, el componente, la operación, la duración en milisegundos y el resultado.
+
+1. Como A, envía «Me cobraron dos veces». Identifica el listado, la autorización de `get_transactions`, la titularidad y la consulta al banco.
+2. En [publication.yaml](../../mcp-gateway/config/publication.yaml), cambia solo `tools.create_claim.published` a `false`. No reinicies el Server. Pulsa **Registrar reclamo** antes de que transcurran 120 segundos desde la propuesta.
+3. Espera **Último paso: Host · Catálogo de la sesión · Denegado**. El Host no solicita el registro. Una propuesta vencida no prueba la suspensión. Si vence, restaura `true` y repite con una propuesta nueva.
+4. Restaura `true`. Repite el recorrido en una sesión nueva. Confirmar el mismo par conserva el número. **Cancelar** termina sin enviar la escritura.
+
+El rechazo anterior ocurre en el Host. Para comprobar un rechazo en el Gateway, ejecuta [la prueba de trazas](../../tests/fraud/test_tracing.py):
+
+```text
+./mcp-server/.venv/Scripts/python.exe -m pytest -q -c mcp-server/pyproject.toml tests/fraud/test_tracing.py
+```
+
+La prueba permite descubrir la consulta, pero OPA deniega la llamada. La traza termina en el Gateway antes de ejecutar la herramienta. Revisa los pasos, no las credenciales ni los movimientos.
 
 ## Verificar el recorrido con pytest
 

@@ -50,6 +50,12 @@ def prepare_server(root, registry, *, issuer=ISSUER, service=None):
     (config / "application-test.yaml").write_text(
         f"security: {{cas_url: '{issuer}'}}\n", encoding="utf-8",
     )
+    key, gateway, env = credentials(root, service=service)
+    env.update(TEST_CATALOG=catalog, APP_PROFILE="test")
+    return key, gateway, env
+
+
+def credentials(root, *, service=None):
     key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     public = root / "public.pem"
     public.write_bytes(key.public_key().public_bytes(
@@ -58,7 +64,7 @@ def prepare_server(root, registry, *, issuer=ISSUER, service=None):
     gateway = token_urlsafe()
     env = {k: v for k, v in os.environ.items() if not k.startswith(("SERVER_", "FRAUD_", "MCP_"))}
     env.update(
-        TEST_CATALOG=catalog, APP_PROFILE="test", MCP_PUBLIC_KEY_FILE=str(public),
+        MCP_PUBLIC_KEY_FILE=str(public),
         MCP_GATEWAY_SERVER_TOKEN=gateway,
         MCP_SERVER_CAS_TOKEN=service or token_urlsafe(), MCP_AUDIENCE=AUDIENCE,
         TEST_REAL_CAS="1" if service else "0",
@@ -67,10 +73,14 @@ def prepare_server(root, registry, *, issuer=ISSUER, service=None):
     return key, gateway, env
 
 
-@contextmanager
 def run_server(root, registry, *, issuer=ISSUER, service=None):
     key, gateway, env = prepare_server(root, registry, issuer=issuer, service=service)
-    with subprocess.Popen([sys.executable, "-I", HERE / "serve.py"], cwd=root, env=env) as process:
+    return launch_server(root, key, gateway, env, python=sys.executable)
+
+
+@contextmanager
+def launch_server(root, key, gateway, env, *, python):
+    with subprocess.Popen([python, "-I", HERE / "serve.py"], cwd=root, env=env) as process:
         try:
             deadline = time.monotonic() + 30
             port = root / "port"

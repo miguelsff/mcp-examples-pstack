@@ -6,7 +6,7 @@ El [cliente BCP inicia sesión en el canal simulado](../adr/0003-identidad-del-c
 
 ### Escenario de conversación para el cobro duplicado
 
-El [simulador de Foundry](../adr/0002-seleccionar-foundry-por-yaml.md) propondrá al Host las consultas de la demo según un escenario YAML. Este fragmento muestra cómo conectar las dos primeras herramientas.
+El [simulador de Foundry](../adr/0002-seleccionar-foundry-por-yaml.md) propone al Host las consultas de la demo según un [escenario YAML](../../mocks/scenarios.yaml). Este fragmento muestra cómo conectar las dos primeras herramientas.
 
 ```yaml
 scenarios:
@@ -22,9 +22,9 @@ scenarios:
           transactions: "${get_transactions.transactions}"
 ```
 
-En modo simulado, el chat ofrecerá las tres frases como botones. Cualquiera de ellas iniciará el mismo escenario. La referencia pasa la lista de movimientos del cliente autenticado a `detect_duplicates`. El MCP Server devuelve los posibles duplicados.
+En modo simulado, el chat ofrece las tres frases como botones. Cualquiera de ellas inicia el mismo escenario. La referencia pasa la lista de movimientos del cliente autenticado a `detect_duplicates`. El MCP Server devuelve los posibles duplicados.
 
-Si el cliente comienza con «¿Cuánto saldo tengo?» y solo está configurado el escenario anterior, el chat mostrará «Estoy en modo simulado. Elige uno de los ejemplos disponibles para empezar» junto con las frases configuradas. En ese caso el Host no consultará los movimientos.
+Con el escenario anterior, si el cliente comienza con «¿Cuánto saldo tengo?», el chat muestra las frases configuradas. El Host no consulta los movimientos.
 
 ### Decisiones del Host después de la detección
 
@@ -46,7 +46,7 @@ La demo conserva cinco herramientas. La [consulta y la detección se mantienen s
 
 ### Dependencias de las herramientas
 
-La plantilla [inicializará las dependencias que requiera el catálogo registrado](../adr/0013-inicializar-dependencias-por-herramienta.md). La tabla identifica los recursos que usa la lógica de negocio de cada herramienta, además del transporte y los controles de seguridad aplicables.
+La plantilla [inicializa las dependencias que requiere el catálogo registrado](../adr/0013-inicializar-dependencias-por-herramienta.md). La tabla identifica los recursos que usa la lógica de negocio de cada herramienta, además del transporte y los controles de seguridad aplicables.
 
 | Herramienta | Recursos de la demo |
 | --- | --- |
@@ -102,22 +102,18 @@ Para comprobarlo, el cliente A puede usar `verify_payment` con dos movimientos p
 
 ### Panel de trazabilidad del chat
 
-En el entorno local, el desarrollador podrá seleccionar una petición del chat y ver los pasos que se ejecutaron en el Host, el Gateway, el MCP Server y los servicios simulados. El panel mostrará el componente, la operación, la duración y el resultado de cada paso. Omitirá tokens, credenciales y datos sensibles.
-
-Por ejemplo, al consultar movimientos, el desarrollador podrá distinguir la autorización de la herramienta en el Gateway de la comprobación de titularidad en el MCP Server. Si una validación rechaza la solicitud, la traza terminará en el paso que la rechazó.
+El desarrollador [selecciona una petición del chat](Demo-local.md#seguir-una-petición-y-localizar-un-rechazo). El panel muestra el componente, la operación, la duración y el resultado de cada paso. Omite credenciales y datos sensibles. La traza de un rechazo termina en el componente que lo aplica.
 
 ### Arranque del entorno local
 
-La plantilla usará Python como punto de entrada para el arranque local y las pruebas. Los comandos deberán funcionar desde Bash y PowerShell con el entorno de Python correspondiente, sin depender de scripts específicos de una terminal.
-
-El lanzador en Python tendrá dos modos. Una vez instaladas las dependencias, ambos funcionarán sin Docker ni internet con la [configuración predeterminada de Foundry simulado](../adr/0002-seleccionar-foundry-por-yaml.md).
+El lanzador en Python permite [ejecutar la demo](Demo-local.md) o [depurar el Server](Depurar-servidor.md) desde Git Bash y PowerShell. Tras instalar las dependencias, ambos modos funcionan sin Docker ni internet con Foundry simulado.
 
 | Modo | Componentes que inicia el lanzador | Cómo se controla el MCP Server |
 | --- | --- | --- |
 | `demo` | Mocks, MCP Server, Gateway y Host | El lanzador inicia y detiene el servidor junto con el resto del entorno. |
 | `dev` | Mocks, Gateway y Host | El desarrollador inicia, depura y reinicia el servidor desde su IDE. |
 
-En `dev`, el Gateway debe poder iniciarse antes que el MCP Server y conectarse cuando esté disponible. El desarrollador debe poder reiniciar el servidor y volver a consultar el catálogo sin reiniciar los demás componentes. Al cerrar el entorno, el lanzador solo detendrá los procesos que inició.
+En `dev`, el Gateway inicia antes que el MCP Server y conecta cuando está disponible. El desarrollador puede reiniciar el servidor y volver a consultar el catálogo sin reiniciar los demás componentes. El lanzador solo detiene los procesos que inició.
 
 ### Pruebas manuales opcionales
 
@@ -127,7 +123,7 @@ El [MCP Inspector oficial](../adr/0009-usar-mcp-inspector-externo.md) se ejecuta
 
 La [matriz de cumplimiento de la plantilla MCP](../Matriz-de-cumplimiento-MCP.md) vincula los controles del borrador con los componentes responsables, las pruebas ejecutadas y las validaciones pendientes.
 
-La demo aportará dos perfiles y datos ficticios para las [pruebas reutilizables con pytest](../adr/0008-probar-la-arquitectura-con-pytest.md). Por ejemplo, la prueba de autorización comprobará que el cliente A descubre `create_claim` y el cliente B no la ve en `tools/list`. También comprobará que el Gateway rechaza una llamada directa del cliente B a `create_claim`. La prueba de detección del cobro duplicado de S/ 899 seguirá siendo específica de fraude.
+La [suite común](../Adaptar-servidor.md) usa cálculos sin módulos de fraude. Las [pruebas de la demo](../../tests/fraud/test_customer_catalog.py) comprueban que solo A descubre `create_claim` y que el Gateway rechaza una llamada directa de B. La detección del cobro duplicado de S/ 899 también es específica de fraude.
 
 ## Diseño inicial del 18 de diciembre de 2026
 
