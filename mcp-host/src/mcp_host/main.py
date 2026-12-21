@@ -200,6 +200,8 @@ def create_app(settings: Settings | None = None, *, sessions: Sessions | None = 
 
     @app.post("/api/session")
     async def login(data: Login, response: Response) -> dict:
+        if settings.profile != "test" and data.username == "asesor":
+            raise Failure("invalid_credentials")
         session = await app.state.sessions.login(data.username, data.password)
         response.set_cookie(
             COOKIE, session.key, max_age=int(session.expires_at - time.monotonic()),
@@ -229,27 +231,28 @@ def create_app(settings: Settings | None = None, *, sessions: Sessions | None = 
         async with app.state.sessions.authorized(session) as book:
             return await book.consent(data.conversation_id, data.proposal_id, data.accepted)
 
-    async def advisor(session: Current) -> Session:
-        if not session.identity.advisor:
-            raise Failure("forbidden")
-        return session
+    if settings.profile == "test":
+        async def advisor(session: Current) -> Session:
+            if not session.identity.advisor:
+                raise Failure("forbidden")
+            return session
 
-    Advisor = Annotated[Session, Depends(advisor)]
+        Advisor = Annotated[Session, Depends(advisor)]
 
-    @app.get("/api/advisor/cases/{conversation_id}")
-    async def panel(conversation_id: str, session: Advisor) -> dict:
-        async with app.state.sessions.authorized(session) as book:
-            return book.panel(conversation_id)
+        @app.get("/api/advisor/cases/{conversation_id}")
+        async def panel(conversation_id: str, session: Advisor) -> dict:
+            async with app.state.sessions.authorized(session) as book:
+                return book.panel(conversation_id)
 
-    @app.post("/api/advisor/claims/{claim_id}/confirm", dependencies=[Depends(empty)])
-    async def confirm(claim_id: str, session: Advisor) -> dict:
-        async with app.state.sessions.authorized(session) as book:
-            return await book.confirm(claim_id)
+        @app.post("/api/advisor/claims/{claim_id}/confirm", dependencies=[Depends(empty)])
+        async def confirm(claim_id: str, session: Advisor) -> dict:
+            async with app.state.sessions.authorized(session) as book:
+                return await book.confirm(claim_id)
 
-    @app.post("/api/advisor/claims/{claim_id}/defer", dependencies=[Depends(empty)])
-    async def defer(claim_id: str, session: Advisor) -> dict:
-        async with app.state.sessions.authorized(session) as book:
-            return await book.defer(claim_id)
+        @app.post("/api/advisor/claims/{claim_id}/defer", dependencies=[Depends(empty)])
+        async def defer(claim_id: str, session: Advisor) -> dict:
+            async with app.state.sessions.authorized(session) as book:
+                return await book.defer(claim_id)
 
     @app.delete("/api/session", status_code=204, dependencies=[Depends(empty)])
     async def logout(request: Request, session: Current, response: Response):

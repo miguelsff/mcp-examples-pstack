@@ -1,5 +1,6 @@
 import json
 import os
+import sys
 import time
 from pathlib import Path
 from secrets import token_urlsafe
@@ -13,6 +14,11 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from mcp_server.server import create_app
 
 CONTRACT = Path(__file__).resolve().parents[3] / "contracts/fraud"
+sys.path.insert(0, str(CONTRACT.parents[1] / "tests"))
+
+from advisor import contracts
+from advisor.server import advisor_registry
+
 CALLS = json.loads((CONTRACT / "examples.v1.json").read_text(encoding="utf-8"))["calls"]
 TOOLS = json.loads((CONTRACT / "tools.v1.json").read_text(encoding="utf-8"))["tools"]
 PERMISSIONS = json.loads((CONTRACT / "http.v1.json").read_text(encoding="utf-8"))["mcp"]["permissions"]
@@ -27,24 +33,28 @@ def keys():
 class Demo:
     client: httpx.AsyncClient
 
-    def __init__(self, keys):
+    def __init__(self, keys, advisor):
+        self.advisor = advisor
+        self.permissions = contracts.http()["mcp"]["permissions"] if advisor else PERMISSIONS
+        calls = contracts.calls() if advisor else CALLS
+        tools = contracts.catalog() if advisor else TOOLS
         self.keys = keys
         self.gateway = token_urlsafe()
         self.service = token_urlsafe()
         self.requests = []
         self.overrides = {}
-        self.inputs = {name: samples[0]["input"] for name, samples in CALLS.items()}
-        self.outputs = {name: samples[0]["output"] for name, samples in CALLS.items()}
-        self.tools = {tool["name"]: tool for tool in TOOLS}
+        self.inputs = {name: samples[0]["input"] for name, samples in calls.items()}
+        self.outputs = {name: samples[0]["output"] for name, samples in calls.items()}
+        self.tools = {tool["name"]: tool for tool in tools}
 
     def headers(self, confirmation=False, **claims):
         now = int(time.time())
         session = {
             "iat": now, "exp": now + 900, "iss": ORIGIN + "/cas",
             "aud": "http://127.0.0.1:8100/tools", "sid": "S1", "sub": "A01",
-            "role": "advisor", "jti": token_urlsafe(), "purpose": "session",
+            "role": "advisor" if self.advisor else "customer_claims", "jti": token_urlsafe(), "purpose": "session",
             "scope": "tools:list " + " ".join(
-                spec["scope"] for spec in PERMISSIONS.values() if spec["purpose"] == "session"
+                spec["scope"] for spec in self.permissions.values() if spec["purpose"] == "session"
             ),
         }
         if confirmation:
@@ -108,7 +118,7 @@ class Demo:
         elif path == "/cas/context":
             data = {"sub": "A01", "sid": "S1", "attention_id": "ATT-01", "products": ["CARD-0001"]}
         elif path == "/cas/exchange":
-            spec = PERMISSIONS[body["tool"]]
+            spec = self.permissions[body["tool"]]
             assert body["scope"] in spec["delegatedScopes"]
             assert body["audience"] == ORIGIN + "/" + body["scope"].split(":")[0]
             assert set(body) == {"tool", "scope", "audience", "attention_id",
@@ -136,7 +146,7 @@ def anyio_backend():
 
 @pytest.fixture
 async def demo(monkeypatch, tmp_path, keys, request):
-    demo = Demo(keys)
+    demo = Demo(keys, getattr(request, "param", None) == "advisor")
     key_path = tmp_path / "public.pem"
     key_path.write_bytes(keys.public_key().public_bytes(
         serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo,
@@ -152,7 +162,12 @@ async def demo(monkeypatch, tmp_path, keys, request):
     monkeypatch.setenv("FRAUD_PUBLIC_KEY_FILE", str(key_path))
     monkeypatch.setenv("FRAUD_GATEWAY_SERVER_TOKEN", demo.gateway)
     monkeypatch.setenv("FRAUD_SERVER_MOCKS_TOKEN", demo.service)
-    app = create_app(transport=httpx.MockTransport(demo.upstream))
+    transport = httpx.MockTransport(demo.upstream)
+    if demo.advisor:
+        with advisor_registry():
+            app = create_app(transport=transport)
+    else:
+        app = create_app(transport=transport)
     async with app.router.lifespan_context(app):
         async with httpx.AsyncClient(
             transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1:8200",

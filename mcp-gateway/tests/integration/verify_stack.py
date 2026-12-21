@@ -1,6 +1,7 @@
 import argparse
 import asyncio
 import json
+import sys
 from time import perf_counter
 
 import httpx
@@ -12,8 +13,10 @@ from mcp.shared.exceptions import McpError
 from isolated_stack import ROOT, isolated_stack
 
 
-CONTRACT = ROOT / "contracts" / "fraud" / "tools.v1.json"
-TOOLS = {t["name"]: t for t in json.loads(CONTRACT.read_text("utf-8"))["tools"]}
+sys.path.insert(0, str(ROOT / "tests"))
+from advisor import contracts
+
+TOOLS = {t["name"]: t for t in contracts.catalog()}
 ATTENTION = "ATT-01"
 ORDINARY = set(TOOLS) - {"reverse_transaction"}
 
@@ -167,7 +170,7 @@ async def verify(stack, bench):
         ):
             listed = await catalog(peer, ORDINARY)
             assert listed == await catalog(direct, ORDINARY)
-            print("MCP: 6 ordinary tools; schemas and annotations preserved")
+            print("MCP (advisor regression): 6 ordinary tools; schemas and annotations preserved")
             original = (await call(peer, "get_transactions", {}))["transactions"]
             assert len(original) == 2 and {t["amount"] for t in original} == {"-899.00"}
             match = await call(peer, "detect_duplicates", {"transactions": original})

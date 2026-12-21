@@ -1,6 +1,6 @@
-from mcp_server.features.notify_customer.schemas import Notification, NotificationContext
+from mcp_server.shared.clients.api import API
 
-from .api import API
+from .notify_customer.schemas import Notification, NotificationContext
 
 
 class NotificationClient(API):

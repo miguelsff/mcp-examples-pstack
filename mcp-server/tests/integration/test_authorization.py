@@ -15,6 +15,7 @@ pytestmark = pytest.mark.anyio
     {"confirmation": True, "exp": int(time.time()) + 120},
     {"confirmation": True, "approval_ref": ""}, {"confirmation": True, "amount": "-899.00"},
 ])
+@pytest.mark.parametrize("demo", ["customer", "advisor"], indirect=True)
 async def test_reject_invalid_claims_before_cas(demo, changes):
     response = await demo.rpc("initialize", demo.headers(**changes))
     assert response.status_code == 401

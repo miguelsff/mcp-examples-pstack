@@ -1,5 +1,4 @@
 import asyncio
-import json
 import os
 import sys
 from pathlib import Path
@@ -12,11 +11,9 @@ from cryptography.hazmat.primitives.asymmetric.rsa import generate_private_key
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "mocks"))
+sys.path.insert(0, str(ROOT / "tests"))
+from advisor import contracts
 from main import create_app
-
-
-def examples(name: str):
-    return json.loads((ROOT / "contracts" / "fraud" / name).read_text(encoding="utf-8"))
 
 
 @pytest.fixture(scope="session")
@@ -33,6 +30,7 @@ def configured(monkeypatch, tmp_path, key):
     monkeypatch.setenv("APP_PROFILE", "test")
     monkeypatch.setenv("FRAUD_PRIVATE_KEY_FILE", str(pem))
     monkeypatch.setenv("FRAUD_ADVISOR_PASSWORD", token_urlsafe())
+    monkeypatch.setenv("OPA_POLICY_FILE", str(contracts.HERE / "access.yaml"))
     monkeypatch.delenv("FRAUD_CUSTOMER_A_PASSWORD", raising=False)
     monkeypatch.delenv("FRAUD_CUSTOMER_B_PASSWORD", raising=False)
     monkeypatch.delenv("FRAUD_MCP_AUDIENCE", raising=False)
@@ -106,7 +104,7 @@ def client(configured, request):
 
 @pytest.fixture(scope="session")
 def calls():
-    return examples("examples.v1.json")["calls"]
+    return contracts.calls()
 
 
 @pytest.fixture

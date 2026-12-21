@@ -1,6 +1,6 @@
 # Simular el reclamo por cargo duplicado
 
-Desde `mocks`, inicia el simulador de fraude por separado. Un solo proceso atiende las [rutas privadas del contrato](../contracts/fraud/README.md) de CAS, OPA, banco, pagos y mensajes. Al reiniciarlo se borran las sesiones, reclamos, abonos y avisos. Los ejemplos de cuentas, tarjetas y Foundry siguen usando `run_mocks.py`.
+Desde `mocks`, inicia el simulador de fraude por separado. Un solo proceso atiende las [rutas privadas del contrato](../contracts/fraud/README.md) de CAS, OPA, banco, pagos y Foundry simulado. Al reiniciarlo se borran las sesiones y los reclamos. Los ejemplos de cuentas, tarjetas y Foundry siguen usando `run_mocks.py`.
 
 Configura las variables de entorno antes del arranque. Usa solo datos ficticios y guarda los secretos fuera del repositorio.
 
@@ -24,7 +24,7 @@ El Host inicia sesión en `POST /cas/login` y canjea el JWT del canal (`/channel
 
 Solo para regresiones de extorno, el perfil `test` admite `FRAUD_ADVISOR_PASSWORD` en ausencia de ambas contraseñas de cliente. La demo no acepta un asesor ni ofrece confirmaciones de extorno.
 
-El banco registra un reclamo por cliente y par. Solo abona el cargo que identifica el procesador. Dos confirmaciones válidas simultáneas reciben la misma constancia. Si se reutiliza una confirmación consumida, el canje de escritura y el POST bancario devuelven 409. Mientras siga vigente, se puede canjear para lectura y recuperar la constancia con `GET /bank/claims/{claim_id}/reversal`. El aviso requiere una solicitud aparte. Para consultar un envío incierto, usa `GET /messages/notifications` con el mismo `claim_id` y `request_id`.
+El banco registra un reclamo por cliente y par confirmado. Los servicios de extorno y avisos solo se habilitan en la [regresión del asesor](../tests/advisor/README.md).
 
 Ejecuta la suite sin iniciar servidores externos. Las pruebas preparan sus propias credenciales temporales y usan una instancia aislada de A02 para los otros dos veredictos.
 

@@ -83,18 +83,16 @@ La duración de la ventana pertenece a la configuración del servidor. La consul
 
 ## Anotaciones MCP
 
-La [especificación MCP 2025-11-25](https://modelcontextprotocol.io/specification/2025-11-25/schema#toolannotations) incluye un título y cuatro indicadores de comportamiento. La tabla propone títulos y conserva los indicadores del contrato local. Un guion indica que el indicador solo tiene sentido para escrituras.
+La [especificación MCP 2025-11-25](https://modelcontextprotocol.io/specification/2025-11-25/schema#toolannotations) incluye un título y cuatro indicadores de comportamiento. La tabla muestra los títulos e indicadores del [contrato de la demo](../../contracts/fraud/tools.v1.json). Un guion indica que el indicador solo tiene sentido para escrituras.
 
-| Herramienta | `title` propuesto | `readOnlyHint` | `destructiveHint` | `idempotentHint` | `openWorldHint` |
+| Herramienta | `title` | `readOnlyHint` | `destructiveHint` | `idempotentHint` | `openWorldHint` |
 | --- | --- | --- | --- | --- | --- |
 | `get_transactions` | Consultar movimientos | true | — | — | false |
 | `detect_duplicates` | Comparar cargos | true | — | — | false |
 | `verify_payment` | Verificar el pago | true | — | — | true |
-| `summarize_case` | Resumir el caso | true | — | — | false |
+| `summarize_case` | Resumir el caso | true | — | — | true |
 | `create_claim` | Registrar reclamo | false | false | true | false |
 
-En el [contrato local](MCP-Server-Fraude.md), el procesador de pagos representa a un tercero. Al integrar el flujo completo, revisar `openWorldHint` también para `summarize_case`, que puede volver a consultar al procesador o usar Foundry externo.
+El procesador de pagos representa a un tercero. Tanto `verify_payment` como `summarize_case` declaran `openWorldHint: true`: el resumen puede volver a consultar al procesador o usar un modelo externo.
 
 La idempotencia se refiere a los efectos de repetir una operación. Registrar el mismo par de cargos para el mismo cliente conserva el identificador del reclamo. El determinismo se refiere al resultado de un cálculo con los mismos datos y reglas. Se demuestra con pruebas.
-
-Para enseñar también una escritura destructiva y otra que puede producir efectos adicionales al repetirla, el [contrato inicial](../../contracts/fraud/tools.v1.json) ya contiene `reverse_transaction` y `notify_customer`. Estos ejemplos quedan fuera del recorrido del cliente.

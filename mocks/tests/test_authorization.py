@@ -6,7 +6,7 @@ import jwt
 import pytest
 from cryptography.hazmat.primitives.asymmetric.rsa import generate_private_key
 
-from conftest import examples
+from advisor import contracts
 from main import create_app
 
 ORIGIN = "http://127.0.0.1:8300"
@@ -89,7 +89,7 @@ def test_catalog_and_execution_policy(client, pair, claim):
         }, token=token, service="gateway", ref=ref)["allow"]
 
     confirmation = client.confirmation(claim)["access_token"]
-    permissions = examples("http.v1.json")["mcp"]["permissions"]
+    permissions = contracts.http()["mcp"]["permissions"]
     for tool, rule in permissions.items():
         assert allow(tool) is (rule["purpose"] == "session")
         assert allow(tool, token=confirmation) is (rule["purpose"] == "confirmation")
@@ -106,7 +106,7 @@ def test_catalog_and_execution_policy(client, pair, claim):
 def test_exchange_matches_matrix(client, claim, pair):
     proof = client.consent(pair)
     confirmation = client.confirmation(claim)["access_token"]
-    permissions = examples("http.v1.json")["mcp"]["permissions"]
+    permissions = contracts.http()["mcp"]["permissions"]
     scopes = {s for rule in permissions.values() for s in rule["delegatedScopes"]}
     for tool, rule in permissions.items():
         context = {"pair": pair, "claim_id": claim}
@@ -196,7 +196,7 @@ def test_bound_approval_expiry_and_revocation(client, claim, key):
     delegated = client.exchange("reverse_transaction", "bank:reverse", token=confirmation, claim_id=claim)
     bank = decode(delegated, key, ORIGIN + "/bank")
     assert bank["exp"] <= payload["exp"] and bank["exp"] - bank["iat"] <= 30
-    for field in examples("http.v1.json")["mcp"]["confirmation"]["signedBinding"]:
+    for field in contracts.http()["mcp"]["confirmation"]["signedBinding"]:
         assert bank[field] == payload[field]
         bad = jwt.encode({**bank, field: "diferente"}, key, algorithm="RS256")
         client.call(f"/bank/claims/{claim}/reversal", token=bad, status=401 if field == "sid" else 403)
@@ -234,8 +234,22 @@ def test_two_pairs_of_same_attention_are_isolated(client, calls):
                 token=read, get=True, status=403)
 
 
+def test_customer_services_offer_only_the_demo_contract(configured, monkeypatch):
+    monkeypatch.delenv("OPA_POLICY_FILE")
+    for customer in ("A", "B"):
+        monkeypatch.setenv(f"FRAUD_CUSTOMER_{customer}_PASSWORD", token_urlsafe())
+    routes = set()
+    for route in create_app().routes:
+        assert hasattr(route, "path") and isinstance(route.path, str)
+        assert hasattr(route, "methods") and isinstance(route.methods, set)
+        routes.update((method, route.path) for method in route.methods)
+    expected = contracts.read(contracts.CONTRACTS / "http.v1.json")["services"]
+    assert routes == {(entry["method"], entry["path"]) for entry in expected}
+
+
 def test_channel_exchange_is_host_only_and_cannot_extend_a_session(client, key, monkeypatch):
     a, b = token_urlsafe(), token_urlsafe()
+    monkeypatch.delenv("OPA_POLICY_FILE")
     monkeypatch.setenv("FRAUD_CUSTOMER_A_PASSWORD", a)
     monkeypatch.setenv("FRAUD_CUSTOMER_B_PASSWORD", b)
     client.app = create_app()

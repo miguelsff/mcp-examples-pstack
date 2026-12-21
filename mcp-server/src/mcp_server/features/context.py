@@ -1,7 +1,6 @@
 from dataclasses import dataclass
 
 from mcp_server.shared.clients.bank_client import BankClient
-from mcp_server.shared.clients.notification_client import NotificationClient
 from mcp_server.shared.clients.payment_client import PaymentClient
 from mcp_server.shared.context import Call
 from mcp_server.shared.llm.client import LLMClient
@@ -25,8 +24,3 @@ class DemoCall(Call):
         return PaymentClient(
             self.cas, self.tool, str(clients.payment_url).rstrip("/"), timeout=clients.payment_timeout_seconds,
         )
-
-    @property
-    def messages(self):
-        url = str(self.settings.clients.notification_url).rstrip("/")
-        return NotificationClient(self.cas, self.tool, url)

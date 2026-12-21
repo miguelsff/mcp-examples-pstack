@@ -127,6 +127,17 @@ def isolated_stack(*, opa_outage=False, customers=None, scenarios=None):
             {"FRAUD_ADVISOR_PASSWORD": password} if customers is None else
             {"FRAUD_CUSTOMER_A_PASSWORD": customers[0], "FRAUD_CUSTOMER_B_PASSWORD": customers[1]}
         )
+        entrypoint = "mcp_server.server"
+        server_options = {}
+        gateway_options = {}
+        if customers is None:
+            tests = ROOT / "tests"
+            credentials["OPA_POLICY_FILE"] = str(tests / "advisor/access.yaml")
+            gateway_options["GATEWAY_SECURITY__PUBLICATION_FILE"] = str(tests / "advisor/publication.yaml")
+            entrypoint = "advisor.server"
+            server_options = {
+                "PYTHONPATH": os.pathsep.join(("src", str(tests))), "TEST_MESSAGES_URL": mocks + "/messages",
+            }
         if scenarios is not None:
             credentials["FRAUD_SCENARIOS_FILE"] = str(scenarios)
         _start(stack, directory, "mocks", ["main.py"], sockets[0], environment(
@@ -134,11 +145,11 @@ def isolated_stack(*, opa_outage=False, customers=None, scenarios=None):
             FRAUD_MOCKS_PORT=mock_port, FRAUD_PRIVATE_KEY_FILE=private_key,
             **credentials,
         ))
-        _start(stack, directory, "mcp-server", ["-m", "mcp_server.server"], sockets[1], environment(
+        _start(stack, directory, "mcp-server", ["-m", entrypoint], sockets[1], environment(
             "GATEWAY_SERVER", "SERVER_MOCKS", FRAUD_PUBLIC_KEY_FILE=public_key,
             SERVER_HTTP__PORT=server_port, SERVER_SECURITY__CAS_URL=mocks + "/cas",
             SERVER_CLIENTS__BANK_URL=mocks + "/bank", SERVER_CLIENTS__PAYMENT_URL=mocks + "/payments",
-            SERVER_CLIENTS__NOTIFICATION_URL=mocks + "/messages",
+            **server_options,
             SERVER_LLM__MOCK_URL=mocks + "/foundry",
         ))
         opa = mocks + "/opa"
@@ -148,6 +159,6 @@ def isolated_stack(*, opa_outage=False, customers=None, scenarios=None):
         _start(stack, directory, "mcp-gateway", ["-m", "mcp_gateway.main"], sockets[2], environment(
             "HOST_GATEWAY", "GATEWAY_SERVER", "GATEWAY_MOCKS", FRAUD_PUBLIC_KEY_FILE=public_key,
             GATEWAY_HTTP__PORT=gateway_port, GATEWAY_SECURITY__CAS_URL=mocks + "/cas",
-            GATEWAY_SECURITY__OPA_URL=opa, GATEWAY_PROXY__SERVER_URL=server,
+            GATEWAY_SECURITY__OPA_URL=opa, GATEWAY_PROXY__SERVER_URL=server, **gateway_options,
         ))
         yield mocks, server, gateway, tokens, password

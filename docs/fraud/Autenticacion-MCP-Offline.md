@@ -1,5 +1,7 @@
 # Inicio de sesión y autorización del extorno
 
+> **Diseño histórico del asesor.** La demo vigente usa [cinco herramientas y dos clientes](../../contracts/fraud/README.md#catálogo-de-clientes). El flujo siguiente solo se conserva para [pruebas de regresión](../../tests/advisor/README.md).
+
 **UC-FRAUD-001 · Anexo de diseño offline · 18 de diciembre de 2026**
 
 El asesor inicia sesión una vez. La clienta es un personaje del chat simulado. El asesor puede investigar el caso al ingresar. Para devolver dinero, debe confirmar una operación concreta desde el panel privado.

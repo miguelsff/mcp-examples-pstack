@@ -26,7 +26,7 @@ def registry():
 async def detector(gateway):
     shutil.copyfile(ROOT / "mcp-gateway/config/publication.yaml", gateway.publication)
     shutil.copyfile(ROOT / "mocks/opa/access.yaml", gateway.policies)
-    session = await gateway.connect("tools:list transactions:read")
+    session = await gateway.connect("tools:list transactions:read", role="customer_read")
     assert [tool["name"] for tool in await session.tools()] == ["detect_duplicates"]
     return session
 

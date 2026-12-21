@@ -39,8 +39,12 @@
     {
       "method": "GET",
       "path": "/api/chat/examples",
-      "auth": ["session"],
-      "callers": ["browser"]
+      "auth": [
+        "session"
+      ],
+      "callers": [
+        "browser"
+      ]
     },
     {
       "method": "POST",
@@ -72,40 +76,6 @@
         "conversation_id",
         "proposal_id",
         "accepted"
-      ],
-      "callers": [
-        "browser"
-      ]
-    },
-    {
-      "method": "GET",
-      "path": "/api/advisor/cases/{conversation_id}",
-      "auth": [
-        "session"
-      ],
-      "callers": [
-        "browser"
-      ]
-    },
-    {
-      "method": "POST",
-      "path": "/api/advisor/claims/{claim_id}/confirm",
-      "auth": [
-        "session",
-        "origin",
-        "csrf"
-      ],
-      "callers": [
-        "browser"
-      ]
-    },
-    {
-      "method": "POST",
-      "path": "/api/advisor/claims/{claim_id}/defer",
-      "auth": [
-        "session",
-        "origin",
-        "csrf"
       ],
       "callers": [
         "browser"
@@ -189,64 +159,7 @@
           "pair"
         ],
         "proofHeader": "X-Consent-Ref"
-      },
-      "reverse_transaction": {
-        "scope": "transactions:reverse",
-        "purpose": "confirmation",
-        "delegatedScopes": [
-          "bank:reverse",
-          "bank:claims:read"
-        ],
-        "check": "Autorización privada y evidencia vigente para el mismo reclamo y cargo. La recuperación usa una consulta.",
-        "exchangeRequired": [
-          "claim_id"
-        ]
-      },
-      "notify_customer": {
-        "scope": "notifications:send",
-        "purpose": "session",
-        "delegatedScopes": [
-          "bank:claims:read",
-          "messages:send",
-          "messages:read"
-        ],
-        "check": "Estado y destinatario procedentes del banco. Si hay incertidumbre, consultar antes de enviar otra vez.",
-        "exchangeRequired": [
-          "claim_id"
-        ]
       }
-    },
-    "confirmation": {
-      "purpose": "confirmation",
-      "scope": "transactions:reverse",
-      "maxAgeSeconds": 60,
-      "signedBinding": [
-        "approval_ref",
-        "sub",
-        "sid",
-        "attention_id",
-        "claim_id",
-        "transaction_id",
-        "amount",
-        "currency"
-      ],
-      "delegation": {
-        "audience": "http://127.0.0.1:8300/bank",
-        "scope": "bank:reverse",
-        "maxAgeSeconds": 30,
-        "preserve": [
-          "approval_ref",
-          "sub",
-          "sid",
-          "attention_id",
-          "claim_id",
-          "transaction_id",
-          "amount",
-          "currency"
-        ]
-      },
-      "consumeOnce": "approval_ref",
-      "idempotencyKey": "transaction_id"
     }
   },
   "services": [
@@ -254,14 +167,21 @@
       "method": "GET",
       "path": "/foundry/scenarios",
       "auth": [],
-      "callers": ["host"]
+      "callers": [
+        "host"
+      ]
     },
     {
       "method": "POST",
       "path": "/foundry/summary",
       "auth": [],
-      "required": ["prompt", "choices"],
-      "callers": ["server"]
+      "required": [
+        "prompt",
+        "choices"
+      ],
+      "callers": [
+        "server"
+      ]
     },
     {
       "method": "POST",
@@ -280,8 +200,13 @@
     {
       "method": "POST",
       "path": "/cas/exchange/mcp",
-      "auth": ["service", "channel_bearer"],
-      "callers": ["host"]
+      "auth": [
+        "service",
+        "channel_bearer"
+      ],
+      "callers": [
+        "host"
+      ]
     },
     {
       "method": "POST",
@@ -293,21 +218,6 @@
       "required": [
         "attention_id",
         "pair"
-      ],
-      "callers": [
-        "host"
-      ]
-    },
-    {
-      "method": "POST",
-      "path": "/cas/confirmations",
-      "auth": [
-        "service",
-        "session"
-      ],
-      "required": [
-        "attention_id",
-        "claim_id"
       ],
       "callers": [
         "host"
@@ -327,8 +237,7 @@
         "tool"
       ],
       "optional": [
-        "pair",
-        "claim_id"
+        "pair"
       ],
       "callers": [
         "server"
@@ -398,8 +307,7 @@
         "tool"
       ],
       "optional": [
-        "pair",
-        "claim_id"
+        "pair"
       ],
       "callers": [
         "gateway"
@@ -442,42 +350,6 @@
     },
     {
       "method": "POST",
-      "path": "/bank/claims/{claim_id}/reversal",
-      "auth": [
-        "service",
-        "delegated_bearer"
-      ],
-      "callers": [
-        "server"
-      ],
-      "scope": "bank:reverse"
-    },
-    {
-      "method": "GET",
-      "path": "/bank/claims/{claim_id}/reversal",
-      "auth": [
-        "service",
-        "delegated_bearer"
-      ],
-      "callers": [
-        "server"
-      ],
-      "scope": "bank:claims:read"
-    },
-    {
-      "method": "GET",
-      "path": "/bank/claims/{claim_id}/notification-context",
-      "auth": [
-        "service",
-        "delegated_bearer"
-      ],
-      "callers": [
-        "server"
-      ],
-      "scope": "bank:claims:read"
-    },
-    {
-      "method": "POST",
       "path": "/payments/verify",
       "auth": [
         "service",
@@ -490,43 +362,6 @@
         "server"
       ],
       "scope": "payments:verify"
-    },
-    {
-      "method": "POST",
-      "path": "/messages/notifications",
-      "auth": [
-        "service",
-        "delegated_bearer"
-      ],
-      "required": [
-        "claim_id",
-        "request_id",
-        "recipient_ref",
-        "template",
-        "template_data"
-      ],
-      "callers": [
-        "server"
-      ],
-      "scope": "messages:send"
-    },
-    {
-      "method": "GET",
-      "path": "/messages/notifications",
-      "auth": [
-        "service",
-        "delegated_bearer"
-      ],
-      "required": [
-        "claim_id"
-      ],
-      "optional": [
-        "request_id"
-      ],
-      "callers": [
-        "server"
-      ],
-      "scope": "messages:read"
     }
   ],
   "errors": [
@@ -573,14 +408,6 @@
         "toolError": true
       },
       "message": "Referencia ausente, vencida o inválida para la identidad, sesión, atención y par de la llamada."
-    },
-    {
-      "code": "claim_not_reversible",
-      "http": 409,
-      "mcp": {
-        "toolError": true
-      },
-      "message": "Estado o evidencia incompatible, autorización ya utilizada sin constancia recuperable o confirmación obsoleta."
     },
     {
       "code": "dependency_unavailable",

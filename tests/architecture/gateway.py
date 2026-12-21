@@ -69,11 +69,11 @@ class Gateway:
             return httpx.Response(200, json={"allow": False})
         return httpx.Response(200, json={"allow": True})
 
-    async def connect(self, permissions):
+    async def connect(self, permissions, *, role="advisor"):
         now = int(time.time())
         token = jwt.encode({
             "iat": now, "exp": now + 300, "iss": "http://127.0.0.1:8300/cas",
-            "aud": "http://127.0.0.1:8100/tools", "sid": "session", "sub": "user", "role": "advisor",
+            "aud": "http://127.0.0.1:8100/tools", "sid": "session", "sub": "user", "role": role,
             "jti": token_urlsafe(), "purpose": "session", "scope": permissions, "attention_id": "context",
         }, self.server.key, algorithm="RS256")
         return await self.connect_as(token, "context")

@@ -139,6 +139,10 @@ class Authority:
         signed = jwt.encode(token.model_dump(exclude_none=True), self._key, algorithm="RS256")
         return {"access_token": signed, "token_type": "Bearer", "expires_in": expires - now}
 
+    @property
+    def advisor_regression(self) -> bool:
+        return "asesor" in self._profiles
+
     def login(self, data: Login) -> dict:
         profile = self._profiles.get(data.username)
         if not profile:

@@ -64,6 +64,7 @@ def installed(wheel):
 def test_only_server_code_and_runtime_dependencies_are_delivered(wheel, installed):
     forbidden = {
         "mcp_host", "mcp_gateway", "mocks", "tests", "inspector", "scripts",
+        "notify_customer", "reverse_transaction", "notification_client.py", "advisor",
         "calculation.py", "operations.py", "foundry.py", "mock_foundry.py",
     }
     with ZipFile(wheel) as archive:

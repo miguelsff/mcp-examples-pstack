@@ -16,7 +16,8 @@ from mcp_host.shared.mcp_client import client
 
 pytestmark = pytest.mark.asyncio
 
-IDENTITY = Identity("A01", "ATT-01", "ordinary", float("inf"))
+IDENTITY = Identity("A01", "ATT-01", "ordinary", float("inf"), advisor=True)
+CUSTOMER = Identity("CUS-0001", "ATT-01", "ordinary", float("inf"))
 CLAIM = {"claim_id": "REC-0001"}
 ORDINARY = [
     "get_transactions", "detect_duplicates", "verify_payment", "summarize_case",
@@ -85,7 +86,7 @@ async def test_additional_read_uses_the_discovered_input_schema(
     transport = httpx.MockTransport(lambda _: httpx.Response(200, json=plan))
     async with httpx.AsyncClient(transport=transport) as http:
         agent = ScenarioAgent(MockClient(http, "http://mock"))
-        book = CaseBook(IDENTITY, None, client.Gateway(settings, "service"), agent)
+        book = CaseBook(CUSTOMER, None, client.Gateway(settings, "service"), agent)
         if "echo" in expected_calls:
             reply = await book.message("Otra lectura")
             assert "consulta" in reply["message"]
@@ -105,10 +106,20 @@ async def test_host_configuration_cannot_override_the_catalog(gateway, published
     settings = McpSettings(
         gateway_url="http://127.0.0.1:8100/tools", timeout_seconds=2, scenario_reads=["extra"],
     )
-    async with client.Gateway(settings, "service").connect(IDENTITY) as tools:
+    async with client.Gateway(settings, "service").connect(CUSTOMER) as tools:
         with pytest.raises(Failure, match="forbidden"):
             await tools.read("extra", {})
     assert all(rpc.get("method") != "tools/call" for _, rpc in gateway.requests)
+
+
+async def test_customers_reject_advisor_tools_and_confirmation_sessions(gateway):
+    with pytest.raises(Failure, match="forbidden"):
+        async with gateway.connect(CUSTOMER, confirmation="approval"):
+            pytest.fail("confirmation accepted for a customer")
+    assert not gateway.requests
+    with pytest.raises(Failure, match="forbidden"):
+        async with gateway.connect(CUSTOMER):
+            pytest.fail("notification accepted for a customer")
 
 
 async def test_private_headers_and_separate_sessions(gateway, caplog):

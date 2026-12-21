@@ -1,30 +1,19 @@
-from typing import Literal
+from pydantic import field_validator
 
-from mcp_server.shared.models.transaction import Credit, Currency, Text
-from mcp_server.shared.security.identity import Claims, Credentials, Session
-
-
-class DemoSession(Session):
-    def permits(self, scope: str) -> bool:
-        return scope != "transactions:reverse" and super().permits(scope)
+from mcp_server.shared.security.identity import Credentials, Session
 
 
-class Confirmation(Claims):
-    purpose: Literal["confirmation"]
-    scope: Literal["transactions:reverse"]
-    attention_id: Text
-    approval_ref: Text
-    claim_id: Text
-    transaction_id: Text
-    amount: Credit
-    currency: Currency
-
-    def permits(self, scope: str) -> bool:
-        return scope == self.scope
+class CustomerSession(Session):
+    @field_validator("role")
+    @classmethod
+    def require_customer(cls, role: str) -> str:
+        if role not in ("customer_claims", "customer_read"):
+            raise ValueError("Se requiere una sesión de cliente")
+        return role
 
 
 def load_credentials() -> Credentials:
     return Credentials.load(
         env_prefix="FRAUD", service_key="FRAUD_SERVER_MOCKS_TOKEN", audience_key="FRAUD_MCP_AUDIENCE",
-        session_type=DemoSession, confirmation_type=Confirmation,
+        session_type=CustomerSession,
     )
