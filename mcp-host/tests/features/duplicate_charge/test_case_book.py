@@ -42,8 +42,9 @@ class Services:
     async def connect(self, identity, *, consent=None):
         assert self.identity == identity
 
-        async def call(tool, args):
+        async def call(tool, args, *, use_previous=False):
             assert consent == ("private-consent" if tool == "create_claim" else None)
+            assert use_previous == (tool == "summarize_case")
             assert "private-" not in str(args)
             self.calls.append((tool, args))
             result = self.results[tool]

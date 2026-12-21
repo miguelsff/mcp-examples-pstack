@@ -79,7 +79,7 @@ class Claim(StrictModel):
 
 
 async def invoke[T: StrictModel](tools, action: str, args: dict, schema: type[T]) -> T:
-    raw = await tools.call(action, args)
+    raw = await tools.call(action, args, use_previous=schema is Summary)
     try:
         return schema.model_validate(raw)
     except ValueError:

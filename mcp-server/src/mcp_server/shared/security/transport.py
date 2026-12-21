@@ -38,6 +38,13 @@ class Session:
     expires: int
     handoff: Handoff = field(default_factory=Handoff)
 
+    def next_call(self, params: object) -> tuple[object | None, Handoff]:
+        # Rotar antes de esperar al CAS: dos llamadas no pueden consumir el mismo resultado.
+        previous, self.handoff = self.handoff, Handoff()
+        meta = params.get("_meta") if isinstance(params, dict) else None
+        reuse = isinstance(meta, dict) and meta.get("mcp-examples-pstack/usePreviousResult") is True
+        return previous.value if reuse else None, self.handoff
+
 
 class GatewayGuard(BaseHTTPMiddleware):
     def __init__(self, app, *, settings: Settings, credentials: Credentials,
@@ -85,13 +92,10 @@ class GatewayGuard(BaseHTTPMiddleware):
                     raise Failure("forbidden")
             cas = CAS(self.http, self.issuer, self.credentials.service, identity, trace, self.context_timeout)
             resource = None
-            previous = None
-            outgoing = Handoff()
+            transition = None
             if method == "tools/call":
-                # Rotar antes del primer await: dos llamadas no pueden consumir el mismo resultado.
-                previous = binding.handoff.value
-                binding.handoff = outgoing
                 params = rpc.get("params")
+                transition = binding.next_call(params)
                 if not isinstance(params, dict) or not isinstance(params.get("name"), str):
                     raise Failure("invalid_input")
                 tool = self.tools.get(params["name"])
@@ -116,7 +120,11 @@ class GatewayGuard(BaseHTTPMiddleware):
             if identity.consent is not None and resource is None:
                 raise Failure("forbidden")
             await cas.introspect(resource)
-            request.state.call = replace(self.context(operation, cas), previous=previous, handoff=outgoing)
+            call = self.context(operation, cas)
+            if transition is not None:
+                previous, outgoing = transition
+                call = replace(call, previous=previous, handoff=outgoing)
+            request.state.call = call
             request.state.error = None
             # Mantener las credenciales fuera del contexto que recibe FastMCP.
             private = {b"authorization", b"x-service-authorization", b"x-consent-ref"}

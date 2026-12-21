@@ -133,7 +133,7 @@ class _Tools:
         _validate(tool.outputSchema, result)
         return result
 
-    async def call(self, name: str, arguments: dict) -> dict:
+    async def call(self, name: str, arguments: dict, *, use_previous: bool = False) -> dict:
         start = perf_counter()
         if self._peer is None or not self.allows(name):
             denied("catalog", start)
@@ -143,12 +143,13 @@ class _Tools:
         if name in _WRITES:
             self._names.remove(name)
         self._denial = None
-        return await self._invoke(self._peer, name, arguments)
+        return await self._invoke(self._peer, name, arguments, use_previous)
 
-    async def _invoke(self, peer: Client, name: str, arguments: dict) -> dict:
+    async def _invoke(self, peer: Client, name: str, arguments: dict, use_previous: bool) -> dict:
         fallback = "outcome_unknown" if name in _WRITES else "upstream_unavailable"
+        meta = {"mcp-examples-pstack/usePreviousResult": True} if use_previous else None
         try:
-            result = await peer.call_tool(name, arguments, raise_on_error=False)
+            result = await peer.call_tool(name, arguments, meta=meta, raise_on_error=False)
         except McpError as exc:
             code = {-32003: "forbidden", -32602: "invalid_input"}.get(exc.error.code)
             raise Failure(self._denial or code or fallback) from None
