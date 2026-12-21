@@ -62,12 +62,12 @@ El Host envía a `verify_payment` únicamente el par seleccionado para consultar
 
 ## Desde una prueba independiente
 
-Las [pruebas por MCP](../../tests/architecture/test_detection.py) publican únicamente `detect_duplicates` detrás del Gateway. El [registro de prueba](../../tests/architecture/detection_registry.py) fija la ventana en 60 segundos. El servidor aislado no incluye las demás herramientas ni los clientes del banco, del procesador o del modelo. Las [pruebas de la regla](../../mcp-server/tests/features/test_detect_duplicates.py) comprueban también los cambios de tarjeta, comercio, importe y moneda.
+Las [pruebas por MCP](../../tests/fraud/test_detection.py) publican únicamente `detect_duplicates` detrás del Gateway. El [registro de prueba](../../tests/fraud/detection_registry.py) fija la ventana en 60 segundos. El servidor aislado no incluye las demás herramientas ni los clientes del banco, del procesador o del modelo. Las [pruebas de la regla](../../mcp-server/tests/features/test_detect_duplicates.py) comprueban también los cambios de tarjeta, comercio, importe y moneda.
 
 Desde la raíz, con las dependencias de desarrollo del servidor instaladas:
 
 ```sh
-uv run --project mcp-server python -m pytest -c mcp-server/pyproject.toml tests/architecture/test_detection.py mcp-server/tests/features/test_detect_duplicates.py
+uv run --project mcp-server python -m pytest -c mcp-server/pyproject.toml tests/fraud/test_detection.py mcp-server/tests/features/test_detect_duplicates.py
 ```
 
 | Prueba | Datos de entrada | Resultado esperado |
