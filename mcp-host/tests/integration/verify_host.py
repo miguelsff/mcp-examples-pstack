@@ -7,7 +7,7 @@ import sys
 from contextlib import ExitStack, closing, contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from time import perf_counter, sleep
+from time import perf_counter
 
 import httpx
 
@@ -21,17 +21,6 @@ SESSION = "/api/advisor/session"
 MESSAGES = "/api/chat/messages"
 CONSENT = "/api/chat/consent"
 COMPLAINT = "Me cobraron dos veces S/ 899.00 en Electro Perú. Solo hice una compra."
-
-
-def release_log(path):
-    # Windows puede mantener abierto el registro al terminar el intérprete del entorno.
-    for _ in range(40):
-        try:
-            path.unlink(missing_ok=True)
-            return
-        except PermissionError:
-            sleep(0.05)
-    path.unlink(missing_ok=True)
 
 
 @contextmanager
@@ -51,7 +40,6 @@ def host_stack(*, opa_outage=False, lost_reply=False):
             FRAUD_HOST_MOCKS_TOKEN=keys["HOST_MOCKS"], FRAUD_HOST_GATEWAY_TOKEN=keys["HOST_GATEWAY"],
             FASTMCP_CHECK_FOR_UPDATES="off", OTEL_SDK_DISABLED="true", NO_PROXY="*",
         )
-        stack.callback(release_log, directory / "mcp-host.log")
         args = ["-m", "mcp_host.main"]
         if lost_reply:
             marker = directory / "recovered"

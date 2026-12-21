@@ -50,12 +50,27 @@ def _stop(proc):
             proc.wait(timeout=5)
 
 
+def _release_log(path):
+    # Windows puede conservar abierto el registro un instante tras finalizar el intérprete.
+    deadline = time.monotonic() + 2
+    while True:
+        try:
+            path.unlink(missing_ok=True)
+            return
+        except PermissionError:
+            if time.monotonic() >= deadline:
+                raise
+            time.sleep(0.05)
+
+
 def _start(stack, directory, app, args, reservation, env):
     cwd = ROOT / app
     python = cwd / ".venv" / "Scripts" / "python.exe"
     if not python.is_file():
         raise RuntimeError(f"Prepare {app} with uv sync --locked first")
-    log = stack.enter_context((directory / f"{app}.log").open("wb"))
+    log_path = directory / f"{app}.log"
+    stack.callback(_release_log, log_path)
+    log = stack.enter_context(log_path.open("wb"))
     port = reservation.getsockname()[1]
     reservation.close()
     proc = subprocess.Popen(
