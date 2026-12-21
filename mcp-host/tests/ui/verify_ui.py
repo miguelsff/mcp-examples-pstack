@@ -5,6 +5,7 @@ import subprocess
 import sys
 from contextlib import nullcontext
 from pathlib import Path
+from secrets import token_urlsafe
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "integration"))
@@ -32,9 +33,10 @@ def main():
     env.setdefault("PLAYWRIGHT_BROWSERS_PATH", str(Path.home() / "AppData/Local/ms-playwright"))
     entry = Path(__file__).with_name("browser.cjs")
     setup = patch.object(isolated_stack, "_start", start_with_edge_mocks) if args.edge_cases else nullcontext()
-    with setup, host_stack() as (origin, _, _, password):
+    customers = (token_urlsafe(), token_urlsafe()) if args.preview else None
+    with setup, host_stack(customers=customers) as (origin, _, _, password):
         options = {
-            "origin": origin, "password": password, "bench": args.bench,
+            "origin": origin, "password": customers[0] if customers else password, "bench": args.bench,
             "preview": args.preview, "edgeCases": args.edge_cases,
             "screenshots": str(args.screenshots.resolve()) if args.screenshots else None,
         }

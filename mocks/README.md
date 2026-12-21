@@ -7,7 +7,7 @@ Configura las variables de entorno antes del arranque. Usa solo datos ficticios 
 | Variable | Valor |
 | --- | --- |
 | `FRAUD_PRIVATE_KEY_FILE` | Ruta del archivo PEM de la clave privada RSA de prueba sin cifrar, de al menos 2048 bits. El Gateway y el Server usan solo su clave pública. |
-| `FRAUD_ADVISOR_PASSWORD` | Contraseña del usuario ficticio `asesor`, asignado a A01 y ATT-01. |
+| `FRAUD_CUSTOMER_A_PASSWORD`, `FRAUD_CUSTOMER_B_PASSWORD` | Contraseñas distintas de `cliente-a` (rol `customer_claims`) y `cliente-b` (rol `customer_read`). |
 | `FRAUD_HOST_MOCKS_TOKEN`, `FRAUD_GATEWAY_MOCKS_TOKEN`, `FRAUD_SERVER_MOCKS_TOKEN` | Una credencial aleatoria distinta por servicio. Cada cliente envía la suya en `X-Service-Authorization`. |
 | `APP_PROFILE` | Opcional. Admite `local` y `test`. |
 | `FRAUD_MOCKS_PORT` | Opcional. Por defecto, `8300` en `127.0.0.1`. El puerto determina el emisor de CAS y las audiencias de las API. |
@@ -20,7 +20,9 @@ uv sync --offline --locked
 uv run --offline --frozen python main.py
 ```
 
-El Host inicia sesión en `POST /cas/login`. Para las demás rutas se necesita también un JWT firmado. La sesión dura hasta 15 minutos, el consentimiento para el par hasta 2 minutos, la confirmación hasta 60 segundos y cada canje hasta 30 segundos. El cierre de sesión revoca todas sus credenciales.
+El Host inicia sesión en `POST /cas/login` y canjea el JWT del canal (`/channel`) en `POST /cas/exchange/mcp`, sin enviar identidad, audiencia ni permisos. En cada salto, CAS comprueba el servicio y el JWT. La sesión y el JWT para MCP duran hasta 15 minutos; el consentimiento para el par hasta 2 minutos y el canje a una API de negocio hasta 30 segundos, sin prolongar la sesión. Al cerrar sesión se revocan las credenciales.
+
+Solo para regresiones de extorno, el perfil `test` admite `FRAUD_ADVISOR_PASSWORD` en ausencia de ambas contraseñas de cliente. La demo no acepta un asesor ni ofrece confirmaciones de extorno.
 
 El banco registra un reclamo por cliente y par. Solo abona el cargo que identifica el procesador. Dos confirmaciones válidas simultáneas reciben la misma constancia. Si se reutiliza una confirmación consumida, el canje de escritura y el POST bancario devuelven 409. Mientras siga vigente, se puede canjear para lectura y recuperar la constancia con `GET /bank/claims/{claim_id}/reversal`. El aviso requiere una solicitud aparte. Para consultar un envío incierto, usa `GET /messages/notifications` con el mismo `claim_id` y `request_id`.
 

@@ -14,7 +14,7 @@ from cryptography.hazmat.primitives.serialization import load_pem_private_key
 from pydantic import ValidationError
 
 import opa
-from .models import Assignment, Failure, Input, Login, Pair, Text, require
+from .models import ASSIGNMENTS, Assignment, Failure, Input, Login, Pair, Text, require
 
 
 def required(name: str) -> str:
@@ -28,6 +28,10 @@ def invalid() -> Failure:
     return Failure("invalid_credentials", 401)
 
 
+Role = Literal["advisor", "customer_claims", "customer_read"]
+Purpose = Literal["channel", "session", "confirmation"]
+
+
 class Token(Input):
     iss: Text
     aud: Text
@@ -35,10 +39,10 @@ class Token(Input):
     exp: int
     jti: Text
     sid: Text
-    role: Literal["advisor"]
+    role: Role
     sub: Text
     attention_id: Text
-    purpose: Literal["session", "confirmation"]
+    purpose: Purpose
     scope: Text
     tool: Text | None = None
     pair: Pair | None = None
@@ -63,10 +67,15 @@ class Approval:
 @dataclass
 class Session:
     account: Assignment
+    role: Role
     expires: int
     scopes: frozenset[str]
     consents: dict[str, tuple[Pair, int]] = field(default_factory=dict)
     approvals: dict[str, Approval] = field(default_factory=dict)
+
+    @property
+    def subject(self) -> str:
+        return self.account.advisor if self.role == "advisor" else self.account.customer
 
     def check_consent(self, ref: str | None, pair: Pair | None) -> int:
         consent = self.consents.get(ref) if ref else None
@@ -83,11 +92,21 @@ class Session:
 
 class Authority:
     def __init__(self, account: Assignment, port: int):
-        self.account = account
         self.origin = f"http://127.0.0.1:{port}"
         self.issuer = self.origin + "/cas"
         self.audience = os.getenv("FRAUD_MCP_AUDIENCE", "http://127.0.0.1:8100/tools")
-        self._password = required("FRAUD_ADVISOR_PASSWORD").encode()
+        self.channel = self.origin + "/channel"
+        self._profiles: dict[str, tuple[Assignment, Role, bytes]] = {}
+        if (os.getenv("APP_PROFILE") == "test" and "FRAUD_ADVISOR_PASSWORD" in os.environ
+                and not any(f"FRAUD_CUSTOMER_{c}_PASSWORD" in os.environ for c in "AB")):
+            # Sólo las regresiones del extorno usan un asesor, nunca la demo de clientes.
+            self._profiles["asesor"] = account, "advisor", required("FRAUD_ADVISOR_PASSWORD").encode()
+        else:
+            a, b = (required(f"FRAUD_CUSTOMER_{c}_PASSWORD").encode() for c in "AB")
+            if a == b:
+                raise RuntimeError("Cada cliente requiere una contraseña distinta")
+            self._profiles["cliente-a"] = ASSIGNMENTS["A01"], "customer_claims", a
+            self._profiles["cliente-b"] = ASSIGNMENTS["A02"], "customer_read", b
         self._services = {
             name: required(f"FRAUD_{name.upper()}_MOCKS_TOKEN").encode()
             for name in ("host", "gateway", "server")
@@ -108,40 +127,54 @@ class Authority:
                 return
         raise invalid()
 
-    def issue(self, sid: str, scope: str, purpose: str, expires: int, **fields) -> dict:
+    def issue(self, session: Session, sid: str, scope: str, purpose: Purpose, expires: int, **fields) -> dict:
         now = int(time())
         if expires <= now:
             raise invalid()
         token = Token(
             iss=self.issuer, aud=fields.pop("audience", self.audience), iat=now, exp=expires,
-            jti=token_urlsafe(), sid=sid, sub=self.account.advisor, role="advisor",
-            attention_id=self.account.attention, scope=scope, purpose=purpose, **fields,
+            jti=token_urlsafe(), sid=sid, sub=session.subject, role=session.role,
+            attention_id=session.account.attention, scope=scope, purpose=purpose, **fields,
         )
         signed = jwt.encode(token.model_dump(exclude_none=True), self._key, algorithm="RS256")
         return {"access_token": signed, "token_type": "Bearer", "expires_in": expires - now}
 
     def login(self, data: Login) -> dict:
-        if data.username != "asesor" or not compare_digest(self._password, data.password.encode()):
+        profile = self._profiles.get(data.username)
+        if not profile or not compare_digest(profile[2], data.password.encode()):
             raise invalid()
+        account, role, _ = profile
         sid = token_urlsafe()
         expires = int(time()) + 900
         scopes = frozenset({"tools:list"} | {
             rule.scope for rule in opa.permissions().values()
-            if rule.purpose == "session" and rule.allows("advisor", "host")
+            if rule.purpose == "session" and rule.allows(role, "host")
         })
-        response = self.issue(sid, " ".join(sorted(scopes)), "session", expires)
+        session = Session(account, role, expires, scopes)
         with self._lock:
             now = int(time())
             self._sessions = {sid: s for sid, s in self._sessions.items() if s.expires > now}
-            self._sessions[sid] = Session(self.account, expires, scopes)
-        return {**response, "advisor_id": self.account.advisor, "attention_id": self.account.attention}
+            self._sessions[sid] = session
+            if role == "advisor":
+                return self.mcp_token(sid, session, expires)
+            response = self.issue(session, sid, "mcp:exchange", "channel", expires, audience=self.channel)
+            return {**response, "customer_id": session.subject, "attention_id": account.attention, "sid": sid}
+
+    def mcp_token(self, sid: str, session: Session, expires: int) -> dict:
+        response = self.issue(session, sid, " ".join(sorted(session.scopes)), "session", expires)
+        actor = {"advisor_id": session.subject} if session.role == "advisor" else {
+            "customer_id": session.subject, "sid": sid,
+        }
+        return {**response, **actor, "attention_id": session.account.attention}
 
     def logout(self, token: Token) -> None:
         del self._sessions[token.sid]
 
     @contextmanager
-    def access(self, bearer: str, scope: str | None = None, tool: str | None = None):
+    def access(self, bearer: str, scope: str | None = None, tool: str | None = None, *, channel=False):
         audience = self.origin + "/" + scope.split(":")[0] if scope else self.audience
+        if channel:
+            audience = self.channel
         scheme, _, value = bearer.partition(" ")
         if scheme.lower() != "bearer" or not value:
             raise invalid()
@@ -158,11 +191,15 @@ class Authority:
             session = self._sessions.get(token.sid)
             if not session or not time() < token.exp <= session.expires:
                 raise invalid()
-            require(session.account == self.account and token.sub == self.account.advisor)
-            require(token.attention_id == self.account.attention)
+            if session.role != token.role or channel != (token.purpose == "channel"):
+                raise invalid()
+            require(token.sub == session.subject)
+            require(token.attention_id == session.account.attention)
             if token.purpose == "confirmation":
                 session.approval(token)
-            if scope:
+            if channel:
+                require(token.scope == "mcp:exchange" and token.tool is None)
+            elif scope:
                 rule = opa.permissions().get(token.tool)
                 require(token.scope == scope and (tool is None or token.tool == tool))
                 require(rule is not None and rule.purpose == token.purpose and scope in rule.delegated)

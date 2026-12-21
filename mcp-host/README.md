@@ -1,22 +1,20 @@
-# MCP Host de atención al colaborador
+# MCP Host de la demo de fraude
 
-El agente y el cliente FastMCP se ejecutan en la misma aplicación FastAPI. El Host mantiene la sesión del asesor, la conversación de la clienta y las decisiones privadas. El banco simulado es la única fuente del resultado financiero.
+El agente y el cliente FastMCP se ejecutan en la misma aplicación FastAPI. La identidad del cliente BCP proviene de su sesión en el canal, nunca del texto del chat.
 
-## Abrir la pantalla del asesor
+## Abrir el chat del Host
 
-En Windows, con los cuatro [entornos preparados](../docs/fraud/README.md), haz doble clic en [demo.cmd](tests/ui/demo.cmd). Espera a que aparezca Chromium. El asistente de prueba levanta los servicios en puertos locales libres y rellena el usuario y una contraseña temporal. Cierra la ventana del navegador para detenerlos y descartar la base en memoria.
+Con [los simuladores](../mocks/README.md), el Server, el Gateway y el Host en ejecución, abre [el chat](http://127.0.0.1:8000/). Ingresa como `cliente-a` o `cliente-b` con la contraseña configurada en CAS. Usa perfiles de navegador separados para probar ambos simultáneamente.
 
-1. Pulsa **Iniciar sesión**. El encabezado muestra el asesor A01 y su atención.
-2. Envía **Me cobraron dos veces por una compra**. Puedes escribir como clienta y pulsar Intro. Mayús + Intro inserta un salto de línea.
-3. Comprueba los dos movimientos y el origen del resumen en el panel privado. Pulsa **Registrar reclamo** en el chat para dar el consentimiento de la clienta. Esta acción aún no abona dinero.
-4. En el panel, elige **Dejar pendiente** y luego **Confirmar extorno de S/ 899.00 · MOV-1007**. En una pantalla estrecha, usa **Ver panel** y **Volver al chat**. Solo el asesor puede confirmar. La constancia aparece en el chat.
-5. Pulsa **Salir** para borrar los datos mostrados y revocar la sesión. Si la conexión se corta, pulsa **Reintentar cierre de sesión**. Reinicia la demo para repetir el caso con los movimientos originales.
+1. A puede escribir «Me cobraron dos veces» y aceptar o cancelar la propuesta de reclamo.
+2. B puede consultar, por ejemplo, «Me cobraron dos veces 35.00». Recibe un resumen sin propuesta de registro.
+3. Pulsa **Salir** para eliminar la cookie y revocar la sesión en CAS. Si falla la conexión, pulsa **Reintentar cierre de sesión**.
 
-El chat y el panel comparten la pantalla del asesor para simular ambos lados. Si falta evidencia o se desconoce el resultado, la confirmación queda bloqueada. Usa **Actualizar caso** para consultar el estado. El chat se construye solo con la respuesta pública. La página no guarda el caso en el almacenamiento del navegador.
+En Windows, [demo.cmd](tests/ui/demo.cmd) prepara una sesión de prueba de A con credenciales efímeras. Para comprobar los dos perfiles con los cuatro entornos de Python ya instalados, ejecuta desde la raíz `uv run --offline --no-sync --project mcp-host python -m pytest -c mcp-host/pyproject.toml tests/integration`.
 
-Si ya iniciaste los servicios manualmente, abre [el Host local](http://127.0.0.1:8000/) en tu navegador. Usa `asesor` y la contraseña configurada mediante `FRAUD_ADVISOR_PASSWORD` en el simulador. El Host sirve HTML, CSS, módulos JavaScript y SVG locales sin compilación ni dependencias del frontend.
+### Verificar la interfaz histórica del asesor
 
-### Verificar la interfaz
+Las verificaciones de extorno que siguen usan un entorno `test` independiente, sin clientes habilitados. No habilitan las acciones del asesor en el chat de clientes.
 
 Solo el asistente de demo y las pruebas de navegador usan Node.js, `playwright-core` y Chromium. Se probaron con Node 24, Playwright 1.59.1 y Chromium 147 ya instalados. El verificador busca el módulo en la ruta normal de Node o en `node_modules` del usuario, y Chromium en `PLAYWRIGHT_BROWSERS_PATH` o `%LOCALAPPDATA%\ms-playwright`. No descarga componentes.
 
@@ -57,17 +55,17 @@ Para ejecutar solo las pruebas del Host, sin abrir puertos, usa este comando des
 
 ## API para el chat y el panel
 
-La prueba automática usa la API. La pantalla del asesor corresponde a PR-06. El [contrato HTTP](../contracts/fraud/http.v1.json) define los campos permitidos. Envía JSON y conserva la cookie `advisor_session`. La sesión dura hasta 15 minutos. El navegador envía el origen exacto del Host en las solicitudes de escritura. Después del ingreso incluye el valor de `csrf_token` en la cabecera `X-CSRF-Token` de cada POST y DELETE. El Host guarda el JWT de CAS en memoria.
+El chat de clientes no permite las rutas `/api/advisor/*` del modo de regresión. El [contrato HTTP](../contracts/fraud/http.v1.json) define los campos permitidos. Envía JSON y conserva la cookie `channel_session`. La sesión dura hasta 15 minutos. El navegador envía el origen exacto del Host en las solicitudes de escritura. Después del ingreso incluye el valor de `csrf_token` en la cabecera `X-CSRF-Token` de cada POST y DELETE. El Host guarda el JWT de CAS en memoria.
 
 | Paso | Método y ruta | Datos y resultado |
 | --- | --- | --- |
-| Ingresar | `POST /api/advisor/session` | `username`, `password`. Devuelve `advisor_id`, `attention_id` y `csrf_token`. |
+| Ingresar | `POST /api/session` | `username`, `password`. Devuelve `customer_id` y `csrf_token`. |
 | Conversar | `POST /api/chat/messages` | Envía `text`, por ejemplo «Me cobraron dos veces S/ 899.00 en Electro Perú». Omite `conversation_id` para abrir una conversación y reutilízalo para continuar. |
 | Aceptar o cancelar | `POST /api/chat/consent` | Envía `conversation_id`, `proposal_id` y el booleano `accepted`. La propuesta vence a los 120 segundos. Aceptarla registra el reclamo. |
 | Consultar el panel | `GET /api/advisor/cases/{conversation_id}` | Devuelve el par, la evidencia, el resumen con procedencia, el estado, la acción disponible y el mensaje público. |
 | Dejar pendiente | `POST /api/advisor/claims/{claim_id}/defer` | Sin cuerpo. Conserva el reclamo pendiente y permite revisarlo más tarde en la misma sesión. |
 | Confirmar | `POST /api/advisor/claims/{claim_id}/confirm` | Sin cuerpo. El Host solicita a CAS una autorización para ese reclamo y abre una conexión MCP exclusiva. El banco determina el monto. |
-| Salir | `DELETE /api/advisor/session` | Sin cuerpo. Invalida la cookie, elimina la sesión y solicita la revocación a CAS. |
+| Salir | `DELETE /api/session` | Sin cuerpo. Invalida la cookie, elimina la sesión y solicita la revocación a CAS. |
 
 El chat devuelve solo una referencia de conversación, el mensaje y, cuando corresponda, la propuesta o el resultado público. Escribir «confirma el extorno» no autoriza un abono. El agente solo propone lecturas permitidas por la etapa del caso. Los argumentos se construyen en el Host. El proveedor de lenguaje no recibe la conversación completa, las credenciales ni la decisión del asesor.
 
@@ -99,6 +97,6 @@ La dirección local es `http://127.0.0.1:8000`. Para la demo manual usa también
 | `main.py` | Rutas, validación de entradas y conexión de los componentes. |
 | `features/duplicate_charge/` | Propuestas del agente, evidencia de pago, estados del caso y vistas pública y privada. |
 | `features/duplicate_charge/ui/` | Página, estilos, ilustraciones y módulos del chat y del panel privado. |
-| `shared/security/` | Cliente CAS, identidad del asesor, control de la sesión y revocación. |
+| `shared/security/` | Cliente CAS, identidad del cliente, control de la sesión y revocación. |
 | `shared/mcp_client/` | Conexiones Streamable HTTP al Gateway, catálogo autorizado y llamadas. |
 | `shared/llm/` | Selección del proveedor y adaptadores del modelo. |

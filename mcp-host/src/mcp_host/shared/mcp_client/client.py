@@ -55,7 +55,9 @@ class _Tools:
         try:
             self._peer = await self._stack.enter_async_context(client)
             catalog = await self._peer.list_tools()
-            if len(catalog) == len(self._names) and {t.name for t in catalog} == self._names:
+            names = {t.name for t in catalog}
+            if len(catalog) == len(names) and names <= self._names:
+                self._names = names
                 return
         except Exception:
             raise Failure(self._denial or "upstream_unavailable") from None
@@ -69,8 +71,11 @@ class _Tools:
         with suppress(Exception):
             await self._stack.aclose()
 
+    def allows(self, name: str) -> bool:
+        return name in self._names
+
     async def call(self, name: str, arguments: dict) -> dict:
-        if name not in self._names:
+        if not self.allows(name):
             raise Failure("forbidden")
         if name == "create_claim" and not self._consent:
             raise Failure("consent_required")

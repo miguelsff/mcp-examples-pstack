@@ -27,10 +27,10 @@ class CAS:
         self._url = str(url).rstrip("/")
         self._service = service
 
-    async def _post(self, action: str, body: dict, identity: Identity | None = None) -> dict:
+    async def _post(self, action: str, body: dict, bearer: str | None = None) -> dict:
         headers = {"X-Service-Authorization": self._service}
-        if identity is not None:
-            headers["Authorization"] = f"Bearer {identity.bearer}"
+        if bearer is not None:
+            headers["Authorization"] = f"Bearer {bearer}"
         try:
             request = httpx.Request("POST", f"{self._url}/{action}", headers=headers, json=body)
             response = await self._http.send(request, follow_redirects=False)
@@ -48,35 +48,45 @@ class CAS:
     async def login(self, username: str, password: str) -> Identity:
         started = monotonic()
         data = await self._post("login", {"username": username, "password": password})
-        return Identity(
-            _value(data, "advisor_id"), _value(data, "attention_id"),
-            _token(data, 900), started + data["expires_in"],
-        )
+        channel = _token(data, 900)
+        attention = _value(data, "attention_id")
+        if username == "asesor" and "advisor_id" in data:
+            return Identity(_value(data, "advisor_id"), attention, channel,
+                            started + data["expires_in"], advisor=True)
+        customer, sid = _value(data, "customer_id"), _value(data, "sid")
+        delegated = await self._post("exchange/mcp", {}, channel)
+        token = _token(delegated, data["expires_in"])
+        if (token == channel or _value(delegated, "customer_id") != customer
+                or _value(delegated, "sid") != sid or _value(delegated, "attention_id") != attention):
+            raise Failure("forbidden")
+        return Identity(customer, attention, token, started + delegated["expires_in"], sid)
 
     async def check(self, identity: Identity) -> None:
         if monotonic() >= identity.expires_at:
             raise Failure("invalid_credentials")
-        data = await self._post("introspect", {"attention_id": identity.attention_id}, identity)
+        data = await self._post("introspect", {"attention_id": identity.attention_id}, identity.bearer)
         if data.get("active") is False:
             raise Failure("invalid_credentials")
         if data.get("active") is not True:
             raise Failure("dependency_unavailable")
-        _value(data, "sid")
+        sid = _value(data, "sid")
+        if identity.sid and sid != identity.sid:
+            raise Failure("forbidden")
         if (_value(data, "sub"), _value(data, "attention_id")) != (
-            identity.advisor_id, identity.attention_id
+            identity.subject, identity.attention_id
         ):
             raise Failure("forbidden")
 
     async def consent(self, identity: Identity, pair: dict) -> str:
         body = {"attention_id": identity.attention_id, "pair": pair}
-        return _value(await self._post("consents", body, identity), "consent_ref")
+        return _value(await self._post("consents", body, identity.bearer), "consent_ref")
 
     async def confirmation(self, identity: Identity, claim_id: str) -> str:
         body = {"attention_id": identity.attention_id, "claim_id": claim_id}
-        data = await self._post("confirmations", body, identity)
+        data = await self._post("confirmations", body, identity.bearer)
         return _token(data, 60)
 
     async def logout(self, identity: Identity) -> None:
-        data = await self._post("logout", {}, identity)
+        data = await self._post("logout", {}, identity.bearer)
         if data.get("active") is not False:
             raise Failure("dependency_unavailable")

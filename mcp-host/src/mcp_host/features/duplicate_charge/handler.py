@@ -20,7 +20,7 @@ class ActiveClaims:
     def bind(self, identity: Identity, review: Review, claim: Claim) -> ClaimResult:
         # Solo se comparte el resultado después de que el banco reconoce el mismo reclamo.
         stage = "awaiting_confirmation" if claim.status == "reversed" else claim.status
-        key = (identity.advisor_id, identity.attention_id, claim.claim_id, stage,
+        key = (identity.subject, identity.attention_id, claim.claim_id, stage,
                review.candidate.pair.ids, review.amount, review.charge.currency)
         result = self._results.get(key)
         if result is None or (result.receipt and claim.status != "reversed"):
@@ -58,7 +58,10 @@ class CaseBook:
 
         async with self.gateway.connect(self.identity) as tools:
             review = await investigate(self.agent, tools, text)
-        if isinstance(review, Review):
+            can_register = tools.allows("create_claim")
+        if isinstance(review, Review) and not can_register:
+            case = Case(conversation_id, "summarized", review)
+        elif isinstance(review, Review):
             case = Case(
                 conversation_id, "proposed", review,
                 proposal_id=token_urlsafe(24), expires_at=monotonic() + PROPOSAL_SECONDS,

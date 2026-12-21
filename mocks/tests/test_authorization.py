@@ -1,4 +1,5 @@
 import os
+from secrets import token_urlsafe
 from time import time
 
 import jwt
@@ -215,3 +216,35 @@ def test_two_pairs_of_same_attention_are_isolated(client, calls):
     read = client.exchange("notify_customer", "bank:claims:read", claim_id=claim["claim_id"])
     client.call(f"/bank/claims/{other['claim_id']}/notification-context",
                 token=read, get=True, status=403)
+
+
+def test_channel_exchange_is_host_only_and_cannot_extend_a_session(client, key, monkeypatch):
+    a, b = token_urlsafe(), token_urlsafe()
+    monkeypatch.setenv("FRAUD_CUSTOMER_A_PASSWORD", a)
+    monkeypatch.setenv("FRAUD_CUSTOMER_B_PASSWORD", b)
+    client.app = create_app()
+    data = {"username": "cliente-a", "password": a}
+    client.call("/cas/login", data | {"username": "cliente-b"}, service="host", status=401)
+    client.call("/cas/login", {"username": "asesor", "password": os.environ["FRAUD_ADVISOR_PASSWORD"]},
+                service="host", status=401)
+    channel = client.call("/cas/login", data, service="host")["access_token"]
+    claims = decode(channel, key, ORIGIN + "/channel")
+    assert claims["scope"] == "mcp:exchange"
+    client.call("/cas/introspect", token=channel, status=401)
+    path = "/cas/exchange/mcp"
+    client.call(path, token=channel, service="server", status=403)
+    client.call(path, {"customer_id": "CUS-0002"}, token=channel, service="host", status=422)
+    for change in ({"exp": int(time()) - 1}, {"iss": ORIGIN}, {"aud": AUDIENCE}):
+        invalid = jwt.encode(claims | change, key, algorithm="RS256")
+        client.call(path, token=invalid, service="host", status=401)
+    deadline = int(time()) + 25
+    short = jwt.encode(claims | {"exp": deadline}, key, algorithm="RS256")
+    access = client.call(path, token=short, service="host")["access_token"]
+    mcp = decode(access, key)
+    assert mcp["exp"] <= deadline
+    assert mcp["sub"] == claims["sub"] == "CUS-0001"
+    assert mcp["sid"] == claims["sid"]
+    assert mcp["role"] == claims["role"] == "customer_claims"
+    client.call(path, token=access, service="host", status=401)
+    client.call("/cas/logout", token=access, service="host")
+    client.call(path, token=channel, service="host", status=401)

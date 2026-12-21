@@ -1,6 +1,6 @@
 # MCP Server de fraude
 
-El Server expone Streamable HTTP en `http://127.0.0.1:8200/mcp`. Una sesión ordinaria del asesor descubre seis herramientas. Una conexión con autorización privada de confirmación solo descubre `reverse_transaction`.
+El Server expone Streamable HTTP en `http://127.0.0.1:8200/mcp`. En la demo el cliente A puede registrar reclamos y el cliente B solo puede consultar. La autorización de extornos se conserva únicamente en las pruebas de regresión del asesor.
 
 ## Ejecutar pruebas locales
 
@@ -17,7 +17,7 @@ Las pruebas generan claves temporales y sustituyen las dependencias HTTP con `ht
 
 Desde la raíz del repositorio, con el entorno Python del servidor activo, ejecuta `python -m pytest tests/architecture -q`.
 
-La suite copia el servidor a un directorio temporal. Excluye las herramientas, los clientes, los modelos de datos y los archivos de configuración de la demo. Sustituye [el registro](src/mcp_server/registry.py) por [un registro de prueba](../tests/architecture/registry.py) y arranca FastMCP en un puerto local. El cliente usa Streamable HTTP, credenciales temporales y una respuesta simulada de introspección de CAS.
+La suite copia el servidor a un directorio temporal. Excluye las herramientas, los clientes, los modelos de datos y los archivos de configuración de la demo. Sustituye [el registro](src/mcp_server/registry.py) por [un registro de prueba](../tests/architecture/registry.py) y arranca FastMCP en un puerto local. El cliente usa Streamable HTTP y credenciales temporales. Las [pruebas de sesión](../tests/architecture/test_sessions.py) usan el CAS simulado por HTTP y el cliente de autorización del Host; las restantes usan una respuesta controlada de introspección.
 
 Las [pruebas directas](../tests/architecture/test_catalog.py) incluyen la suma pura y seis comprobaciones por catálogo. Un catálogo registra la suma y el otro la multiplicación, con campos y anotaciones distintos. Las [pruebas a través del Gateway](../tests/architecture/test_gateway.py) comprueban además la publicación, el filtrado por OPA y la revocación de permisos durante la sesión. Los cálculos quedan fuera del paquete del servidor.
 
@@ -43,7 +43,7 @@ $env:SERVER_LLM__PROVIDER = "mock"
 uv run --offline --frozen python -m mcp_server.server
 ```
 
-Conecta el cliente al Gateway en `http://127.0.0.1:8100/tools`. El Server exige la credencial del Gateway, el JWT del asesor y la atención asignada en cada solicitud. La sesión MCP queda vinculada al asesor, la sesión de CAS y la atención. El canje en CAS entrega un token distinto para cada API y permiso.
+Conecta el cliente al Gateway en `http://127.0.0.1:8100/tools`. El Server exige la credencial del Gateway, el JWT canjeado del cliente y la atención asignada en cada solicitud. La sesión MCP queda vinculada al cliente, la sesión de CAS y la atención. El canje en CAS entrega un token distinto para cada API y permiso.
 
 El perfil `test` usa `mock`. En `local`, quita `SERVER_LLM__PROVIDER` para usar Ollama. El proveedor elige entre redacciones verificadas. Si no responde o altera los hechos, el resumen usa `source=template`. El adaptador de Foundry admite una función externa y queda desconectado en esta demo.
 

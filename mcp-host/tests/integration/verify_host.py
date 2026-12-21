@@ -17,15 +17,15 @@ from isolated_stack import LOOPBACK, _reserve_port, _start, isolated_stack
 from measure_stack import report
 from verify_stack import ledger_headers, login, service_headers
 
-SESSION = "/api/advisor/session"
+SESSION = "/api/session"
 MESSAGES = "/api/chat/messages"
 CONSENT = "/api/chat/consent"
 COMPLAINT = "Me cobraron dos veces S/ 899.00 en Electro Perú. Solo hice una compra."
 
 
 @contextmanager
-def host_stack(*, opa_outage=False, lost_reply=False):
-    with isolated_stack(opa_outage=opa_outage) as (mocks, _, gateway, keys, password), ExitStack() as stack:
+def host_stack(*, opa_outage=False, lost_reply=False, customers=None):
+    with isolated_stack(opa_outage=opa_outage, customers=customers) as (mocks, _, gateway, keys, password), ExitStack() as stack:
         directory = Path(stack.enter_context(TemporaryDirectory(prefix="host-test-")))
         reservation = stack.enter_context(closing(_reserve_port()))
         port = str(reservation.getsockname()[1])

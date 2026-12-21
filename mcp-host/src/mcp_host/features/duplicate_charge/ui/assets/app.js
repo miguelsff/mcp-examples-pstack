@@ -26,7 +26,7 @@ const advisorError = byId("advisor-error");
 const refresh = byId("refresh");
 
 const sessionDuration = 15 * 60 * 1000;
-const sessionPath = "advisor/session";
+const sessionPath = "session";
 const exampleText = "Me cobraron dos veces por una compra. ¿Pueden revisarlo?";
 const sessionEnded = "Tu sesión terminó. Vuelve a iniciar sesión.";
 const readError = "No pudimos actualizar el panel. Intenta actualizarlo de nuevo.";
@@ -164,6 +164,7 @@ function showPanel(current, panel) {
 }
 
 async function readPanel(current) {
+  if (!current.advisor) return;
   advisorError.textContent = "";
   try {
     const panel = await call(current, `advisor/cases/${encodeURIComponent(current.conversationId)}`);
@@ -202,7 +203,9 @@ async function writeChat(current, path, body, customerText, usedProposal) {
   } catch (error) {
     if (authFailure(current, error)) return;
     setTyping(false);
-    if (usedProposal) {
+    if (usedProposal && !current.advisor) {
+      chatError.textContent = "No pudimos verificar el registro del reclamo.";
+    } else if (usedProposal) {
       const conflict = error.status === 409;
       await readPanel(current);
       if (!active(current)) return;
@@ -244,7 +247,7 @@ async function choose(accepted) {
     accept.focus();
     return;
   }
-  if (accepted && matchMedia("(max-width: 800px)").matches) {
+  if (accepted && current.advisor && matchMedia("(max-width: 800px)").matches) {
     advisor.focus({ preventScroll: true });
     advisor.scrollIntoView({ block: "start" });
   } else if (document.activeElement === document.body) {
@@ -307,14 +310,16 @@ loginForm.addEventListener("submit", async (event) => {
   try {
     const reply = await request(sessionPath, { method: "POST", body, signal: controller.signal });
     if (loginRequest !== controller) return;
-    if (![reply?.advisor_id, reply?.attention_id, reply?.csrf_token].every(nonempty)) {
+    const isAdvisor = nonempty(reply?.advisor_id) && nonempty(reply?.attention_id);
+    if (!nonempty(reply?.csrf_token) || (!isAdvisor && !nonempty(reply?.customer_id))) {
       throw new TypeError("Respuesta de ingreso inválida.");
     }
-    session = { controller, deadline, csrf: reply.csrf_token };
+    session = { controller, deadline, csrf: reply.csrf_token, advisor: isAdvisor };
+    advisor.hidden = document.querySelector(".jump").hidden = !isAdvisor;
     if (!active(session)) return;
     session.expiration = setTimeout(() => closeSession({ reason: sessionEnded, revoke: true }), deadline - Date.now());
     username.value = "";
-    sessionLabel.textContent = `${reply.advisor_id} · Atención ${reply.attention_id}`;
+    sessionLabel.textContent = isAdvisor ? `${reply.advisor_id} · Atención ${reply.attention_id}` : reply.customer_id;
     resetChat();
     login.hidden = true;
     workspace.hidden = false;

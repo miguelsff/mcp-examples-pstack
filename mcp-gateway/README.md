@@ -15,7 +15,7 @@ tools:
 ```yaml
 # OPA simulado: ../mocks/opa/access.yaml
 tools:
-  add: {scope: 'math:add', roles: [advisor], applications: [host], environments: [local, test]}
+  add: {scope: 'math:add', roles: [customer_claims], applications: [host], environments: [local, test]}
 ```
 
 Usa `GATEWAY_SECURITY__PUBLICATION_FILE` y `OPA_POLICY_FILE` en cada proceso para probar otros archivos. El Gateway y OPA releen sus YAML al listar e invocar. Una publicación ausente o distinta de `true`, o la falta de una autorización expresa, impiden ambas operaciones. Las anotaciones MCP no conceden permisos. La configuración de la demo conserva validaciones adicionales de argumentos y consentimiento; una herramienta de cálculo no las necesita.
@@ -30,7 +30,7 @@ Desde la raíz del repositorio en PowerShell, con los cuatro entornos de Python 
 .\mcp-host\.venv\Scripts\python.exe mcp-gateway\tests\integration\verify_stack.py --bench --opa-outage
 ```
 
-Un cliente FastMCP de prueba representa al Host. El script inicia tres procesos en puertos libres de Windows con credenciales temporales. Recorre el inicio de sesión, las siete herramientas y el cierre de sesión. Comprueba que dos confirmaciones simultáneas y un reintento dejan un solo abono de S/ 899.00 y la constancia `EXT-0001`. Al terminar cierra los procesos y elimina las credenciales.
+En la regresión del asesor, un cliente FastMCP de prueba representa al Host. El script inicia tres procesos en puertos libres de Windows con credenciales temporales. Recorre el inicio de sesión, las siete herramientas y el cierre de sesión. Comprueba que dos confirmaciones simultáneas y un reintento dejan un solo abono de S/ 899.00 y la constancia `EXT-0001`. Al terminar cierra los procesos y elimina las credenciales.
 
 - `--bench` mide 30 muestras después de cinco llamadas de calentamiento. Comprueba los límites p95 de 100 ms para el banco, 150 ms para detectar duplicados en 100 movimientos y 120 ms adicionales para listar herramientas a través del Gateway.
 - `--opa-outage` repite el arranque con OPA inaccesible. Comprueba que el Gateway responde 503 mientras CAS, el Server y el banco siguen disponibles.
@@ -70,8 +70,8 @@ uv run --offline --frozen python -m mcp_gateway.main
 
 Envía `Authorization: Bearer <JWT>`, `X-Service-Authorization` y `X-Attention-Id` en cada solicitud. Si envías `Origin`, usa el origen local del Host, `http://127.0.0.1:8000`. El Gateway acepta un mensaje JSON-RPC por POST y limita el cuerpo a 262144 bytes por defecto.
 
-Inicializa el cliente en `/tools` y conserva `Mcp-Session-Id` y la versión negociada. El Gateway vincula cada sesión en memoria con el asesor, la sesión CAS y la atención. Usa un solo proceso. Al reiniciarlo, vuelve a inicializar el cliente.
+Inicializa el cliente en `/tools` y conserva `Mcp-Session-Id` y la versión negociada. El Gateway vincula cada sesión en memoria con el cliente autenticado, la sesión CAS y la atención. Usa un solo proceso. Al reiniciarlo, vuelve a inicializar el cliente.
 
 El Server debe responder en JSON a `initialize` y `tools/list`. Cada página conserva el cursor, los esquemas y las anotaciones visibles. El Gateway comprueba los permisos de cada herramienta con OPA y vuelve a autorizar cada `tools/call`. La caída de CAS u OPA produce HTTP 503. Se admiten `ping`, las notificaciones de inicialización y cancelación, GET para eventos y DELETE para cerrar la sesión.
 
-Usa `X-Consent-Ref` solo en la llamada a `create_claim`. Para `reverse_transaction`, abre una sesión dedicada con el JWT de confirmación y envía únicamente el `claim_id` autorizado. Consulta el [contrato de fraude](../contracts/fraud/README.md) para los permisos y errores.
+Usa `X-Consent-Ref` solo en la llamada a `create_claim`. Solo en la regresión de `reverse_transaction`, abre una sesión dedicada con el JWT de confirmación y envía únicamente el `claim_id` autorizado. Consulta el [contrato de fraude](../contracts/fraud/README.md) para los permisos y errores.

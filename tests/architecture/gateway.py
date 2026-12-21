@@ -76,20 +76,29 @@ class Gateway:
             "aud": "http://127.0.0.1:8100/tools", "sid": "session", "sub": "user", "role": "advisor",
             "jti": token_urlsafe(), "purpose": "session", "scope": permissions, "attention_id": "context",
         }, self.server.key, algorithm="RS256")
+        return await self.connect_as(token, "context")
+
+    async def connect_as(self, token, attention, *, direct=False):
         headers = {
-            "Authorization": "Bearer " + token, "X-Service-Authorization": self.host,
-            "X-Attention-Id": "context", "Accept": "application/json, text/event-stream",
+            "Authorization": "Bearer " + token,
+            "X-Service-Authorization": self.server.gateway if direct else self.host,
+            "X-Attention-Id": attention, "Accept": "application/json, text/event-stream",
         }
-        session = Session(self.http, headers)
+        session = (
+            Session(self.upstream, headers, self.server.url + "/mcp")
+            if direct else Session(self.http, headers, "/tools")
+        )
         result = await session.rpc("initialize", protocolVersion="2025-11-25", capabilities={},
                                    clientInfo={"name": "test", "version": "1"})
+        assert result.status_code == 200, result.text
         headers["MCP-Session-Id"] = result.headers["MCP-Session-Id"]
         assert (await session.rpc("notifications/initialized")).status_code == 202
         return session
 
 
 class Session:
-    def __init__(self, http, headers):
+    def __init__(self, http, headers, path):
+        self.path = path
         self.http = http
         self.headers = headers
 
@@ -97,7 +106,7 @@ class Session:
         body = {"jsonrpc": "2.0", "method": method, "params": params}
         if not method.startswith("notifications/"):
             body["id"] = 1
-        return await self.http.post("/tools", headers=self.headers, json=body)
+        return await self.http.post(self.path, headers=self.headers, json=body)
 
     async def tools(self):
         return (await self.rpc("tools/list")).json()["result"]["tools"]

@@ -3,7 +3,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const assert = require('node:assert/strict')
 const { origin, password, bench, preview, edgeCases, screenshots } = JSON.parse(fs.readFileSync(0, 'utf8'))
-const session = '/api/advisor/session'
+const session = '/api/session'
 const activity = 'A01 · Atención ATT-01'
 const failed = []
 const outside = new Set()
@@ -34,7 +34,7 @@ async function open(browser, size = 'desktop') {
 }
 
 async function fill(page, secret = password) {
-  await page.fill('#username', 'asesor')
+  await page.fill('#username', preview ? 'cliente-a' : 'asesor')
   await page.fill('#password', secret)
 }
 
@@ -201,7 +201,7 @@ async function run(browser) {
   })
   await login(page)
   const [cookie] = await page.context().cookies()
-  assert(cookie.httpOnly && cookie.sameSite === 'Strict' && cookie.name === 'advisor_session')
+  assert(cookie.httpOnly && cookie.sameSite === 'Strict' && cookie.name === 'channel_session')
   await capture(page, 'empty')
   await cannotConfirm(page)
   await page.click('#example')

@@ -20,7 +20,7 @@ class Identity(BaseModel):
     sub: Text
     sid: Text
     jti: Text
-    role: Literal["advisor"]
+    role: Literal["advisor", "customer_claims", "customer_read"]
     purpose: Literal["session", "confirmation"]
     scope: Text
     iat: int

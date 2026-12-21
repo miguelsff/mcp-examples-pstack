@@ -24,7 +24,7 @@
     },
     {
       "method": "POST",
-      "path": "/api/advisor/session",
+      "path": "/api/session",
       "auth": [
         "origin"
       ],
@@ -107,7 +107,7 @@
     },
     {
       "method": "DELETE",
-      "path": "/api/advisor/session",
+      "path": "/api/session",
       "auth": [
         "session",
         "origin",
@@ -257,6 +257,12 @@
       "callers": [
         "host"
       ]
+    },
+    {
+      "method": "POST",
+      "path": "/cas/exchange/mcp",
+      "auth": ["service", "channel_bearer"],
+      "callers": ["host"]
     },
     {
       "method": "POST",
