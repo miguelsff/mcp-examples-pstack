@@ -14,7 +14,7 @@ Comprueba la versión del entorno del Server desde la raíz.
 ./mcp-server/.venv/Scripts/python.exe --version
 ```
 
-Espera `Python 3.12.x`. Si falta un paquete en la caché, completa la instalación con conexión antes de probar la demo sin red. Para iniciar el entorno, usa Git Bash.
+Espera `Python 3.12.x`. Para iniciar el entorno, usa Git Bash.
 
 ### Claves de prueba del CAS
 
