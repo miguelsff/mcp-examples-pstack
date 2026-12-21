@@ -1,0 +1,6 @@
+tools:
+  get_transactions: {published: true, scope: 'transactions:read', validation: dates}
+  detect_duplicates: {published: true, scope: 'transactions:read', validation: transactions}
+  verify_payment: {published: true, scope: 'payments:verify', validation: pair}
+  summarize_case: {published: true, scope: 'cases:summarize', validation: summary}
+  create_claim: {published: true, scope: 'claims:create', validation: claim, consent: true}

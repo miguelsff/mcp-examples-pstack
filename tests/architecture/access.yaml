@@ -1,0 +1,3 @@
+tools:
+  add: {scope: 'math:add', roles: [advisor, customer_claims], applications: [host], environments: [test]}
+  multiply: {scope: 'math:multiply', roles: [advisor, customer_claims], applications: [host], environments: [test]}

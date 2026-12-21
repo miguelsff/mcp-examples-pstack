@@ -1,0 +1,10 @@
+http:
+  host: 127.0.0.1
+mcp:
+  gateway_url: http://127.0.0.1:8100/tools
+security:
+  cas_url: http://127.0.0.1:8300/cas
+llm:
+  provider: mock
+  mock_url: http://127.0.0.1:8300/foundry
+  temperature: 0

@@ -1,0 +1,11 @@
+session: &customer
+  roles: [customer_claims, customer_read]
+  applications: [host, inspector]
+  environments: [local, test]
+
+tools:
+  get_transactions: {<<: *customer, scope: 'transactions:read', delegated: ['bank:read']}
+  detect_duplicates: {<<: *customer, scope: 'transactions:read'}
+  verify_payment: {<<: *customer, scope: 'payments:verify', resource: pair, delegated: ['payments:verify']}
+  summarize_case: {<<: *customer, scope: 'cases:summarize', resource: pair, delegated: ['bank:read', 'payments:verify']}
+  create_claim: {<<: *customer, roles: [customer_claims], scope: 'claims:create', resource: pair, delegated: ['bank:claims:create']}

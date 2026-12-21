@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="es-PE">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Nexo · Atención al cliente</title>
+  <link rel="icon" href="/assets/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/assets/styles.css">
+  <link rel="stylesheet" href="/assets/traces.css">
+  <script type="module" src="/assets/app.js"></script>
+</head>
+<body>
+  <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
+    <defs>
+      <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2"/></symbol>
+      <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 14v3"/></symbol>
+      <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
+      <symbol id="i-hide" viewBox="0 0 24 24"><path d="m3 3 18 18M9.5 5.3a10 10 0 0 1 2.5-.3c6 0 10 7 10 7l-2.4 3.2M6.2 6.2C3.5 8.4 2 12 2 12s4 7 10 7c2.2 0 3.9-.8 5.4-1.7M10 10a3 3 0 0 0 4 4"/></symbol>
+      <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+      <symbol id="i-logout" viewBox="0 0 24 24"><path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5M9 12h12m-5-5 5 5-5 5"/></symbol>
+      <symbol id="i-chat" viewBox="0 0 24 24"><path d="M5 4h14a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3H9l-6 3v-5a3 3 0 0 1-1-2V7a3 3 0 0 1 3-3Z"/><path d="M7 9h10M7 14h6"/></symbol>
+      <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 2c4 3 8 3 8 3v7c0 5-4.5 8.5-8 10-3.5-1.5-8-5-8-10V5s4 0 8-3Z"/><path d="m8.5 12 2.4 2.5 4.6-5"/></symbol>
+      <symbol id="i-send" viewBox="0 0 24 24"><path d="m21 3-7.2 18-4-7-7-4Z" stroke-linejoin="round"/><path d="M10 14 21 3"/></symbol>
+      <symbol id="i-reload" viewBox="0 0 24 24"><path d="M21 11a9 9 0 0 0-15-5L3 9m0-6v6h6M3 13a9 9 0 0 0 15 5l3-3m0 6v-6h-6"/></symbol>
+      <symbol id="i-card" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20M6 15h4"/></symbol>
+      <symbol id="i-store" viewBox="0 0 24 24"><path d="M4 11v9h16v-9M3 4h18l1 5a3.33 3.33 0 0 1-6.66 0 3.34 3.34 0 0 1-6.68 0A3.33 3.33 0 0 1 2 9ZM9 20v-5h6v5"/></symbol>
+      <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></symbol>
+      <symbol id="i-timer" viewBox="0 0 24 24"><path d="M9 2h6m-3 0v3m6 2 2-2m-8 5v4"/><circle cx="12" cy="14" r="8"/></symbol>
+      <symbol id="i-receipt" viewBox="0 0 24 24"><path d="M5 3h14v18l-3.5-2-3.5 2-3.5-2L5 21V3ZM9 8h6m-6 4h6"/></symbol>
+      <symbol id="i-spark" viewBox="0 0 24 24"><path d="m10 4 2.2 6.8L19 13l-6.8 2.2L10 22l-2.2-6.8L1 13l6.8-2.2ZM19 2v6m-3-3h6"/></symbol>
+      <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.1"/></symbol>
+      <symbol id="i-list" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8m-8 4h8m-8 4h5"/></symbol>
+      <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 10 6 6 6-6"/></symbol>
+    </defs>
+  </svg>
+  <main>
+    <section id="login" aria-labelledby="login-title">
+      <div class="login-side">
+        <span class="brand"><img src="/assets/mark.svg" width="34" height="34" alt="">Nexo</span>
+        <form id="login-form" method="post" autocomplete="off">
+          <h1 id="login-title">Acceso de clientes</h1>
+          <p>Inicia sesión como cliente-a o cliente-b para revisar tus cargos.</p>
+          <label for="username">Usuario</label>
+          <div class="field">
+            <svg class="icon" aria-hidden="true"><use href="#i-user"></use></svg>
+            <input id="username" autocomplete="off" required maxlength="80" autocapitalize="none" spellcheck="false" placeholder="Ingresa tu usuario">
+          </div>
+          <label for="password">Contraseña</label>
+          <div class="field">
+            <svg class="icon" aria-hidden="true"><use href="#i-lock"></use></svg>
+            <input id="password" type="password" autocomplete="off" required maxlength="256" placeholder="Ingresa tu contraseña">
+            <button id="show-password" type="button" aria-label="Mostrar contraseña" aria-pressed="false">
+              <svg class="icon" aria-hidden="true"><use href="#i-eye"></use></svg><svg class="icon" aria-hidden="true"><use href="#i-hide"></use></svg>
+            </button>
+          </div>
+          <p class="error" role="alert" id="login-error"></p>
+          <button class="secondary" type="button" id="retry-logout" hidden>Reintentar cierre de sesión</button>
+          <button class="primary" id="sign-in" type="submit">Iniciar sesión <svg class="icon" aria-hidden="true"><use href="#i-arrow"></use></svg></button>
+          <noscript>Activa JavaScript para iniciar sesión.</noscript>
+        </form>
+        <div class="login-foot"><svg class="icon" aria-hidden="true"><use href="#i-shield"></use></svg> Entorno local <span>·</span> Datos simulados</div>
+      </div>
+      <div class="art">
+        <img src="/assets/cards.svg" alt="">
+        <div class="art-caption">
+          <div class="eyebrow">Simulación de atención</div>
+          <h2>Revisión de cargos duplicados</h2>
+        </div>
+      </div>
+    </section>
+
+    <section id="workspace" hidden aria-labelledby="case-title">
+      <header class="topbar">
+        <div class="wrap">
+          <span class="brand"><img src="/assets/mark.svg" width="34" height="34" alt="">Nexo</span>
+          <span class="context">Atención al cliente</span>
+          <div class="session"><svg class="icon" aria-hidden="true"><use href="#i-user"></use></svg> <span id="session-label"></span></div>
+          <button id="logout" class="quiet"><svg class="icon" aria-hidden="true"><use href="#i-logout"></use></svg> Salir</button>
+        </div>
+      </header>
+      <div class="wrap desk">
+        <div class="title">
+          <h1 id="case-title">Cargo duplicado</h1>
+          <span class="demo"><span></span> Simulación local</span>
+        </div>
+        <div class="panels">
+          <section id="conversation" tabindex="-1" class="panel" aria-labelledby="chat-title">
+            <div class="panel-header">
+              <svg class="icon" aria-hidden="true"><use href="#i-chat"></use></svg><h2 id="chat-title">Mi chat</h2>
+              <a class="jump" href="#advisor">Ver panel <svg class="icon" aria-hidden="true"><use href="#i-down"></use></svg></a>
+            </div>
+            <div id="chat-log" role="log" aria-label="Conversación simulada" tabindex="0"></div>
+            <div id="consent" hidden>
+              <button type="button" id="accept" class="primary">Registrar reclamo</button>
+              <button type="button" id="decline" class="secondary">Cancelar</button>
+            </div>
+            <p class="error" role="alert" id="chat-error"></p>
+            <div class="composer">
+              <div id="examples" role="group" aria-label="Ejemplos de conversación" hidden></div>
+              <form id="chat-form" autocomplete="off">
+                <textarea id="message" rows="1" placeholder="Escribe como clienta…" aria-label="Mensaje de la clienta" maxlength="500" required></textarea>
+                <button id="send" type="submit" aria-label="Enviar mensaje" class="primary"><svg class="icon" aria-hidden="true"><use href="#i-send"></use></svg></button>
+              </form>
+            </div>
+          </section>
+          <section id="advisor" tabindex="-1" class="panel" aria-labelledby="private-title">
+            <div class="panel-header">
+              <svg class="icon" aria-hidden="true"><use href="#i-lock"></use></svg><h2 id="private-title">Panel del asesor</h2>
+              <span class="privacy">Privado</span>
+              <button id="refresh" disabled aria-label="Actualizar caso" title="Actualizar caso"><svg class="icon" aria-hidden="true"><use href="#i-reload"></use></svg></button>
+            </div>
+            <div id="advisor-content" aria-live="polite"></div>
+            <p class="error" id="advisor-error" role="alert"></p>
+            <div id="advisor-actions" hidden>
+              <button id="confirm" class="primary" disabled></button>
+              <button id="defer" class="secondary" disabled>Dejar pendiente</button>
+            </div>
+            <a class="jump back" href="#conversation">Volver al chat <svg class="icon" aria-hidden="true"><use href="#i-down"></use></svg></a>
+          </section>
+          <section id="traces" class="panel" aria-labelledby="trace-title">
+            <div class="panel-header">
+              <svg class="icon" aria-hidden="true"><use href="#i-list"></use></svg>
+              <h2 id="trace-title">Trazabilidad</h2>
+            </div>
+            <div class="trace-controls">
+              <label for="trace-select">Petición del chat</label>
+              <select id="trace-select" disabled></select>
+              <code id="trace-id"></code>
+              <p id="trace-end" role="status"></p>
+            </div>
+            <ol id="trace-steps" tabindex="0" aria-label="Pasos ejecutados"></ol>
+          </section>
+        </div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

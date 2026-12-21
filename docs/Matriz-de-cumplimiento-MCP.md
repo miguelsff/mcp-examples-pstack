@@ -1,0 +1,72 @@
+# Matriz de cumplimiento de la plantilla MCP
+
+El [contrato de la demo](../contracts/fraud/README.md) define cinco herramientas para dos clientes ficticios. El cliente A puede registrar un reclamo. B termina con el resumen. Las regresiones del asesor no acreditan este recorrido.
+
+## Repetir las pruebas
+
+En una copia limpia de Windows, [instala los cuatro entornos](fraud/Demo-local.md#preparar-una-sola-vez). Usa la raíz del repositorio en Git Bash o PowerShell. Cierra la demo y el Inspector. Conserva la caché de uv para las instalaciones aisladas.
+
+```text
+./mcp-server/.venv/Scripts/python.exe -m pytest -q -ra --tb=short -c mcp-server/pyproject.toml tests/architecture tests/fraud
+./mcp-host/.venv/Scripts/python.exe -m pytest -q -ra --tb=short -c mcp-host/pyproject.toml tests/contracts tests/integration
+./mcp-server/.venv/Scripts/python.exe -m pytest -q -ra --tb=short -c mcp-server/pyproject.toml mcp-server/tests
+./mcp-gateway/.venv/Scripts/python.exe -m pytest -q -ra --tb=short -c mcp-gateway/pyproject.toml mcp-gateway/tests
+./mcp-host/.venv/Scripts/python.exe -m pytest -q -ra --tb=short -c mcp-host/pyproject.toml mcp-host/tests
+./mocks/.venv/Scripts/python.exe -m pytest -q -ra --tb=short -c mocks/pyproject.toml mocks/tests
+```
+
+Para repetir una fila, sustituye los directorios finales por las rutas de sus pruebas. Usa el intérprete y la configuración de la línea correspondiente. No combines las seis órdenes: hay módulos de prueba con el mismo nombre en distintos componentes.
+
+Para comprobar también la interfaz con Node 24, ejecuta `node --test mcp-host/tests/ui/*.test.mjs`. Node no es necesario para pytest ni para el chat.
+
+Espera código de salida cero y casos `passed`. Investiga cada `failed` o `error`. Registra por separado las omisiones, los casos sin ejecutar y los fallos esperados. Ninguno cuenta como aprobado. Anota revisión de Git, entorno, comando, resultado y limitaciones. No guardes archivos de sesión, cabeceras, conversaciones ni datos sensibles.
+
+## Evidencia por criterio
+
+**A**: prueba automática local. **S**: usa simuladores, destinos controlados o credenciales efímeras. **M**: comprobación humana pendiente. **E**: validación externa pendiente. La última columna recoge observaciones locales, no una certificación. Los enlaces identifican pruebas o procedimientos de repetición.
+
+| Criterio | Responsable técnico | Ámbito | Procedimiento y evidencia | Resultado local |
+| --- | --- | --- | --- | --- |
+| CA-01 | Lanzador y Host | A/S | Iniciar la [demo](fraud/Demo-local.md) en ambas terminales. Repetir [sesiones y cierre](../tests/integration/test_demo.py). | A obtiene `REC-0001`. B recibe un resumen. Los procesos Python instrumentados solo contactan destinos locales. El cierre libera los puertos propios. |
+| CA-02 | Lanzador y desarrollador del Server | A/S + M | [Iniciar el Gateway antes que el Server](../tests/integration/test_dev.py). [Reiniciar desde el IDE](fraud/Depurar-servidor.md) y cerrar el lanzador. | Sin Server, el servicio no está disponible. Al reiniciar cambia el catálogo. El banco conserva el número y el proceso externo sobrevive al cierre. |
+| CA-03 | Equipo del Server | A/S | [Construir e instalar la wheel](../tests/fraud/test_server_package.py) en un entorno vacío. Consultar y reiniciar. | Sin Host, Gateway ni simuladores instalados: 401 sin credenciales. Con servicios externos al paquete, A consulta dos movimientos y después cuatro al cambiar la asignación. |
+| CA-04 | Server y Gateway | A/S | [Sustituir fraude por un cálculo](Adaptar-servidor.md). Probar el [catálogo](../tests/architecture/test_catalog.py), las [sesiones](../tests/architecture/test_sessions.py) y el [Gateway](../tests/architecture/test_gateway.py). | Solo `add`: 2 + 5 devuelve 7. B no ve ni ejecuta la suma. Sin credenciales: 401. No hay banco, pagos, modelo ni prompt. |
+| CA-05 | Inicio del Server | A/S | Omitir la [clave común](../tests/architecture/test_common_startup.py) y el [proveedor](../mcp-server/tests/config/test_server_settings.py). [Retirar el resumen](../tests/fraud/test_startup.py). | Antes de publicar, el Server identifica la clave o la herramienta afectada. Sin resumen, inicia con cuatro herramientas y sin modelo. |
+| CA-06 | Host y Foundry simulado | A/S | [Comparar botón, texto, referencia inválida y lista vacía](../tests/fraud/test_scenarios.py). | El escenario coincide. Una frase desconocida no activa herramientas. Una referencia inválida detiene la secuencia. La lista vacía sí llega a la detección. |
+| CA-07 | Server, Gateway y OPA | A/S | [Comparar los catálogos con el contrato e invocar directamente como B](../tests/fraud/test_customer_catalog.py). | A ve cinco herramientas y B cuatro. Coinciden esquemas y anotaciones. El catálogo omite la clasificación interna. El Gateway no reenvía el registro de B. |
+| CA-08 | Gateway y OPA | A/S | [Suspender y restaurar el registro](../tests/fraud/test_customer_catalog.py). Probar sin regla y con rol, aplicación o ambiente no admitidos. | Incluso con consentimiento de A, desaparece la herramienta y falla la llamada directa. Restaurar el YAML devuelve el acceso sin reiniciar el Server. |
+| CA-09 | Host, CAS, Gateway y Server | A/S | [Seguir ambos canjes](../tests/fraud/test_transactions.py). [Alterar o vencer el token, cambiar emisor o audiencia y simular fallo de validación](../tests/architecture/test_sessions.py). | Los canjes conservan la identidad y limitan destino y permisos. El componente que no puede validar rechaza la operación antes de ejecutarla. |
+| CA-10 | Server y API de contexto | A/S | [Enviar como A un cargo de B](../tests/fraud/test_verification.py). [Interrumpir el acceso al contexto](../tests/fraud/test_transactions.py). | Sin titularidad comprobada no hay canje para la operación protegida, acceso al procesador ni divulgación de movimientos ajenos. |
+| CA-11 | Regla de detección del Server | A/S | [Repetir cargos de S/ 899](../tests/fraud/test_detection.py) y [variar tarjeta, comercio, moneda o importe](../mcp-server/tests/features/test_detect_duplicates.py). | A 8, 60 y 61 segundos aparecen 1, 1 y 0 pares. Cambiar uno de esos atributos excluye el par. |
+| CA-12 | Host, procesador y Server | A/S | [No hallar pares](../tests/fraud/test_scenarios.py), [aclarar entre dos](../tests/fraud/test_selection.py) y [contrastar tres veredictos](../tests/fraud/test_summary.py). | Sin par no hay verificación. El Host verifica solo el par elegido. El resumen distingue duplicidad, compras distintas y evidencia insuficiente. |
+| CA-13 | Host, CAS, Server y banco | A/S | [Aceptar, cancelar, repetir e invalidar el consentimiento](../tests/fraud/test_claim.py). [Probar con B](../tests/fraud/test_summary.py). | A obtiene un identificador único incluso al invertir el par. Sin aceptación vigente del cliente para ese par no hay escritura. B recibe solo el resumen. |
+| CA-14 | Adaptadores del Server y Host | A/S | Fallar [banco](../tests/fraud/test_transactions.py), [procesador](../tests/fraud/test_verification.py) y [modelo](../tests/fraud/test_summary.py). [Perder la respuesta del registro](../tests/fraud/test_claim.py). | Un intento por llamada fallida. No hay resultados inventados ni cambio de proveedor. El Host informa que no pudo confirmar el registro y no lo reenvía. |
+| CA-15 | Host, Gateway, OPA, Server y servicios | A/S | [Comparar permiso y denegación](../tests/fraud/test_tracing.py), seguir marcadores sintéticos y [verificar la recepción de la traza](../mcp-host/tests/ui/traces.test.mjs). | Una correlación agrupa componente, operación, duración y resultado. La denegación de OPA termina en el Gateway. Los marcadores sensibles no aparecen en trazas ni errores. |
+| CA-16 | CAS y Gateway | A/S + M | [Probar sesiones independientes](../tests/fraud/test_inspector.py) y [repetir sin chat con Inspector](fraud/Inspector.md). | Catálogos equivalentes de cinco y cuatro. Caduca la credencial, otra permite consultar. A sin consentimiento y B sin permiso no registran reclamos. |
+| CA-17 | Host y Server | A/S + E | [Cambiar el YAML](fraud/Foundry.md) de cada proceso. Contrastar [dos destinos](../tests/fraud/test_foundry.py), [misma instalación](../tests/fraud/test_server_package.py) y [perfil conectado](../tests/fraud/test_connected.py). | Se comprueban peticiones y sentido de las respuestas, no igualdad textual. El segundo destino es local. El perfil conectado usa transporte simulado, no Azure. |
+| CA-18 | Equipo que adapta el Server | A/S | Desde otra copia limpia, [instalar](fraud/Demo-local.md), [adaptar](Adaptar-servidor.md) y [probar el paquete modificado](../tests/architecture/check_adapted.py). Repetir el [ensayo de suspensión](../tests/architecture/test_adaptation.py). | La wheel adaptada devuelve 7 para A. El Gateway bloquea a B incluso con `math:add`. La suite común funciona tras retirar fraude. Al suspender el cálculo, el Gateway bloquea también al perfil autorizado. |
+
+## Alcance de la validación local
+
+- **CA-01.** Git Bash y Windows PowerShell ejecutaron la entrada de Python con recorridos HTTP automatizados. La prueba sin conexión restringe los procesos instrumentados, no el equipo completo. Para repetir sin red física, desconecta internet después de preparar la caché.
+- **CA-02.** El adaptador de depuración de VS Code, controlado por DAP, mostró 5 → 4 → 5 herramientas. Pytest comprueba los procesos sin abrir el IDE. Falta que una persona repita la guía en el IDE y el chat. Debe registrar los tres catálogos, los PID y la supervivencia del Server.
+- **CA-06.** Pytest compara los mensajes de la API. Para repetir el clic real y la entrada de texto, usa [la prueba de Chromium](../mcp-host/README.md#personalizar-los-ejemplos) con `--scenarios`. Esta automatización del navegador usa un escenario de prueba.
+- **CA-15.** Pytest comprueba los pasos de las respuestas HTTP. Node comprueba que el cliente recibe la traza de un rechazo. Para revisar visualmente el panel, [sigue una petición y localiza un rechazo](fraud/Demo-local.md#seguir-una-petición-y-localizar-un-rechazo). La prueba de Node no valida la presentación visual.
+- **CA-16.** La CLI oficial de Inspector 2.20.0 comprobó ambos catálogos. Su interfaz de terminal automatizada comprobó el vencimiento y la renovación de A. La CLI oculta el registro de B antes del envío. Pytest sí envía la llamada directa. Falta que una persona repita la guía de terminal con ambos perfiles. Estas ejecuciones del Inspector y de DAP son adicionales a pytest.
+- **CA-18.** Las seis órdenes iniciales corresponden a la versión de fraude. La [prueba de la copia adaptada](Adaptar-servidor.md#5-instalar-y-probar-tu-copia) requiere sustituir las herramientas primero. Ejecútala por separado. No confundir el ensayo con un despliegue.
+
+## Controles externos pendientes
+
+Las referencias corresponden al borrador de arquitectura. Los responsables de esta tabla son funciones propuestas para reunir evidencia. No representan asignaciones ni aprobaciones corporativas.
+
+| Control | Referencia local | Responsable propuesto y evidencia que falta |
+| --- | --- | --- |
+| Identidad, canjes, autorización y contexto (§2.4.2, §§2.5.2–2.5.4, §2.5.8) | CA-07 a CA-10, CA-13 y CA-16 | Seguridad e Integraciones: verificar emisor, audiencias, permisos, políticas, consentimiento y titularidad en CAS, APIM, OPA y API corporativos. |
+| Descubrimiento, clasificación y ciclo de vida (§2.5.1, §2.5.6) | CA-04, CA-07, CA-08 y CA-18 | Arquitectura y Seguridad: confirmar clasificación, criticidad, dominio BIAN y equipo por herramienta. Documentar aprobación, publicación, migración y retiro en el catálogo. |
+| Auditoría y protección (§2.5.5 y §2.6) | CA-10, CA-13 y CA-15 | Seguridad y Operaciones: verificar custodia de credenciales, transporte, minimización, retención, alertas y acceso a registros. |
+| Resiliencia y disponibilidad (§2.5.7 y §2.6) | CA-02, CA-03, CA-05 y CA-14 | Operaciones: probar carga, recuperación, redundancia, escalado y continuidad al retirar una réplica. Reiniciar una instancia no prueba alta disponibilidad. |
+| Modelo externo | CA-17 | Integraciones: con acceso autorizado, repetir [la prueba conectada](fraud/Foundry.md) con Foundry real. Verificar ambos consumidores, peticiones y respuestas sin registrar datos sensibles. |
+
+**Clasificación local.** Las cinco herramientas tratan movimientos o solicitudes. La demo usa sensibilidad restringida (`restricted`). El valor del [ejemplo del ADR 0010](adr/0010-declarar-metadatos-en-python.md) no es una clasificación definitiva.
+
+**Exclusiones.** No hay servidores MCP de terceros (§2.5.9). El Inspector es cliente. La demo no incluye devolución, avisos ni atención por asesor. Solo el Server adaptado es desplegable. No existe una ruptura del contrato que requiera versiones paralelas. La suspensión local no decide el procedimiento corporativo de retiro ni lo automatiza.

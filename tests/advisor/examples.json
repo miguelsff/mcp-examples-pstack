@@ -1,0 +1,58 @@
+{
+  "calls": {
+    "reverse_transaction": [
+      {
+        "attention_id": "ATT-01",
+        "input": {
+          "claim_id": "REC-0001"
+        },
+        "output": {
+          "reversal_id": "EXT-0001",
+          "amount": "899.00",
+          "currency": "PEN"
+        }
+      }
+    ],
+    "notify_customer": [
+      {
+        "attention_id": "ATT-01",
+        "input": {
+          "claim_id": "REC-0001"
+        },
+        "output": {
+          "notification_id": "NOT-0001",
+          "status": "sent"
+        }
+      }
+    ],
+    "create_claim": [
+      {
+        "attention_id": "ATT-02",
+        "input": {
+          "pair": {
+            "original_id": "MOV-2001",
+            "disputed_id": "MOV-2002"
+          },
+          "verification_id": "VER-0002"
+        },
+        "output": {
+          "claim_id": "REC-0002",
+          "status": "resolved_no_duplicate"
+        }
+      },
+      {
+        "attention_id": "ATT-02",
+        "input": {
+          "pair": {
+            "original_id": "MOV-2003",
+            "disputed_id": "MOV-2004"
+          }
+        },
+        "output": {
+          "claim_id": "REC-0003",
+          "status": "pending_review"
+        }
+      }
+    ]
+  }
+}

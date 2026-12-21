@@ -1,0 +1,24 @@
+session: &host
+  roles: [advisor]
+  applications: [host]
+  environments: [test]
+
+tools:
+  get_transactions: {<<: *host, scope: 'transactions:read', delegated: ['bank:read']}
+  detect_duplicates: {<<: *host, scope: 'transactions:read'}
+  verify_payment: {<<: *host, scope: 'payments:verify', resource: pair, delegated: ['payments:verify']}
+  summarize_case: {<<: *host, scope: 'cases:summarize', resource: pair, delegated: ['bank:read', 'payments:verify']}
+  create_claim: {<<: *host, scope: 'claims:create', resource: pair, delegated: ['bank:claims:create']}
+  reverse_transaction:
+    <<: *host
+    roles: [advisor]
+    scope: 'transactions:reverse'
+    purpose: confirmation
+    resource: claim_id
+    delegated: ['bank:reverse', 'bank:claims:read']
+  notify_customer:
+    <<: *host
+    roles: [advisor]
+    scope: 'notifications:send'
+    resource: claim_id
+    delegated: ['bank:claims:read', 'messages:send', 'messages:read']

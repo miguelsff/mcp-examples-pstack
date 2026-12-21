@@ -1,0 +1,4 @@
+llm:
+  provider: foundry
+logging:
+  level: INFO

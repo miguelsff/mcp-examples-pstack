@@ -1,0 +1,11 @@
+scenarios:
+  - name: duplicate_charge
+    messages:
+      - "Me cobraron dos veces"
+      - "Tengo un cobro duplicado"
+      - "Veo dos cargos iguales"
+    tools:
+      - name: get_transactions
+      - name: detect_duplicates
+        arguments:
+          transactions: "${get_transactions.transactions}"

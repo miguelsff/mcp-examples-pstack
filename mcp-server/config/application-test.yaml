@@ -1,0 +1,11 @@
+http:
+  host: 127.0.0.1
+security:
+  cas_url: http://127.0.0.1:8300/cas
+clients:
+  bank_url: http://127.0.0.1:8300/bank
+  payment_url: http://127.0.0.1:8300/payments
+llm:
+  provider: mock
+  mock_url: http://127.0.0.1:8300/foundry
+  temperature: 0

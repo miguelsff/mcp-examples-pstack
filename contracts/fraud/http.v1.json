@@ -1,0 +1,449 @@
+{
+  "origins": {
+    "host": "http://127.0.0.1:8000",
+    "gateway": "http://127.0.0.1:8100",
+    "server": "http://127.0.0.1:8200",
+    "mocks": "http://127.0.0.1:8300"
+  },
+  "web": [
+    {
+      "method": "GET",
+      "path": "/",
+      "auth": [],
+      "callers": [
+        "browser"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/assets/{file}",
+      "auth": [],
+      "callers": [
+        "browser"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/session",
+      "auth": [
+        "origin"
+      ],
+      "required": [
+        "username",
+        "password"
+      ],
+      "callers": [
+        "browser"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/chat/examples",
+      "auth": [
+        "session"
+      ],
+      "callers": [
+        "browser"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/chat/messages",
+      "auth": [
+        "session",
+        "origin",
+        "csrf"
+      ],
+      "required": [
+        "text"
+      ],
+      "optional": [
+        "conversation_id"
+      ],
+      "callers": [
+        "browser"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/chat/consent",
+      "auth": [
+        "session",
+        "origin",
+        "csrf"
+      ],
+      "required": [
+        "conversation_id",
+        "proposal_id",
+        "accepted"
+      ],
+      "callers": [
+        "browser"
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/session",
+      "auth": [
+        "session",
+        "origin",
+        "csrf"
+      ],
+      "callers": [
+        "browser"
+      ]
+    }
+  ],
+  "mcp": {
+    "gatewayPath": "/tools",
+    "serverPath": "/mcp",
+    "methods": [
+      "POST",
+      "GET",
+      "DELETE"
+    ],
+    "audience": "http://127.0.0.1:8100/tools",
+    "listScope": "tools:list",
+    "headers": {
+      "bearer": "Authorization",
+      "service": "X-Service-Authorization",
+      "attention": "X-Attention-Id",
+      "consent": "X-Consent-Ref"
+    },
+    "permissions": {
+      "get_transactions": {
+        "scope": "transactions:read",
+        "purpose": "session",
+        "delegatedScopes": [
+          "bank:read"
+        ],
+        "check": "Productos del titular vigentes en POST /cas/context, también al validar la respuesta."
+      },
+      "detect_duplicates": {
+        "scope": "transactions:read",
+        "purpose": "session",
+        "delegatedScopes": [],
+        "check": "Cálculo local en una atención asignada. El resultado describe candidatos."
+      },
+      "verify_payment": {
+        "scope": "payments:verify",
+        "purpose": "session",
+        "delegatedScopes": [
+          "payments:verify"
+        ],
+        "check": "La API de contexto acredita ambos cargos del cliente antes del canje para pagos.",
+        "exchangeRequired": [
+          "pair"
+        ]
+      },
+      "summarize_case": {
+        "scope": "cases:summarize",
+        "purpose": "session",
+        "delegatedScopes": [
+          "bank:read",
+          "payments:verify"
+        ],
+        "check": "Par y evidencia de la atención. El resumen es informativo.",
+        "exchangeRequired": [
+          "pair"
+        ]
+      },
+      "create_claim": {
+        "scope": "claims:create",
+        "purpose": "session",
+        "delegatedScopes": [
+          "bank:claims:create"
+        ],
+        "check": "Consentimiento vigente del titular de la sesión para la misma atención y par. La API de contexto acredita ambos cargos antes del canje bancario.",
+        "exchangeRequired": [
+          "pair"
+        ],
+        "proofHeader": "X-Consent-Ref"
+      }
+    }
+  },
+  "services": [
+    {
+      "method": "GET",
+      "path": "/foundry/scenarios",
+      "auth": [],
+      "callers": [
+        "host"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/foundry/summary",
+      "auth": [],
+      "required": [
+        "prompt",
+        "choices"
+      ],
+      "callers": [
+        "server"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/cas/login",
+      "auth": [
+        "service"
+      ],
+      "required": [
+        "username",
+        "password"
+      ],
+      "callers": [
+        "host"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/cas/inspector",
+      "auth": [
+        "customer_password"
+      ],
+      "required": [
+        "username",
+        "password"
+      ],
+      "callers": [
+        "inspector"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/cas/exchange/mcp",
+      "auth": [
+        "service",
+        "channel_bearer"
+      ],
+      "callers": [
+        "host"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/cas/consents",
+      "auth": [
+        "service",
+        "session"
+      ],
+      "required": [
+        "attention_id",
+        "pair"
+      ],
+      "callers": [
+        "host"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/cas/exchange",
+      "auth": [
+        "service",
+        "mcp_bearer"
+      ],
+      "required": [
+        "attention_id",
+        "audience",
+        "scope",
+        "tool"
+      ],
+      "optional": [
+        "pair"
+      ],
+      "callers": [
+        "server"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/cas/introspect",
+      "auth": [
+        "service",
+        "mcp_bearer"
+      ],
+      "callers": [
+        "host",
+        "gateway",
+        "server"
+      ],
+      "optional": [
+        "attention_id",
+        "pair"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/cas/context",
+      "auth": [
+        "service",
+        "mcp_bearer"
+      ],
+      "callers": [
+        "server"
+      ],
+      "required": [
+        "attention_id"
+      ],
+      "optional": [
+        "pair"
+      ],
+      "response": [
+        "sub",
+        "sid",
+        "attention_id",
+        "products"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/cas/logout",
+      "auth": [
+        "service",
+        "session"
+      ],
+      "callers": [
+        "host"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/opa/decision",
+      "auth": [
+        "service",
+        "mcp_bearer"
+      ],
+      "required": [
+        "attention_id",
+        "action",
+        "application",
+        "tool"
+      ],
+      "optional": [
+        "pair"
+      ],
+      "callers": [
+        "gateway"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/bank/transactions",
+      "auth": [
+        "service",
+        "delegated_bearer"
+      ],
+      "optional": [
+        "date_from",
+        "date_to"
+      ],
+      "callers": [
+        "server"
+      ],
+      "scope": "bank:read"
+    },
+    {
+      "method": "POST",
+      "path": "/bank/claims",
+      "auth": [
+        "service",
+        "delegated_bearer"
+      ],
+      "required": [
+        "pair"
+      ],
+      "optional": [
+        "verification_id",
+        "summary"
+      ],
+      "callers": [
+        "server"
+      ],
+      "scope": "bank:claims:create"
+    },
+    {
+      "method": "POST",
+      "path": "/payments/verify",
+      "auth": [
+        "service",
+        "delegated_bearer"
+      ],
+      "required": [
+        "pair"
+      ],
+      "callers": [
+        "server"
+      ],
+      "scope": "payments:verify"
+    }
+  ],
+  "errors": [
+    {
+      "code": "invalid_credentials",
+      "http": 401,
+      "message": "Ingreso inválido o credencial de servicio, sesión o Bearer ausente, inválida, vencida o revocada."
+    },
+    {
+      "code": "forbidden",
+      "http": 403,
+      "mcp": {
+        "jsonRpcCode": -32003
+      },
+      "message": "Permiso, finalidad, asignación, sesión de transporte o contexto de otro recurso."
+    },
+    {
+      "code": "csrf_failed",
+      "http": 403,
+      "message": "Origen o verificación CSRF inválidos."
+    },
+    {
+      "code": "not_found",
+      "http": 404,
+      "message": "Recurso inexistente después de comprobar la autorización."
+    },
+    {
+      "code": "invalid_input",
+      "http": 422,
+      "mcp": {
+        "jsonRpcCode": -32602
+      },
+      "message": "Campos inesperados, formato incorrecto, fechas invertidas o identificadores del par iguales."
+    },
+    {
+      "code": "proposal_stale",
+      "http": 409,
+      "message": "Propuesta vencida o distinta de la propuesta activa."
+    },
+    {
+      "code": "consent_required",
+      "http": 403,
+      "mcp": {
+        "toolError": true
+      },
+      "message": "Referencia ausente, vencida o inválida para la identidad, sesión, atención y par de la llamada."
+    },
+    {
+      "code": "dependency_unavailable",
+      "http": 503,
+      "message": "CAS u OPA no permiten verificar la identidad o la autorización. Se bloquea la operación."
+    },
+    {
+      "code": "upstream_unavailable",
+      "http": 503,
+      "mcp": {
+        "toolError": true
+      },
+      "message": "Dependencia de la herramienta no disponible o respuesta inválida. La verificación fallida no devuelve un veredicto."
+    },
+    {
+      "code": "outcome_unknown",
+      "http": 503,
+      "mcp": {
+        "toolError": true
+      },
+      "message": "No se pudo confirmar el resultado de la escritura. El registro de un reclamo no se reenvía ni se consulta automáticamente."
+    }
+  ]
+}
