@@ -8,22 +8,20 @@ En **Windows**, abre **Git Bash** en la raíz del repositorio. Con la configurac
 
 ### 1. Prepara los cuatro entornos una vez
 
-Necesitas CPython 3.12 y [uv](https://docs.astral.sh/uv/). Cada componente fija la versión institucional de Python en su `.python-version` e instala en su `.venv` las dependencias fijadas en `uv.lock`. Si ya tienes los cuatro entornos actualizados con Python 3.12, pasa al [paso 2](#2-arranca-la-demo).
+Necesitas CPython 3.12 y [uv](https://docs.astral.sh/uv/). Cada componente fija la versión institucional de Python en su `.python-version`. uv descarga los paquetes que falten e instala en cada `.venv` las versiones fijadas en `uv.lock`. Si ya tienes los cuatro entornos actualizados con Python 3.12, pasa al [paso 2](#2-arranca-la-demo).
 
 Abre una terminal nueva si configuraste `UV_PYTHON` para 3.13 en la sesión actual.
 
-Con la caché de uv completa, ejecuta estas órdenes sin conexión. **Si faltan paquetes**, quita `--offline` de cada `uv sync` y ejecuta el bloque una vez con internet.
-
 ```bash
-uv sync --locked --offline --project mocks
-uv sync --locked --offline --project mcp-server
-uv sync --locked --offline --project mcp-gateway
-uv sync --locked --offline --project mcp-host
+uv sync --locked --project mocks
+uv sync --locked --project mcp-server
+uv sync --locked --project mcp-gateway
+uv sync --locked --project mcp-host
 ```
 
 ### 2. Arranca la demo
 
-El [Host](mcp-host/config/application-local.yaml) y el [Server](mcp-server/config/application-local.yaml) traen `llm.provider: mock`. Si cambiaste de proveedor, [restaura el simulador en ambos](docs/fraud/Foundry.md#volver-al-simulador). Ya puedes desconectar internet.
+El [Host](mcp-host/config/application-local.yaml) y el [Server](mcp-server/config/application-local.yaml) usan Foundry simulado con `llm.provider: mock`. Si cambiaste de proveedor, [restaura el simulador en ambos](docs/fraud/Foundry.md#volver-al-simulador). El acceso a [Foundry en Azure](docs/fraud/Foundry.md#foundry-en-azure) se solicita por separado.
 
 ```bash
 bash demo.sh
