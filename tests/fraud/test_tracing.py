@@ -207,6 +207,20 @@ async def test_hidden_tool_stops_in_host_without_a_gateway_call(chat, customers)
     assert not customers.bank_reads
 
 
+async def test_lost_ownership_denies_consent_without_ending_the_session(chat, customers):
+    async with chat() as client:
+        proposal = (await query(client)).raise_for_status().json()
+        customers.products["CUS-0001"].clear()
+        body = {key: proposal[key] for key in ("proposal_id", "conversation_id")}
+        denied = await client.post("/api/chat/consent", json={**body, "accepted": True})
+        assert denied.status_code == 403 and denied.json() == {"code": "forbidden"}
+        assert [(c, op, outcome) for c, op, _, outcome in steps(denied)[-2:]] == [
+            ("CAS", "introspect", "ok"), ("CAS", "consents", "denied"),
+        ]
+        assert "create_claim" not in customers.calls and customers.ledger.claim_count == 0
+        assert (await client.get("/api/chat/examples")).status_code == 200
+
+
 async def test_stale_consent_ends_at_the_host_rejection_after_valid_session(chat, customers):
     async with chat() as client:
         proposal = (await query(client)).json()

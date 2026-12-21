@@ -167,6 +167,17 @@ async def test_unexpected_fields_and_invalid_payloads_do_not_reach_actions(clien
 
 
 @pytest.mark.asyncio
+async def test_lost_identity_returns_unauthorized_instead_of_an_operation_denial(client, services):
+    cas, book = services
+    await login(client)
+    cas.check.side_effect = Failure("forbidden")
+    expect(await client.post(CHAT, json={"text": "hello"}), 401, {"code": "invalid_credentials"})
+    cas.check.side_effect = None
+    expect(await client.get(PANEL), 401, {"code": "invalid_credentials"})
+    book.message.assert_not_awaited()
+
+
+@pytest.mark.asyncio
 async def test_introspection_failure_blocks_action_and_revocation_ends_access(client, services):
     cas, book = services
     await login(client)

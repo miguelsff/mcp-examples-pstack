@@ -325,6 +325,29 @@ async function scenarioStarts(browser) {
   assert.equal(answers[0], answers[1])
   console.log('PASS two isolated sessions: text and button reach the same charge')
   await lostCustomerReply(browser)
+  await deniedCustomerConsent(browser)
+}
+
+async function deniedCustomerConsent(browser) {
+  const page = await open(browser)
+  await fill(page)
+  await page.click('#sign-in')
+  await page.locator('.suggestion').first().click()
+  await page.waitForSelector('#accept:enabled')
+  const steps = [['Host', 'consent', 8, 'denied'], ['CAS', 'introspect', 2, 'ok'], ['CAS', 'consents', 3, 'denied']]
+  await page.route('**/api/chat/consent', route => route.fulfill({
+    status: 403, json: { code: 'forbidden' },
+    headers: { 'X-Request-Id': 'b'.repeat(32), 'X-Trace-Steps': JSON.stringify(steps) },
+  }))
+  await page.click('#accept')
+  await page.waitForSelector('#chat-error:visible, #login-form:visible')
+  assert(await page.isVisible('#workspace'))
+  assert.match(await page.innerText('#chat-error'), /No pudimos validar la autorización/)
+  assert.match(await page.innerText('#trace-end'), /CAS · Registrar consentimiento · Denegado/)
+  assert.equal(await page.locator('#trace-select option').count(), 2)
+  assert(await page.isHidden('#consent'))
+  await logout(page)
+  console.log('PASS rejected consent keeps the session and its trace')
 }
 
 async function lostCustomerReply(browser) {

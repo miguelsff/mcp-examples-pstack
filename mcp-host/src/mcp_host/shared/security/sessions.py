@@ -67,6 +67,7 @@ class Sessions:
             except Failure as error:
                 if error.status in (401, 403):
                     self._active.pop(session.key, None)
+                    raise Failure("invalid_credentials") from None
                 raise
             self.get(session.key)
             yield session.book
