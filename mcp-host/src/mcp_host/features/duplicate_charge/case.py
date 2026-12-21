@@ -1,12 +1,12 @@
 from dataclasses import dataclass, field
 from typing import Literal
 
-from mcp_host.features.duplicate_charge.review import Review
+from mcp_host.features.duplicate_charge.review import PendingSelection, Review
 from mcp_host.features.duplicate_charge.schemas import ClaimStatus, PublicMessage, PublicResult, Receipt
 
 Status = ClaimStatus | Literal[
     "no_candidates", "needs_amount", "proposed", "declined", "expired", "registering",
-    "registration_unknown", "summarized",
+    "registration_unknown", "summarized", "examples", "read_complete",
 ]
 
 
@@ -25,6 +25,7 @@ class Case:
     owner: str
     status: Status
     review: Review | None = None
+    pending: PendingSelection | None = None
     proposal_id: str | None = None
     expires_at: float = 0
     claim_id: str | None = None
@@ -64,6 +65,8 @@ class Case:
                 "Solo el asesor puede confirmar el extorno desde su panel."
             )
         return {
+            "examples": "Estoy en modo simulado. Elige uno de los ejemplos disponibles para empezar.",
+            "read_complete": "La consulta se completó correctamente.",
             "no_candidates": "No encontré dos cargos coincidentes.",
             "needs_amount": "Hay varios cargos posibles. ¿Cuál fue el importe de tu compra?",
             "declined": "No registramos el reclamo.",

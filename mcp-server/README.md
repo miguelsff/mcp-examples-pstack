@@ -13,7 +13,58 @@ uv run --offline --frozen python -m pytest -q
 
 Las pruebas generan claves temporales y sustituyen las dependencias HTTP con `httpx.MockTransport`. Comparan las entradas, salidas y anotaciones publicadas por FastMCP con los [contratos](../contracts/fraud/README.md). No requieren servicios activos.
 
-### Probar el servidor sin la demo
+## Instalar solo el Server
+
+Desde la raíz del repositorio, en Windows con Python 3.13 y uv 0.11.29, selecciona una instalación completa de Python. Así evitas que uv elija un intérprete integrado en otra aplicación. Prepara la caché antes de desconectarte:
+
+```powershell
+$env:UV_PYTHON = py -3.13 -c "import sys; print(sys.executable)"
+uv sync --locked --project mcp-server
+```
+
+Para repetir la [prueba del paquete](../tests/fraud/test_server_package.py) desde PowerShell o Bash:
+
+```sh
+uv run --offline --no-sync --project mcp-server python -m pytest -q -c mcp-server/pyproject.toml tests/fraud/test_server_package.py
+```
+
+La prueba construye una wheel e instala sus dependencias de ejecución en un entorno vacío fuera del repositorio. El cliente de prueba, el Gateway, CAS y el banco corren aparte con claves temporales y puertos locales. El proceso instalado no recibe `PYTHONPATH` ni credenciales de nube. Una llamada sin credenciales devuelve HTTP 401. Por el Gateway, `get_transactions` devuelve dos movimientos. La prueba cambia los productos autorizados en el simulador y reinicia solo el Server en otro directorio vacío. Una nueva conexión MCP con la misma identidad devuelve los cuatro movimientos de la nueva asignación.
+
+### Preparar la entrega manual en PowerShell
+
+Desde la raíz, genera el paquete y exporta las versiones de ejecución. Los dos YAML son ejemplos de configuración del ambiente, no forman parte de la wheel.
+
+```powershell
+$destino = Join-Path $env:TEMP ("mcp-" + [guid]::NewGuid())
+New-Item -ItemType Directory -Path "$destino/settings" -Force
+uv build --offline --wheel mcp-server --out-dir $destino
+uv export --offline --locked --project mcp-server --no-dev --no-emit-project --output-file "$destino/runtime.txt" --quiet
+Copy-Item mcp-server/config/application.yaml,mcp-server/config/application-local.yaml "$destino/settings"
+```
+
+Para instalar, basta con la wheel, `runtime.txt` y los YAML. En una máquina sin la caché preparada, instala con acceso al índice de paquetes, sin `--offline`. Ya no necesitas el repositorio.
+
+```powershell
+Set-Location $destino
+$env:UV_PYTHON = py -3.13 -c "import sys; print(sys.executable)"
+uv venv --offline .venv
+$python = ".venv/Scripts/python.exe"
+uv pip sync --offline --python $python runtime.txt
+uv pip install --offline --python $python (Get-Item *.whl).FullName
+uv pip check --offline --python $python
+```
+
+Prepara las [credenciales del Server](#iniciar-el-servidor) por separado en el proceso. Usa una ruta absoluta para la clave pública. Configura CAS y las API en `settings/application-local.yaml` o mediante `SERVER_SECURITY__CAS_URL` y `SERVER_CLIENTS__BANK_URL`, `SERVER_CLIENTS__PAYMENT_URL` y `SERVER_CLIENTS__NOTIFICATION_URL`. En este perfil todos los destinos deben ser de loopback. Conserva el proveedor local Ollama del YAML: la consulta no lo invoca. El proveedor `mock` en memoria solo existe en el entorno de desarrollo.
+
+```powershell
+$env:SERVER_CONFIG_DIR = (Resolve-Path settings).Path
+$env:APP_PROFILE = "local"
+& $python -I -m mcp_server.server
+```
+
+Conecta el cliente al Gateway configurado para este Server. Esta prueba acredita instalación y consulta locales, no disponibilidad de un proveedor real ni despliegue corporativo.
+
+## Probar el servidor sin la demo
 
 Desde la raíz del repositorio, con el entorno Python del servidor activo, ejecuta `python -m pytest tests/architecture -q`.
 
@@ -49,7 +100,8 @@ El perfil `test` usa `mock`. En `local`, quita `SERVER_LLM__PROVIDER` para usar 
 
 ## Efectos de las herramientas
 
-- `get_transactions`, `detect_duplicates`, `verify_payment` y `summarize_case` consultan o analizan datos. La ventana de detección incluye los 60 segundos. Sin respuesta del procesador, la verificación queda inconclusa.
+- `get_transactions`, `detect_duplicates`, `verify_payment` y `summarize_case` consultan o analizan datos. La ventana de detección incluye los 60 segundos.
+- `verify_payment` comprueba la titularidad de ambos cargos. Si el procesador indica que falta evidencia, devuelve `inconclusive`. Si no responde o su respuesta es inválida, devuelve `isError: true` sin reintentar. Configura `clients.payment_timeout_seconds` o `SERVER_CLIENTS__PAYMENT_TIMEOUT_SECONDS` para usar un límite distinto de `clients.timeout_seconds`.
 - `create_claim` exige la referencia privada de consentimiento para el par de movimientos.
 - `reverse_transaction` solo recibe `claim_id`. Si se pierde la respuesta o la confirmación ya se usó, consulta la constancia bancaria con permiso de lectura. No reenvía el extorno automáticamente.
 - `notify_customer` obtiene del banco el destinatario y la plantilla. Ante un envío incierto, consulta ese intento por su identificador. Si la consulta tampoco lo aclara, devuelve `outcome_unknown` sin reenviar.

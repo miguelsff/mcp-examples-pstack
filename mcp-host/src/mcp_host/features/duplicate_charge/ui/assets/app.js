@@ -2,6 +2,7 @@ import { request, nonempty, publicReply } from "./api.js";
 import { resetChat, addMessage, setTyping } from "./chat.js";
 import { renderAdvisor, canConfirm } from "./advisor.js";
 import { tracePanel } from "./traces.js";
+import { renderExamples } from "./scenarios.js";
 
 const byId = (id) => document.getElementById(id);
 const login = byId("login");
@@ -17,7 +18,7 @@ const sessionLabel = byId("session-label");
 const chatForm = byId("chat-form");
 const message = byId("message");
 const send = byId("send");
-const example = byId("example");
+const examples = byId("examples");
 const consent = byId("consent");
 const accept = byId("accept");
 const decline = byId("decline");
@@ -29,7 +30,6 @@ const traces = tracePanel(byId("traces"));
 
 const sessionDuration = 15 * 60 * 1000;
 const sessionPath = "session";
-const exampleText = "Me cobraron dos veces por una compra. ¿Pueden revisarlo?";
 const sessionEnded = "Tu sesión terminó. Vuelve a iniciar sesión.";
 const readError = "No pudimos actualizar el panel. Intenta actualizarlo de nuevo.";
 
@@ -75,8 +75,8 @@ function setPasswordVisible(visible) {
 function paint(current) {
   const busy = Boolean(current?.busy);
   const proposal = Boolean(current?.proposalId);
-  example.hidden = !current || current.started;
-  example.disabled = !current || busy;
+  examples.hidden = !current || current.started || !examples.childElementCount;
+  for (const button of examples.children) button.disabled = busy;
   consent.hidden = !proposal;
   accept.disabled = decline.disabled = !proposal || busy;
   message.disabled = send.disabled = !current || busy || proposal;
@@ -110,6 +110,7 @@ function closeSession({ reason = "", revoke = false, focus = true } = {}) {
   chatError.textContent = advisorError.textContent = "";
   setTyping(false);
   resetChat();
+  examples.replaceChildren();
   paint();
   workspace.hidden = true;
   login.hidden = false;
@@ -203,6 +204,10 @@ async function writeChat(current, path, body, customerText, usedProposal) {
     if (!active(current)) return;
     setTyping(false);
     showPublic(current, reply, true);
+    if (reply.examples) {
+      current.started = false;
+      renderExamples(examples, reply.examples, sendMessage);
+    }
     await readPanel(current);
   } catch (error) {
     if (authFailure(current, error)) return;
@@ -330,6 +335,17 @@ loginForm.addEventListener("submit", async (event) => {
     paint(session);
     const focusTarget = matchMedia("(max-width: 800px)").matches ? byId("conversation") : message;
     focusTarget.focus({ preventScroll: true });
+    const current = session;
+    try {
+      const data = await call(current, "chat/examples");
+      if (!active(current) || current.started) return;
+      renderExamples(examples, data.messages, sendMessage);
+      paint(current);
+    } catch (error) {
+      if (!authFailure(current, error) && !current.started) {
+        chatError.textContent = "No pudimos cargar los ejemplos de conversación.";
+      }
+    }
   } catch (error) {
     if (loginRequest !== controller) return;
     loginError.textContent = error.status === 401
@@ -358,7 +374,6 @@ message.addEventListener("keydown", (event) => {
   event.preventDefault();
   chatForm.requestSubmit();
 });
-example.addEventListener("click", () => sendMessage(exampleText));
 accept.addEventListener("click", () => choose(true));
 decline.addEventListener("click", () => choose(false));
 refresh.addEventListener("click", () => {

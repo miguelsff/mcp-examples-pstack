@@ -7,9 +7,16 @@ from mcp_host.features.duplicate_charge.schemas import (
     Candidate, Candidates, Summary, Transaction, Transactions, Verification, invoke,
 )
 from mcp_host.shared.errors import Failure
+from mcp_host.shared.llm.scenarios import Scenario
 
 # MCP carries only the opaque card ID. These labels belong to the local demo.
 _MASKS = {"CARD-0001": "•••• 4521", "CARD-0002": "•••• 6184"}
+
+
+@dataclass(frozen=True, repr=False)
+class PendingSelection:
+    movements: Transactions
+    found: Candidates
 
 
 @dataclass(frozen=True)
@@ -79,31 +86,51 @@ def select(
     return matches
 
 
+async def initial_reads(scenario: Scenario, tools) -> dict[str, dict]:
+    if any(step.name in {"verify_payment", "summarize_case"} or not tools.allows_read(step.name)
+           for step in scenario.tools):
+        raise Failure("forbidden")
+    results: dict[str, dict] = {}
+    for step in scenario.tools:
+        if (step.name == "detect_duplicates"
+                and step.arguments.get("transactions") != "${get_transactions.transactions}"):
+            raise Failure("upstream_unavailable")
+        results[step.name] = await tools.read(step.name, step.resolve(results))
+    return results
+
+
 async def investigate(
-    agent: Agent, tools, text: str,
-) -> Review | Literal["no_candidates", "needs_amount"]:
-    action = await agent.propose(Stage.START)
-    movements = await invoke(tools, action, {}, Transactions)
-    action = await agent.propose(Stage.TRANSACTIONS_LOADED)
-    found = await invoke(tools, action, movements.model_dump(), Candidates)
+    agent: Agent, tools, text: str, start: Scenario | PendingSelection | None,
+) -> Review | PendingSelection | Literal["no_candidates", "read_complete"]:
+    if isinstance(start, PendingSelection):
+        movements, found = start.movements, start.found
+    elif start is None:
+        action = await agent.propose(Stage.START)
+        movements = await invoke(tools, action, {}, Transactions)
+        action = await agent.propose(Stage.TRANSACTIONS_LOADED)
+        found = await invoke(tools, action, movements.model_dump(), Candidates)
+    else:
+        results = await initial_reads(start, tools)
+        if "detect_duplicates" not in results:
+            return "read_complete"
+        try:
+            movements = Transactions.model_validate(results["get_transactions"])
+            found = Candidates.model_validate(results["detect_duplicates"])
+        except (KeyError, ValueError):
+            raise Failure("upstream_unavailable") from None
     if not found.candidates:
         return "no_candidates"
     matches = select(text, movements, found.candidates)
     if len(matches) != 1:
-        return "needs_amount"
+        return PendingSelection(movements, found)
     candidate, original, charge = matches[0]
     args = {"pair": candidate.pair.model_dump()}
     action = await agent.propose(Stage.PAIR_SELECTED)
-    try:
-        evidence = await invoke(tools, action, args, Verification)
-    except Failure as error:
-        if error.code != "upstream_unavailable":
-            raise
-        evidence = Verification(verdict="inconclusive")
-    if evidence.verdict != "inconclusive" and evidence.verification_id:
+    evidence = await invoke(tools, action, args, Verification)
+    if evidence.verification_id:
         args = {**args, "verification_id": evidence.verification_id}
-    else:
-        evidence = Verification(verdict="inconclusive")
+    elif evidence.verdict != "inconclusive":
+        raise Failure("upstream_unavailable")
     action = await agent.propose(Stage.PAYMENT_CHECKED)
     report = await invoke(tools, action, args, Summary)
     return Review(candidate, original, charge, evidence, report)

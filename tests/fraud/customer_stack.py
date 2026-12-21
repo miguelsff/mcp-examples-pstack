@@ -24,7 +24,6 @@ from mcp_gateway.main import create_app as create_gateway
 from mcp_host.settings import McpSettings
 from mcp_host.shared.mcp_client.client import Gateway
 from mcp_host.shared.security.cas import CAS
-from mcp_server.server import create_app as create_server
 
 
 @asynccontextmanager
@@ -53,13 +52,18 @@ class Customers:
         self.gateway = gateway
         self.cas = CAS(http, mocks + "/cas", os.environ["FRAUD_HOST_MOCKS_TOKEN"])
         self.host = Gateway(
-            McpSettings(gateway_url=gateway, timeout_seconds=5),
+            McpSettings(
+                gateway_url=gateway, timeout_seconds=5, scenario_reads=("get_transactions", "detect_duplicates"),
+            ),
             os.environ["FRAUD_HOST_GATEWAY_TOKEN"],
         )
         self.passwords = passwords
         self.requests = []
         self.bank_reads = []
         self.received = []
+        self.calls = []
+        self.payment_pairs = []
+        self.foundry_requests = []
         self.overrides = {}
         self.delay = {}
         self.products = {"CUS-0001": {"CARD-0001"}, "CUS-0002": {"CARD-0002"}}
@@ -70,7 +74,16 @@ class Customers:
     async def observe(self, request, call_next):
         self.received.append((request.url.path, request.headers.get("X-Request-Id")))
         path = request.url.path
-        if path in ("/cas/exchange/mcp", "/cas/context", "/cas/exchange", "/bank/transactions"):
+        if path == "/opa/decision":
+            decision = await request.json()
+            if decision["action"] == "call":
+                self.calls.append(decision["tool"])
+        if path == "/payments/verify" and path not in self.delay:
+            self.payment_pairs.append((await request.json())["pair"])
+        if path == "/foundry/scenarios":
+            self.foundry_requests.append((request.method, request.url.query, len(await request.body())))
+            assert not {"authorization", "cookie", "x-service-authorization"} & set(request.headers)
+        if path in ("/cas/exchange/mcp", "/cas/context", "/cas/exchange", "/bank/transactions", "/payments/verify"):
             token = request.headers["authorization"].removeprefix("Bearer ")
             claims = jwt.decode(token, options={"verify_signature": False})
             self.requests.append((path, claims["sub"], claims["aud"], claims["scope"]))
@@ -86,6 +99,16 @@ class Customers:
 
 @pytest_asyncio.fixture
 async def customers(tmp_path, monkeypatch, request, bank_entries):
+    from mcp_server.server import create_app as create_server
+
+    overrides = getattr(request, "param", {})
+    async with customer_services(tmp_path, monkeypatch, bank_entries, overrides) as (stack, server):
+        async with serve(create_server(), server):
+            yield stack
+
+
+@asynccontextmanager
+async def customer_services(tmp_path, monkeypatch, bank_entries=None, overrides=None):
     for key in tuple(os.environ):
         if key.startswith(("SERVER_", "GATEWAY_", "FRAUD_")) or key == "OPA_POLICY_FILE":
             monkeypatch.delenv(key)
@@ -109,16 +132,41 @@ async def customers(tmp_path, monkeypatch, request, bank_entries):
             monkeypatch.setenv(name, value)
         for link in ("HOST_MOCKS", "GATEWAY_MOCKS", "HOST_GATEWAY", "SERVER_MOCKS", "GATEWAY_SERVER"):
             monkeypatch.setenv(f"FRAUD_{link}_TOKEN", token_urlsafe())
-        for name, value in getattr(request, "param", {}).items():
+        for name, value in (overrides or {}).items():
             monkeypatch.setenv(name, value)
 
         async with httpx.AsyncClient(trust_env=False) as http:
             stack = Customers(http, mocks, audience, passwords)
             services = create_mocks(ledger=Ledger(products=stack.products, entries=bank_entries))
             services.middleware("http")(stack.observe)
-            async with (
-                serve(services, backend),
-                serve(create_server(), server),
-                serve(create_gateway(), gateway),
-            ):
-                yield stack
+            async with serve(services, backend), serve(create_gateway(), gateway):
+                yield stack, server
+
+
+@pytest_asyncio.fixture
+async def chat(customers, monkeypatch):
+    from mcp_host.main import create_app
+
+    origin = "http://127.0.0.1:8000"
+    for key in tuple(os.environ):
+        if key.startswith("HOST_"):
+            monkeypatch.delenv(key)
+    monkeypatch.setenv("HOST_SECURITY__CAS_URL", customers.mocks + "/cas")
+    monkeypatch.setenv("HOST_MCP__GATEWAY_URL", customers.gateway)
+    monkeypatch.setenv("HOST_LLM__MOCK_URL", customers.mocks + "/foundry")
+    app = create_app()
+
+    @asynccontextmanager
+    async def session(username="cliente-a"):
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url=origin, headers={"Origin": origin},
+        ) as client:
+            login = await client.post("/api/session", json={
+                "username": username, "password": customers.passwords[username],
+            })
+            login.raise_for_status()
+            client.headers["X-CSRF-Token"] = login.json()["csrf_token"]
+            yield client
+
+    async with app.router.lifespan_context(app):
+        yield session

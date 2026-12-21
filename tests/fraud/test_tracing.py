@@ -4,38 +4,15 @@ import json
 import logging
 import os
 import re
-from contextlib import asynccontextmanager
 from pathlib import Path
 
-import httpx
 import pytest
 from fastapi.responses import JSONResponse
 
 from customer_stack import customers as customers
-from mcp_host.main import create_app
-from mcp_host.settings import load_settings
+from customer_stack import chat as chat
 
 pytestmark = pytest.mark.asyncio
-
-
-@asynccontextmanager
-async def chat(customers, name="cliente-a"):
-    settings = load_settings()
-    settings.security.cas_url = customers.mocks + "/cas"
-    settings.mcp.gateway_url = customers.gateway
-    origin = f"http://{settings.http.host}:{settings.http.port}"
-    app = create_app(settings)
-    async with (
-        app.router.lifespan_context(app),
-        httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=origin,
-                          headers={"Origin": origin}) as client,
-    ):
-        session = await client.post("/api/session", json={
-            "username": name, "password": customers.passwords[name],
-        })
-        session.raise_for_status()
-        client.headers["X-CSRF-Token"] = session.json()["csrf_token"]
-        yield client
 
 
 async def query(client):
@@ -46,7 +23,7 @@ def steps(response):
     return json.loads(response.headers["X-Trace-Steps"])
 
 
-async def test_opa_denial_ends_at_gateway_before_execution(customers, tmp_path, monkeypatch):
+async def test_opa_denial_ends_at_gateway_before_execution(chat, customers, tmp_path, monkeypatch):
     # Permitir descubrimiento y exigir un recurso ausente solo en la invocación.
     policy = tmp_path / "access.yaml"
     policy.write_text("""tools:
@@ -56,12 +33,18 @@ async def test_opa_denial_ends_at_gateway_before_execution(customers, tmp_path, 
     environments: [test]
     scope: transactions:read
     resource: pair
+  detect_duplicates:
+    roles: [customer_claims]
+    applications: [host]
+    environments: [test]
+    scope: transactions:read
 """, encoding="utf-8")
     monkeypatch.setenv("OPA_POLICY_FILE", str(policy))
-    async with chat(customers) as client:
+    async with chat() as client:
         customers.requests.clear()
         denied = await query(client)
     assert denied.status_code == 403 and denied.json() == {"code": "forbidden"}
+    assert customers.calls == ["get_transactions"]
     assert customers.requests == []
     route = steps(denied)
     assert route[-2][:2] == ["OPA", "call"]
@@ -71,8 +54,8 @@ async def test_opa_denial_ends_at_gateway_before_execution(customers, tmp_path, 
     assert not any(c == "Bank" for c, *_ in route)
 
 
-async def test_each_authorized_read_has_an_observed_service_call(customers):
-    async with chat(customers) as client:
+async def test_each_authorized_read_has_an_observed_service_call(chat, customers):
+    async with chat() as client:
         customers.requests.clear()
         response = await query(client)
     response.raise_for_status()
@@ -81,6 +64,8 @@ async def test_each_authorized_read_has_an_observed_service_call(customers):
     assert all(result in {"ok", "hidden"} and 0 <= duration < 30000
                for _, _, duration, result in route)
     operations = [(component, op) for component, op, *_ in route]
+    assert operations.count(("Foundry", "scenarios")) == len(customers.foundry_requests) == 1
+    assert operations.count(("Payments", "verify")) == len(customers.payment_pairs) > 0
     assert ("Gateway", "tools/list") in operations
     assert ("Server", "tools/list") in operations
     start = operations.index(("Gateway", "authorize get_transactions"))
@@ -97,8 +82,8 @@ async def test_each_authorized_read_has_an_observed_service_call(customers):
     assert operations[-1] == ("Server", "execute summarize_case")
 
 
-async def test_ownership_denial_ends_at_server_after_gateway_allows_call(customers):
-    async with chat(customers) as client:
+async def test_ownership_denial_ends_at_server_after_gateway_allows_call(chat, customers):
+    async with chat() as client:
         customers.products["CUS-0001"].clear()
         customers.requests.clear()
         response = await query(client)
@@ -112,10 +97,10 @@ async def test_ownership_denial_ends_at_server_after_gateway_allows_call(custome
     assert not any(op.startswith("execute") for _, op, *_ in route)
 
 
-async def test_simultaneous_chats_are_correlated_in_panel_logs_and_services(customers, caplog):
+async def test_simultaneous_chats_are_correlated_in_panel_logs_and_services(chat, customers, caplog):
     caplog.set_level(logging.INFO)
     customers.delay["/cas/context"] = .05
-    async with chat(customers) as a, chat(customers, "cliente-b") as b:
+    async with chat() as a, chat("cliente-b") as b:
         customers.products["CUS-0002"].clear()
         customers.received.clear()
         ok, denied = await asyncio.gather(query(a), query(b))
@@ -136,11 +121,11 @@ async def test_simultaneous_chats_are_correlated_in_panel_logs_and_services(cust
     assert not any(c == "Bank" for c, *_ in steps(denied))
 
 
-async def test_each_process_logs_only_safe_metadata_even_on_failures(customers, caplog):
+async def test_each_process_logs_only_safe_metadata_even_on_failures(chat, customers, caplog):
     caplog.set_level(logging.INFO)
     prompt = (Path(__file__).resolve().parents[2] /
               "mcp-server/src/mcp_server/features/summarize_case/prompt.md").read_text("utf-8").strip()
-    async with chat(customers) as client:
+    async with chat() as client:
         client.headers["X-Request-Id"] = "SENSITIVE-INPUT"
         ok = await query(client)
         ok.raise_for_status()
@@ -166,9 +151,9 @@ async def test_each_process_logs_only_safe_metadata_even_on_failures(customers, 
         assert {"mcp_host", "mcp_gateway", "mcp_server", "simulators"} <= emitters
 
 
-async def test_unavailable_policy_is_not_shown_as_a_permission_denial(customers):
+async def test_unavailable_policy_is_not_shown_as_a_permission_denial(chat, customers):
     customers.overrides["/opa/decision"] = JSONResponse({"private": "OPA-SECRET"}, status_code=503)
-    async with chat(customers) as client:
+    async with chat() as client:
         response = await query(client)
     assert response.status_code == 503
     route = steps(response)
@@ -178,9 +163,9 @@ async def test_unavailable_policy_is_not_shown_as_a_permission_denial(customers)
     assert not customers.bank_reads
 
 
-async def test_hidden_tool_stops_in_host_without_a_gateway_call(customers):
+async def test_hidden_tool_stops_in_host_without_a_gateway_call(chat, customers):
     customers.overrides["/opa/decision"] = JSONResponse({"allow": False})
-    async with chat(customers) as client:
+    async with chat() as client:
         response = await query(client)
     assert response.status_code == 403
     route = steps(response)
@@ -189,8 +174,8 @@ async def test_hidden_tool_stops_in_host_without_a_gateway_call(customers):
     assert not customers.bank_reads
 
 
-async def test_stale_consent_ends_at_the_host_rejection_after_valid_session(customers):
-    async with chat(customers) as client:
+async def test_stale_consent_ends_at_the_host_rejection_after_valid_session(chat, customers):
+    async with chat() as client:
         proposal = (await query(client)).json()
         body = {key: proposal[key] for key in ("proposal_id", "conversation_id")}
         cancel = await client.post("/api/chat/consent", json={**body, "accepted": False})
@@ -206,10 +191,10 @@ async def test_stale_consent_ends_at_the_host_rejection_after_valid_session(cust
 
 
 @pytest.mark.parametrize("customers", [{"GATEWAY_PROXY__TIMEOUT_SECONDS": "0.3"}], indirect=True)
-async def test_proxy_timeout_keeps_authorization_and_ends_at_failed_forward(customers, caplog):
+async def test_proxy_timeout_keeps_authorization_and_ends_at_failed_forward(chat, customers, caplog):
     caplog.set_level(logging.INFO)
     customers.delay["/cas/context"] = .8
-    async with chat(customers) as client:
+    async with chat() as client:
         failed = await query(client)
     assert failed.status_code == 503
     assert failed.json() == {"code": "upstream_unavailable"}
@@ -223,9 +208,9 @@ async def test_proxy_timeout_keeps_authorization_and_ends_at_failed_forward(cust
                and "operation=forward result=error" in entry.getMessage() for entry in caplog.records)
 
 
-async def test_bank_rejection_is_not_a_technical_failure(customers):
+async def test_bank_rejection_is_not_a_technical_failure(chat, customers):
     customers.overrides["/bank/transactions"] = JSONResponse({"code": "invalid_input"}, status_code=422)
-    async with chat(customers) as client:
+    async with chat() as client:
         response = await query(client)
     assert response.status_code == 422 and response.json() == {"code": "invalid_input"}
     assert [(c, op, result) for c, op, _, result in steps(response)[-2:]] == [

@@ -100,6 +100,15 @@ async def test_login_chat_private_routes_and_revocation(client, services):
 
 
 @pytest.mark.asyncio
+async def test_examples_require_an_active_session(client, services):
+    _, book = services
+    book.agent.scenarios.return_value = None
+    expect(await client.get("/api/chat/examples"), 401, {"code": "invalid_credentials"})
+    await login(client)
+    expect(await client.get("/api/chat/examples"), 200, {"messages": []})
+
+
+@pytest.mark.asyncio
 async def test_public_routes_keep_only_public_fields(client, services):
     _, book = services
     await login(client)

@@ -92,7 +92,7 @@ def _start(stack, directory, app, args, reservation, env):
 
 
 @contextmanager
-def isolated_stack(*, opa_outage=False, customers=None):
+def isolated_stack(*, opa_outage=False, customers=None, scenarios=None):
     with tempfile.TemporaryDirectory(prefix="mcp-test-") as tmp, ExitStack() as stack:
         directory = Path(tmp)
         private_key, public_key = _write_test_keys(directory)
@@ -127,6 +127,8 @@ def isolated_stack(*, opa_outage=False, customers=None):
             {"FRAUD_ADVISOR_PASSWORD": password} if customers is None else
             {"FRAUD_CUSTOMER_A_PASSWORD": customers[0], "FRAUD_CUSTOMER_B_PASSWORD": customers[1]}
         )
+        if scenarios is not None:
+            credentials["FRAUD_SCENARIOS_FILE"] = str(scenarios)
         _start(stack, directory, "mocks", ["main.py"], sockets[0], environment(
             "HOST_MOCKS", "GATEWAY_MOCKS", "SERVER_MOCKS",
             FRAUD_MOCKS_PORT=mock_port, FRAUD_PRIVATE_KEY_FILE=private_key,

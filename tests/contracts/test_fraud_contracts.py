@@ -184,7 +184,9 @@ def test_verdict_examples_match_claim_states_and_reversal():
 def test_http_matrix_preserves_private_consent_and_confirmation():
     web = {(route["method"], route["path"]): route for route in HTTP["web"]}
     services = {(route["method"], route["path"]): route for route in HTTP["services"]}
-    assert len(web) == len(HTTP["web"]) == 9
+    assert len(web) == len(HTTP["web"]) == 10
+    assert web["GET", "/api/chat/examples"]["auth"] == ["session"]
+    assert services["GET", "/foundry/scenarios"]["callers"] == ["host"]
     assert len(services) == len(HTTP["services"])
     assert all(route["callers"] == ["browser"] for route in web.values())
     assert all("browser" not in route["callers"] for route in services.values())

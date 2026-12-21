@@ -11,6 +11,7 @@ ASSETS = {
     "chat.js": "text/javascript",
     "traces.js": "text/javascript",
     "traces.css": "text/css",
+    "scenarios.js": "text/javascript",
     "advisor.js": "text/javascript",
     "styles.css": "text/css",
     "mark.svg": "image/svg+xml",

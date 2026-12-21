@@ -139,11 +139,17 @@ def create_app(*, advisor: str = "A01", security_only: bool = False,
         return app
 
     import payments
+    from foundry import load_scenarios
     from bank import Ledger, Transaction
     from messages import Messages, Notification
 
     bank = ledger if ledger is not None else Ledger()
     messages = Messages()
+    scenarios = load_scenarios()
+
+    @app.get("/foundry/scenarios")
+    def conversation_scenarios(query: Annotated[Input, Query()]):
+        return scenarios
 
     @app.post("/cas/context")
     def security_context(request: Request, data: Introspection):
@@ -208,7 +214,10 @@ def create_app(*, advisor: str = "A01", security_only: bool = False,
     def verify(request: Request, data: Verification):
         with access(request, scope="payments:verify") as (token, session):
             require(token.pair == data.pair and bank.owns(session.account, data.pair))
-            return payments.verify(data.pair).result()
+            evidence = payments.verify(data.pair)
+            if evidence is None:
+                raise Failure("upstream_unavailable", 503)
+            return evidence.result()
 
     @app.post("/bank/claims")
     def register(request: Request, data: Registration):

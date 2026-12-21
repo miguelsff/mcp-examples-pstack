@@ -63,6 +63,7 @@ class SecuritySettings(_Section):
 class McpSettings(_Section):
     gateway_url: Endpoint
     timeout_seconds: Seconds
+    scenario_reads: tuple[NonBlank, ...] = ()
 
 
 class OllamaSettings(_Section):
@@ -77,6 +78,7 @@ class FoundrySettings(_Section):
 
 class LlmSettings(_Section):
     provider: Literal["mock", "ollama", "foundry"]
+    mock_url: Endpoint | None = None
     temperature: Annotated[float, Field(ge=0, allow_inf_nan=False), BeforeValidator(_reject_boolean)]
     ollama: OllamaSettings | None = None
     foundry: FoundrySettings | None = None
@@ -153,6 +155,10 @@ class Settings(BaseSettings):
         }
         if provider not in allowed_providers[self.profile]:
             raise ValueError(f"llm.provider is incompatible with the {self.profile} profile")
+        if provider == "mock":
+            if self.llm.mock_url is None:
+                raise ValueError("llm.mock_url is required")
+            endpoints["llm.mock_url"] = self.llm.mock_url
         if provider == "ollama" and self.llm.ollama is None:
             raise ValueError("llm.ollama requires base_url and model")
         if provider == "foundry" and self.llm.foundry is None:

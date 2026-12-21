@@ -37,6 +37,12 @@
       ]
     },
     {
+      "method": "GET",
+      "path": "/api/chat/examples",
+      "auth": ["session"],
+      "callers": ["browser"]
+    },
+    {
       "method": "POST",
       "path": "/api/chat/messages",
       "auth": [
@@ -155,7 +161,7 @@
         "delegatedScopes": [
           "payments:verify"
         ],
-        "check": "Ambos cargos pertenecen a la atención.",
+        "check": "La API de contexto acredita ambos cargos del cliente antes del canje para pagos.",
         "exchangeRequired": [
           "pair"
         ]
@@ -244,6 +250,12 @@
     }
   },
   "services": [
+    {
+      "method": "GET",
+      "path": "/foundry/scenarios",
+      "auth": [],
+      "callers": ["host"]
+    },
     {
       "method": "POST",
       "path": "/cas/login",
@@ -574,7 +586,7 @@
       "mcp": {
         "toolError": true
       },
-      "message": "Dependencia de la herramienta no disponible. Una verificación de pagos sin respuesta se trata como inconclusa."
+      "message": "Dependencia de la herramienta no disponible o respuesta inválida. La verificación fallida no devuelve un veredicto."
     },
     {
       "code": "outcome_unknown",

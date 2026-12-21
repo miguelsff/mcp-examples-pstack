@@ -5,8 +5,12 @@ from time import perf_counter
 import httpx
 from fastmcp import Client
 from fastmcp.client.transports import StreamableHttpTransport
+from jsonschema import Draft202012Validator
+from jsonschema.exceptions import SchemaError
 from mcp.shared.exceptions import McpError
 from mcp.types import CONNECTION_CLOSED
+from referencing import Registry
+from referencing.exceptions import Unresolvable
 
 from mcp_host.settings import McpSettings
 from mcp_host.shared.errors import Failure, LostConfirmationReply
@@ -22,11 +26,28 @@ _WRITES = {"create_claim", "reverse_transaction", "notify_customer"}
 _TOOL_ERRORS = {"consent_required", "claim_not_reversible", "upstream_unavailable", "outcome_unknown"}
 
 
+def _validate(schema: dict | None, value: dict) -> None:
+    if schema is None:
+        raise Failure("upstream_unavailable")
+    try:
+        Draft202012Validator.check_schema(schema)
+        # Los esquemas publicados por el Gateway solo pueden usar referencias locales.
+        validator = Draft202012Validator(
+            schema, registry=Registry(), format_checker=Draft202012Validator.FORMAT_CHECKER,
+        )
+        if not validator.is_valid(value):
+            raise Failure("upstream_unavailable")
+    except (SchemaError, Unresolvable, TypeError, ValueError, RecursionError):
+        raise Failure("upstream_unavailable") from None
+
+
 class _Tools:
-    def __init__(self, names: set[str], consent: str | None):
+    def __init__(self, names: set[str], consent: str | None, reads: tuple[str, ...]):
         self._stack = AsyncExitStack()
-        self._names = names.copy()
+        self._reads = set(reads) - _WRITES
+        self._names = names | self._reads
         self._consent = consent
+        self._catalog = {}
         self._denial = None
 
     async def _before(self, request: httpx.Request):
@@ -43,7 +64,7 @@ class _Tools:
         # The MCP transport may surface an HTTP denial as a closed stream.
         if response.request.method != "POST":
             return
-        collect(response, _ORDINARY | _WRITES)
+        collect(response, _ORDINARY | _WRITES | self._reads)
         if response.status_code == 401:
             self._denial = "invalid_credentials"
         elif response.status_code == 403:
@@ -65,6 +86,7 @@ class _Tools:
             names = {t.name for t in catalog}
             if len(catalog) == len(names) and names <= self._names:
                 self._names = names
+                self._catalog = {tool.name: tool for tool in catalog}
                 return
         except Exception:
             raise Failure(self._denial or "upstream_unavailable") from None
@@ -72,6 +94,7 @@ class _Tools:
 
     async def close(self) -> None:
         self._names.clear()
+        self._catalog.clear()
         self._consent = None
         self._peer = None
         # A failing session task may raise again on exit. Preserve the call outcome.
@@ -80,6 +103,24 @@ class _Tools:
 
     def allows(self, name: str) -> bool:
         return name in self._names
+
+    def allows_read(self, name: str) -> bool:
+        start = perf_counter()
+        if name in self._reads and self.allows(name):
+            annotations = self._catalog[name].annotations
+            if annotations is not None and annotations.readOnlyHint is True:
+                return True
+        denied("catalog", start)
+        return False
+
+    async def read(self, name: str, arguments: dict) -> dict:
+        if not self.allows_read(name):
+            raise Failure("forbidden")
+        tool = self._catalog[name]
+        _validate(tool.inputSchema, arguments)
+        result = await self.call(name, arguments)
+        _validate(tool.outputSchema, result)
+        return result
 
     async def call(self, name: str, arguments: dict) -> dict:
         start = perf_counter()
@@ -129,7 +170,10 @@ class Gateway:
     ):
         if confirmation is not None and (not confirmation or consent is not None):
             raise Failure("forbidden")
-        tools = _Tools({"reverse_transaction"} if confirmation else _ORDINARY, consent)
+        tools = _Tools(
+            {"reverse_transaction"} if confirmation else _ORDINARY, consent,
+            () if confirmation else self._settings.scenario_reads,
+        )
         headers = {
             "X-Service-Authorization": self._service,
             "Authorization": f"Bearer {confirmation or identity.bearer}",

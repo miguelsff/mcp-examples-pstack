@@ -24,7 +24,8 @@ async def sign_in(browser, username, password, customer):
 @pytest.mark.asyncio
 async def test_customer_chat_uses_the_signed_in_profile_not_the_message():
     first, second = token_urlsafe(), token_urlsafe()
-    with host_stack(customers=(first, second)) as (origin, *_):
+    scenarios = Path(__file__).with_name("customer_phrases.yaml")
+    with host_stack(customers=(first, second), scenarios=scenarios) as (origin, *_):
         def browser():
             return httpx.AsyncClient(base_url=origin, headers={"Origin": origin}, trust_env=False, timeout=20)
 
