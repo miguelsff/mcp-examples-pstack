@@ -18,4 +18,4 @@ def select_provider(settings: LlmSettings, http: httpx.AsyncClient, prompt: str)
         return FoundryClient(
             settings.foundry, http, settings.timeout_seconds, prompt, service_token(settings.foundry),
         )
-    raise ValueError("summarize_case: llm.provider no disponible")
+    raise ValueError("llm.provider no disponible")

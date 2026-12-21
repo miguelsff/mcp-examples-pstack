@@ -10,6 +10,7 @@ import yaml
 from customer_stack import ROOT
 from mcp_host.features.duplicate_charge.agent import Stage, build_agent
 from mcp_host.settings import load_settings as host_settings
+from mcp_server.registry import build_catalog
 from mcp_server.settings import load_settings as server_settings
 from mcp_server.shared.llm.factory import select_provider
 
@@ -62,6 +63,20 @@ def test_bad_server_destination_identifies_the_affected_tool(connected, monkeypa
     monkeypatch.setenv("SERVER_LLM__FOUNDRY__ENDPOINT", "https://model.example.test/wrong")
     with pytest.raises(ValueError, match="summarize_case.*llm.foundry.endpoint.*Azure"):
         server_settings()
+
+
+@pytest.mark.asyncio
+async def test_each_consumer_stops_at_startup_without_its_own_credential(connected, monkeypatch):
+    change_destination(connected / "server")
+    change_destination(connected / "host")
+    async with httpx.AsyncClient(transport=httpx.MockTransport(lambda _: pytest.fail("Network call"))) as http:
+        monkeypatch.delenv("SERVER_FOUNDRY_ACCESS_TOKEN")
+        with pytest.raises(ValueError, match="summarize_case.*SERVER_FOUNDRY_ACCESS_TOKEN"):
+            build_catalog(server_settings(), http)
+        monkeypatch.setenv("SERVER_FOUNDRY_ACCESS_TOKEN", "test-only-server")
+        monkeypatch.delenv("HOST_FOUNDRY_ACCESS_TOKEN")
+        with pytest.raises(ValueError, match="HOST_FOUNDRY_ACCESS_TOKEN"):
+            build_agent(host_settings().llm, http)
 
 
 @pytest.mark.asyncio

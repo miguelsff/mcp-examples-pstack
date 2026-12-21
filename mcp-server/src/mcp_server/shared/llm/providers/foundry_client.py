@@ -17,7 +17,7 @@ def service_token(config: FoundrySettings) -> str | None:
         return None
     token = os.environ.get("SERVER_FOUNDRY_ACCESS_TOKEN", "")
     if config.endpoint.scheme != "https" or not re.fullmatch(r"[A-Za-z0-9._~+/-]+=*", token):
-        raise ValueError("summarize_case: llm.provider=foundry requires HTTPS and SERVER_FOUNDRY_ACCESS_TOKEN")
+        raise ValueError("llm.provider=foundry requires HTTPS and SERVER_FOUNDRY_ACCESS_TOKEN")
     return token
 
 
