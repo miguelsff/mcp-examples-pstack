@@ -12,6 +12,8 @@ dependencies = [
     "pydantic==2.13.4",
     "pyyaml>=6,<7",
     "referencing>=0.37,<1",
+    # Activa format: date-time de jsonschema al encadenar lecturas.
+    "rfc3339-validator==0.1.4",
     "uvicorn==0.54.0",
 ]
 

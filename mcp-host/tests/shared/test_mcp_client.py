@@ -112,6 +112,26 @@ async def test_host_configuration_cannot_override_the_catalog(gateway, published
     assert all(rpc.get("method") != "tools/call" for _, rpc in gateway.requests)
 
 
+async def test_invalid_transaction_timestamp_stops_before_detection(gateway):
+    gateway.catalog = ["detect_duplicates"]
+    gateway.schemas["detect_duplicates"] = {
+        "annotations": {"readOnlyHint": True},
+        "inputSchema": {"type": "object", "properties": {
+            "transactions": {"type": "array", "items": {"type": "object", "properties": {
+                "posted_at": {"type": "string", "format": "date-time"},
+            }}},
+        }},
+        "outputSchema": {"type": "object"},
+    }
+    settings = McpSettings(
+        gateway_url="http://127.0.0.1:8100/tools", timeout_seconds=2, scenario_reads=["detect_duplicates"],
+    )
+    async with client.Gateway(settings, "service").connect(CUSTOMER) as tools:
+        with pytest.raises(Failure, match="upstream_unavailable"):
+            await tools.read("detect_duplicates", {"transactions": [{"posted_at": "not-a-timestamp"}]})
+    assert all(rpc.get("method") != "tools/call" for _, rpc in gateway.requests)
+
+
 async def test_an_extra_published_tool_does_not_disable_or_expand_the_customer_scenario(gateway):
     gateway.catalog = ["get_transactions", "detect_duplicates", "verify_payment", "summarize_case",
                        "create_claim", "add"]
