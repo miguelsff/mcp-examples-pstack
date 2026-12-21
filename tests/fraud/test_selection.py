@@ -73,15 +73,37 @@ async def test_ambiguous_or_conflicting_answers_keep_the_same_question(chat, cus
         assert_only_green_checked(customers, reply)
 
 
-async def test_one_compatible_pair_from_a_configured_description_needs_no_clarification(chat, customers):
-    phrase = "Me cobraron dos veces en Tienda Verde S/ 35 el 11/10/2025"
-    conflict = "Me cobraron dos veces en Tienda 46 por S/ 35"
+def configure_scenario(customers, phrases):
     customers.overrides["/foundry/scenarios"] = JSONResponse({"scenarios": [{
-        "name": "compra", "messages": [phrase, conflict], "tools": [
+        "name": "compra", "messages": phrases, "tools": [
             {"name": "get_transactions"},
             {"name": "detect_duplicates", "arguments": {"transactions": "${get_transactions.transactions}"}},
         ],
     }]})
+
+
+async def test_configured_conflicting_description_never_selects_the_only_pair(chat, customers):
+    phrases = [
+        "Me cobraron dos veces en 7 Eleven por S/ 899",
+        "Me cobraron dos veces en «Tienda Azul» por S/ 899",
+        "Me cobraron dos veces por $35",
+        "Me cobraron dos veces por $899",
+    ]
+    configure_scenario(customers, phrases)
+    async with chat() as client:
+        for phrase in phrases:
+            customers.calls.clear()
+            question = await client.post(MESSAGES, json={"text": phrase})
+            assert "comercio" in question.json()["message"], phrase
+            assert "proposal_id" not in question.json()
+            assert customers.calls == ["get_transactions", "detect_duplicates"]
+            assert not customers.payment_pairs
+
+
+async def test_one_compatible_pair_from_a_configured_description_needs_no_clarification(chat, customers):
+    phrase = "Me cobraron dos veces en Tienda Verde S/ 35 el 11/10/2025"
+    conflict = "Me cobraron dos veces en Tienda 46 por S/ 35"
+    configure_scenario(customers, [phrase, conflict])
     async with chat("cliente-b") as client:
         reply = await client.post(MESSAGES, json={"text": phrase})
         assert_only_green_checked(customers, reply)
