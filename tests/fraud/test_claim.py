@@ -41,10 +41,7 @@ async def direct_claim(actor, pair, proof=None):
             "Accept": "application/json, text/event-stream",
         }
         session = Session(http, headers, os.environ["GATEWAY_PROXY__SERVER_URL"])
-        opened = await session.rpc("initialize", protocolVersion="2025-11-25", capabilities={},
-                                   clientInfo={"name": "test", "version": "1"})
-        headers["MCP-Session-Id"] = opened.headers["MCP-Session-Id"]
-        await session.rpc("notifications/initialized")
+        await session.initialize()
         if proof:
             headers["X-Consent-Ref"] = proof
         return await session.call("create_claim", {"pair": pair})
@@ -174,10 +171,16 @@ async def test_customer_consent_does_not_replace_confirmed_evidence(customers):
     assert customers.ledger.claim_count == 0
 
 
-async def test_server_never_returns_an_invalid_identifier_as_a_success(customers, caplog):
+@pytest.mark.parametrize("invalid", [
+    {"claim_id": "PRIVATE-DETAIL"},
+    {"status": "reversed"},
+    {"status": "resolved_no_duplicate"},
+    {"status": "pending_review"},
+])
+async def test_server_never_returns_an_invalid_customer_claim_as_success(customers, caplog, invalid):
     actor = await customers.login("cliente-a")
     proof = await customers.cas.consent(actor, PAIR)
-    customers.overrides[BANK] = JSONResponse(CLAIM | {"claim_id": "PRIVATE-DETAIL"})
+    customers.overrides[BANK] = JSONResponse(CLAIM | invalid)
     result = (await direct_claim(actor, PAIR, proof))["result"]
     assert result["isError"] and "structuredContent" not in result
     assert result["content"][0]["text"] == "outcome_unknown"

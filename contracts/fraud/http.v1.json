@@ -184,7 +184,7 @@
         "delegatedScopes": [
           "bank:claims:create"
         ],
-        "check": "Consentimiento vigente para el mismo asesor, sesión, atención y par.",
+        "check": "Consentimiento vigente del titular de la sesión para la misma atención y par. La API de contexto acredita ambos cargos antes del canje bancario.",
         "exchangeRequired": [
           "pair"
         ],
@@ -572,7 +572,7 @@
       "mcp": {
         "toolError": true
       },
-      "message": "Referencia ausente, vencida o inválida para el asesor, sesión, atención y par de la llamada."
+      "message": "Referencia ausente, vencida o inválida para la identidad, sesión, atención y par de la llamada."
     },
     {
       "code": "claim_not_reversible",
@@ -601,7 +601,7 @@
       "mcp": {
         "toolError": true
       },
-      "message": "El resultado de una escritura sigue incierto tras consultar. Se conserva el estado financiero conocido."
+      "message": "No se pudo confirmar el resultado de la escritura. El registro de un reclamo no se reenvía ni se consulta automáticamente."
     }
   ]
 }

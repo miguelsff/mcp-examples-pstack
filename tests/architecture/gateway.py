@@ -88,11 +88,7 @@ class Gateway:
             Session(self.upstream, headers, self.server.url + "/mcp")
             if direct else Session(self.http, headers, "/tools")
         )
-        result = await session.rpc("initialize", protocolVersion="2025-11-25", capabilities={},
-                                   clientInfo={"name": "test", "version": "1"})
-        assert result.status_code == 200, result.text
-        headers["MCP-Session-Id"] = result.headers["MCP-Session-Id"]
-        assert (await session.rpc("notifications/initialized")).status_code == 202
+        await session.initialize()
         return session
 
 
@@ -101,6 +97,13 @@ class Session:
         self.path = path
         self.http = http
         self.headers = headers
+
+    async def initialize(self):
+        result = await self.rpc("initialize", protocolVersion="2025-11-25", capabilities={},
+                                clientInfo={"name": "test", "version": "1"})
+        assert result.status_code == 200, result.text
+        self.headers["MCP-Session-Id"] = result.headers["MCP-Session-Id"]
+        assert (await self.rpc("notifications/initialized")).status_code == 202
 
     async def rpc(self, method, **params):
         body = {"jsonrpc": "2.0", "method": method, "params": params}
