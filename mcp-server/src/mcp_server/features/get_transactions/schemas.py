@@ -3,7 +3,8 @@ from datetime import date
 from pydantic import field_validator, model_validator
 from pydantic.experimental.missing_sentinel import MISSING
 
-from mcp_server.shared.models.transaction import Model, Transaction
+from mcp_server.shared.models.transaction import Transactions as Transactions
+from mcp_server.shared.models.transaction import Model
 
 
 class Dates(Model):
@@ -23,7 +24,3 @@ class Dates(Model):
             if self.date_from > self.date_to:
                 raise ValueError("Fechas invertidas")
         return self
-
-
-class Transactions(Model):
-    transactions: list[Transaction]

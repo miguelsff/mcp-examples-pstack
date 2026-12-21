@@ -26,9 +26,11 @@ def build_catalog(settings, http):
     demo = registry.build_catalog(settings, http)
 
     def context(name, cas):
-        call = demo.context(name, cas)
-        assert isinstance(call, DemoCall)
-        return AdvisorCall(name, cas, call.settings, call.llm)
+        bank_only = name in ("notify_customer", "reverse_transaction")
+        call = demo.context("create_claim" if bank_only else name, cas)
+        if not isinstance(call, DemoCall):
+            return call
+        return AdvisorCall(name, cas, call.resources)
 
     tools = [
         replace(tool, handler=partial(handle, response=AdvisorClaim), output_model=AdvisorClaim)

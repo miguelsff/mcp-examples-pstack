@@ -1,6 +1,4 @@
-from mcp_server.features.create_claim.schemas import ClaimRequest
-from mcp_server.features.get_transactions.schemas import Transactions
-from mcp_server.shared.models.transaction import Model, TransactionPair
+from mcp_server.shared.models.transaction import ClaimRequest, Model, TransactionPair, Transactions
 
 from .api import API
 

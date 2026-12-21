@@ -16,6 +16,7 @@ create_claim = tool(
     "claims:create", ClaimRequest, Claim, partial(handle, response=Claim),
     consent_resource=charges, ownership_resource=charges,
     classification=Classification("write", "restricted", "high"),
+    requires=("bank",),
     title="Registrar reclamo",
     readOnlyHint=False, openWorldHint=False,
     destructiveHint=False, idempotentHint=True,

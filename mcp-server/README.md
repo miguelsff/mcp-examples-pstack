@@ -76,6 +76,14 @@ Para probar otra operación con campos obligatorios y sin entradas extra, declar
 
 Habilita la operación en [publication.yaml](../tests/architecture/publication.yaml) y autorízala en [access.yaml](../tests/architecture/access.yaml). Las pruebas usan copias temporales de ambos archivos y no cambian los permisos de la demo.
 
+## Cambiar las herramientas activas
+
+El [registro](src/mcp_server/registry.py) enumera las herramientas en `TOOLS`. Cada `tool.py` declara en `requires` qué necesita: `bank` y `payment` usan la URL del cliente correspondiente y `clients.timeout_seconds`; `window` usa `fraud.duplicate_window_seconds`; `llm` prepara el proveedor del resumen con su `prompt.md`. Las credenciales y la configuración de transporte y seguridad se comprueban incluso sin esos recursos.
+
+Para probar el Server sin modelo, elimina la importación de `summarize_case` y su línea en `TOOLS`. Puedes retirar `features/summarize_case/`, `shared/llm/` y la sección `llm` de los dos YAML efectivos del Server. Reinícialo: el cliente A descubre cuatro operaciones y puede consultar movimientos. El Host conserva su propio modelo. Para volver a las cinco, restaura esos archivos y el registro antes de reiniciar.
+
+Si falta un requisito, no se publica ninguna herramienta. Por ejemplo, `summarize_case: llm.provider: Field required` indica qué clave restaurar. En cambio, si el proveedor deja de responder una vez iniciado el Server, la llamada falla con `upstream_unavailable` sin sustituir el resumen. Las [pruebas de arranque](../tests/fraud/test_startup.py) reproducen ambos casos con copias temporales.
+
 ## Iniciar el servidor
 
 Arranca primero los simuladores del puerto 8300. Configura estas variables en el proceso del Server. Mantén las credenciales fuera del repositorio.

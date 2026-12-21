@@ -31,6 +31,7 @@ class ToolDefinition:
     annotations: dict[str, bool]
     consent_resource: Callable[..., dict] | None
     ownership_resource: Callable[..., dict] | None = None
+    requires: tuple[str, ...] = ()
 
     async def execute(self, arguments: BaseModel, call: Call) -> BaseModel:
         if call.tool != self.name or not call.permits(self.scope):
@@ -48,14 +49,14 @@ class ToolDefinition:
 def tool[I: BaseModel, O: BaseModel, C: Call](
     name: str, description: str, scope: str, inputs: type[I], outputs: type[O],
     handler: Callable[[I, C], Awaitable[O]], *,
-    classification: Classification, title: str,
+    classification: Classification, title: str, requires: tuple[str, ...] = (),
     consent_resource: Callable[[I], dict] | None = None,
     ownership_resource: Callable[[I], dict] | None = None, **annotations: bool,
 ) -> ToolDefinition:
     return ToolDefinition(
         name=name, description=description, title=title, scope=scope, input_model=inputs,
         output_model=outputs, handler=handler, annotations=annotations, consent_resource=consent_resource,
-        ownership_resource=ownership_resource, classification=classification,
+        ownership_resource=ownership_resource, classification=classification, requires=requires,
     )
 
 

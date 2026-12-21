@@ -3,6 +3,7 @@ from shutil import copyfile
 
 import httpx
 import pytest
+import yaml
 from pydantic import HttpUrl, ValidationError
 
 from mcp_server import Settings, load_settings
@@ -277,4 +278,83 @@ def test_reject_boolean_in_number(local_yaml, setting):
     field = setting.split(":")[0]
     base.write_text(text.replace(setting, f"{field}: true"), encoding="utf-8")
     with pytest.raises(ValidationError, match=field):
+        load_settings()
+
+
+@pytest.mark.parametrize("section", ["", "llm: {}\n"])
+def test_summary_requires_an_explicit_provider_even_without_the_model_section(local_yaml, section):
+    for name in ("application.yaml", "application-local.yaml"):
+        path = local_yaml / name
+        data = path.read_text(encoding="utf-8").partition("llm:")[0]
+        path.write_text(data + section, encoding="utf-8")
+
+    with pytest.raises(ValidationError, match="summarize_case.*llm.provider.*required"):
+        load_settings()
+
+
+@pytest.mark.parametrize("name,operation,key", [
+    ("SERVER_CLIENTS__BANK_URL", "get_transactions", "clients.bank_url"),
+    ("SERVER_CLIENTS__PAYMENT_TIMEOUT_SECONDS", "verify_payment", "clients.payment_timeout_seconds"),
+    ("SERVER_FRAUD__DUPLICATE_WINDOW_SECONDS", "detect_duplicates", "fraud.duplicate_window_seconds"),
+    ("SERVER_LLM__PROVIDER", "summarize_case", "llm.provider"),
+    ("SERVER_HTTP__PORT", "MCP Server", "http.port"),
+    ("SERVER_SECURITY__ALLOWED_HOSTS", "MCP Server", "security.allowed_hosts"),
+])
+def test_invalid_setting_identifies_its_owner_without_showing_values(monkeypatch, name, operation, key):
+    monkeypatch.setenv(name, "private-value")
+    with pytest.raises(ValueError) as fault:
+        load_settings()
+    diagnostic = str(fault.value)
+    assert operation in diagnostic and key in diagnostic
+    assert "private-value" not in diagnostic
+
+
+@pytest.mark.parametrize("content", ["[]", "[[unexpected, private-value]]", "private-value"])
+def test_invalid_yaml_shape_reports_the_resource_not_its_contents(local_yaml, content):
+    (local_yaml / "application-local.yaml").write_text(content, encoding="utf-8")
+    with pytest.raises(ValueError, match="MCP Server.*application-local.yaml.*YAML") as fault:
+        load_settings()
+    assert "private-value" not in str(fault.value)
+
+
+@pytest.mark.parametrize("file, setting, owner", [
+    ("application.yaml", "duplicate_window_seconds", "detect_duplicates: fraud.duplicate_window_seconds"),
+    ("application.yaml", "clients", "get_transactions: clients.timeout_seconds"),
+    ("application-local.yaml", "bank_url", "get_transactions: clients.bank_url"),
+    ("application-local.yaml", "payment_url", "verify_payment: clients.payment_url"),
+    ("application-local.yaml", "mock_url", "summarize_case: llm.mock_url"),
+])
+def test_active_resources_are_mandatory_in_the_effective_yaml(local_yaml, file, setting, owner):
+    path = local_yaml / file
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    if setting == "clients":
+        del data["clients"]
+    else:
+        section = next(values for values in data.values() if setting in values)
+        del section[setting]
+    path.write_text(yaml.safe_dump(data), encoding="utf-8")
+
+    with pytest.raises(ValidationError, match=owner + " is required"):
+        load_settings()
+
+
+@pytest.mark.parametrize("entry", [
+    "no: private-value",
+    "101: private-value",
+    "llm: !!timestamp private-value",
+])
+def test_invalid_yaml_key_or_tag_reports_file_and_reason(local_yaml, entry):
+    (local_yaml / "application-local.yaml").write_text(entry, encoding="utf-8")
+    with pytest.raises(ValueError, match="MCP Server.*application-local.yaml.*YAML") as fault:
+        load_settings()
+    assert "private-value" not in str(fault.value)
+
+
+@pytest.mark.parametrize("name, owner", [
+    ("SERVER_CLIENTS__BANK_URL", "get_transactions: clients.bank_url"),
+    ("SERVER_LLM__MOCK_URL", "summarize_case: llm.mock_url"),
+])
+def test_an_unusable_service_port_stops_the_catalog(monkeypatch, name, owner):
+    monkeypatch.setenv(name, "http://127.0.0.1:0")
+    with pytest.raises(ValidationError, match=owner + ".*port"):
         load_settings()
