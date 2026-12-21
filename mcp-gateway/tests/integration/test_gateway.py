@@ -88,7 +88,9 @@ class Services:
         headers = {"x-internal": "private", "set-cookie": "ignored=yes"}
         if data["method"] == "initialize":
             headers["mcp-session-id"] = token_urlsafe()
-            result = {"protocolVersion": "2025-11-25", "capabilities": {}}
+            result = {"protocolVersion": "2025-11-25", "capabilities": {
+                "tools": {"listChanged": True}, "logging": {}, "prompts": {}, "resources": {},
+            }}
         elif data["method"] == "tools/list":
             result = {"tools": CATALOG + [{"name": "extra"}], "nextCursor": "next"}
         else:
@@ -131,6 +133,7 @@ async def initialize(client):
     assert response.json()["result"]["protocolVersion"] == "2025-11-25"
     client.headers["mcp-session-id"] = response.headers["mcp-session-id"]
     client.headers["mcp-protocol-version"] = "2025-11-25"
+    return response.json()["result"]
 
 
 @pytest_asyncio.fixture
@@ -146,6 +149,12 @@ async def client(services):
         await initialize(client)
         services.calls.clear()
         yield client
+
+
+async def test_gateway_does_not_invite_inspector_to_set_an_unsupported_log_level(client):
+    del client.headers["mcp-session-id"]
+    result = await initialize(client)
+    assert result["capabilities"] == {"tools": {"listChanged": True}}
 
 
 async def test_filtered_page_preserves_schema_cursor_session_and_ids(client, services):
@@ -197,9 +206,22 @@ async def test_catalog_and_every_authorized_call(client, services):
     {"exp": 1}, {"iat": 1}, {"aud": "wrong"}, {"aud": [MCP["audience"], "wrong"]},
     {"iss": "wrong"}, {"sub": ""}, {"sid": ""}, {"role": "admin"}, {"jti": None},
     {"purpose": "delegated"}, {"scope": None}, {"purpose": "confirmation"},
+    {"application": "unknown"}, {"application": "inspector", "role": "customer_read", "attention_id": "ATT-01"},
 ])
 async def test_reject_invalid_jwt(client, services, changes):
     response = await client.post("/tools", json=call(), headers={"authorization": services.bearer(**changes)})
+    assert response.status_code == 401
+    assert not services.calls
+
+
+@pytest.mark.parametrize("changes", [
+    {"role": "advisor"}, {"attention_id": None}, {"exp": int(time.time()) + 600},
+])
+async def test_only_short_lived_customer_sessions_can_omit_the_service_credential(client, services, changes):
+    claims = {"application": "inspector", "role": "customer_read", "attention_id": "ATT-01"}
+    client.headers["authorization"] = services.bearer(**(claims | changes))
+    del client.headers["x-service-authorization"]
+    response = await client.post("/tools", json=call())
     assert response.status_code == 401
     assert not services.calls
 

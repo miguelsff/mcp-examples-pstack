@@ -278,3 +278,26 @@ def test_channel_exchange_is_host_only_and_cannot_extend_a_session(client, key, 
     client.call(path, token=access, service="host", status=401)
     client.call("/cas/logout", token=access, service="host")
     client.call(path, token=channel, service="host", status=401)
+
+
+def test_inspector_cannot_borrow_the_hosts_consent_flow(client, pair, monkeypatch, key):
+    monkeypatch.delenv("OPA_POLICY_FILE")
+    a, b = token_urlsafe(), token_urlsafe()
+    monkeypatch.setenv("FRAUD_CUSTOMER_A_PASSWORD", a)
+    monkeypatch.setenv("FRAUD_CUSTOMER_B_PASSWORD", b)
+    client.app = create_app()
+    data = {"username": "cliente-a", "password": a}
+    route = "/cas/inspector"
+    assert client.request("POST", route, json=data | {"application": "host"}).status_code == 422
+    assert client.request("POST", route, json=data | {"password": b}).status_code == 401
+    browser = client.request("POST", route, json=data, headers={"Origin": "http://127.0.0.1:8000"})
+    assert browser.status_code == 403
+    client.call(route, data, service="host", status=403)
+    response = client.request("POST", route, json=data)
+    assert response.status_code == 200 and response.headers["cache-control"] == "no-store"
+    token = response.json()["access_token"]
+    claims = decode(token, key)
+    assert claims["application"] == "inspector"
+    assert 0 < claims["exp"] - claims["iat"] <= 120
+    client.call("/cas/consents", {"attention_id": client.attention, "pair": pair},
+                service="host", token=token, status=403)

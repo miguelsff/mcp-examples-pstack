@@ -1,29 +1,15 @@
 """Contratos MCP observados por los clientes del canal."""
 import json
-import os
 
 import httpx
 import pytest
 import yaml
 
 from checks import assert_call_blocked, assert_public_metadata
-from customer_stack import ROOT, customer_services, serve
+from customer_stack import PAIR_A, PAIR_B, READS, ROOT, customer_services, serve
 from customer_stack import customers as customers
-from gateway import Session
 
 pytestmark = pytest.mark.asyncio
-
-READS = {"get_transactions", "detect_duplicates", "verify_payment", "summarize_case"}
-
-
-async def connect(http, stack, actor):
-    session = Session(http, {
-        "Authorization": "Bearer " + actor.bearer, "X-Attention-Id": actor.attention_id,
-        "X-Service-Authorization": os.environ["FRAUD_HOST_GATEWAY_TOKEN"],
-        "Accept": "application/json, text/event-stream",
-    }, stack.gateway)
-    await session.initialize()
-    return session
 
 
 async def test_customers_discover_only_their_contracts(customers):
@@ -33,7 +19,7 @@ async def test_customers_discover_only_their_contracts(customers):
     assert {tool["name"] for tool in contract} == READS | {"create_claim"}
     async with httpx.AsyncClient(trust_env=False) as http:
         for name, expected in [("cliente-a", READS | {"create_claim"}), ("cliente-b", READS)]:
-            client = await connect(http, customers, await customers.login(name))
+            client = await customers.channel_session(http, await customers.login(name))
             tools = await client.tools()
             assert len(tools) == len(expected)
             assert {tool["name"] for tool in tools} == expected
@@ -45,10 +31,6 @@ async def test_customers_discover_only_their_contracts(customers):
                 )
                 assert tool["inputSchema"] == spec["inputSchema"]
                 assert tool["outputSchema"] == spec["outputSchema"]
-
-
-PAIR_A = {"original_id": "MOV-1002", "disputed_id": "MOV-1007"}
-PAIR_B = {"original_id": "MOV-2001", "disputed_id": "MOV-2002"}
 
 
 async def assert_blocked(session, pair, forwarded, proof=None):
@@ -82,8 +64,8 @@ async def test_revoke_and_restore_access_in_the_same_sessions(tmp_path, monkeypa
 
         async with serve(observed, socket), httpx.AsyncClient(trust_env=False) as http:
             actor = await stack.login("cliente-a")
-            a = await connect(http, stack, actor)
-            b = await connect(http, stack, await stack.login("cliente-b"))
+            a = await stack.channel_session(http, actor)
+            b = await stack.channel_session(http, await stack.login("cliente-b"))
             proof = await stack.cas.consent(actor, PAIR_A)
             assert {tool["name"] for tool in await a.tools()} == READS | {"create_claim"}
             assert {tool["name"] for tool in await b.tools()} == READS

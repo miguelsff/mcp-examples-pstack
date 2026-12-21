@@ -56,25 +56,27 @@ def create_app(
 
     @app.api_route(settings.http.path, methods=["POST", "GET", "DELETE"])
     async def tools(request: Request) -> Response:
-        identity = credentials.authenticate(request, str(settings.security.cas_url))
+        identity, attention = credentials.authenticate(
+            request, str(settings.security.cas_url), local=settings.profile != "prod",
+        )
         message = await read_message(request, settings.limits.max_body_bytes)
         method = message.get("method", "")
         params = message.get("params", {})
-        attention = request.headers["x-attention-id"]
         session = Session((identity.sub, identity.sid, attention), identity.exp)
         proxy: Proxy = app.state.proxy
         proxy.check_session(method, request.headers.get("mcp-session-id"), session)
         headers = {"authorization": request.headers["authorization"], "x-attention-id": attention}
-        trace = Trace.from_host(request, local=settings.profile != "prod")
+        from_host = identity.application == "host"
+        trace = Trace.from_host(request, local=settings.profile != "prod") if from_host else Trace("")
         if trace.request_id:
             headers["X-Request-Id"] = trace.request_id
         if "x-consent-ref" in request.headers:
-            if method != "tools/call":
+            if not from_host or method != "tools/call":
                 raise HTTPException(403, "forbidden")
             headers["x-consent-ref"] = request.headers["x-consent-ref"]
         policy = Policy(
             proxy.client, settings.security,
-            {**headers, "x-service-authorization": credentials.mocks}, attention, trace,
+            {**headers, "x-service-authorization": credentials.mocks}, attention, trace, identity.application,
         )
         allowed: set[str] = set()
         try:

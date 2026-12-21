@@ -18,12 +18,18 @@ sys.path.insert(0, str(ROOT / "mcp-host/src"))
 sys.path.insert(0, str(ROOT / "mcp-gateway/tests/integration"))
 
 from isolated_stack import _write_test_keys
+from gateway import Session
 from bank import Ledger
 from main import create_app as create_mocks
 from mcp_gateway.main import create_app as create_gateway
 from mcp_host.settings import McpSettings
 from mcp_host.shared.mcp_client.client import Gateway
 from mcp_host.shared.security.cas import CAS
+
+# Ejemplos de la demo, independientes de las políticas y del catálogo del Server.
+READS = frozenset({"get_transactions", "detect_duplicates", "verify_payment", "summarize_case"})
+PAIR_A = {"original_id": "MOV-1002", "disputed_id": "MOV-1007"}
+PAIR_B = {"original_id": "MOV-2001", "disputed_id": "MOV-2002"}
 
 
 @asynccontextmanager
@@ -73,6 +79,15 @@ class Customers:
 
     async def login(self, username):
         return await self.cas.login(username, self.passwords[username])
+
+    async def channel_session(self, http, actor):
+        session = Session(http, {
+            "Authorization": "Bearer " + actor.bearer, "X-Attention-Id": actor.attention_id,
+            "X-Service-Authorization": os.environ["FRAUD_HOST_GATEWAY_TOKEN"],
+            "Accept": "application/json, text/event-stream",
+        }, self.gateway)
+        await session.initialize()
+        return session
 
     async def observe(self, request, call_next):
         self.received.append((request.url.path, request.headers.get("X-Request-Id")))

@@ -150,8 +150,12 @@ class Proxy:
             if "error" in payload and "result" not in payload:
                 return Response(content, status_code=code, headers=relay)
             if method == "initialize":
-                if not isinstance(payload.get("result"), dict):
+                result = payload.get("result")
+                if not isinstance(result, dict) or not isinstance(result.get("capabilities"), dict):
                     raise HTTPException(502, "invalid_response")
+                # El Inspector activa logging/setLevel si lo anunciamos. Solo publicamos herramientas.
+                caps = result["capabilities"]
+                result["capabilities"] = {"tools": caps["tools"]} if "tools" in caps else {}
                 self.bind(returned, session)
             else:
                 filter_page(payload, allowed)

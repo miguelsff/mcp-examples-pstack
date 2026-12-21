@@ -51,7 +51,9 @@ def authorize(
     rule = permissions().get(data.tool)
     if not rule or data.attention_id != account.attention:
         raise Failure()
-    require(rule.allows(token.role, data.application if isinstance(data, Decision) else "host"))
+    if isinstance(data, Decision):
+        require(data.application == token.application)
+    require(rule.allows(token.role, token.application))
     require(token.purpose == rule.purpose and rule.scope in token.scope.split())
     if isinstance(data, Decision) and data.action == "list":
         require(token.purpose == "confirmation" or "tools:list" in token.scope.split())

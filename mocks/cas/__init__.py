@@ -30,9 +30,11 @@ def invalid() -> Failure:
 
 Role = Literal["advisor", "customer_claims", "customer_read"]
 Purpose = Literal["channel", "session", "confirmation"]
+Application = Literal["host", "inspector"]
 
 
 class Token(Input):
+    application: Application = "host"
     iss: Text
     aud: Text
     iat: int
@@ -70,6 +72,7 @@ class Session:
     role: Role
     expires: int
     scopes: frozenset[str]
+    application: Application
     consents: dict[str, tuple[Pair, int]] = field(default_factory=dict)
     approvals: dict[str, Approval] = field(default_factory=dict)
 
@@ -96,6 +99,9 @@ class Authority:
         self.issuer = self.origin + "/cas"
         self.audience = os.getenv("FRAUD_MCP_AUDIENCE", "http://127.0.0.1:8100/tools")
         self.channel = self.origin + "/channel"
+        self.inspector_ttl = int(os.getenv("FRAUD_INSPECTOR_TTL_SECONDS", "120"))
+        if not 1 <= self.inspector_ttl <= 120:
+            raise RuntimeError("FRAUD_INSPECTOR_TTL_SECONDS debe estar entre 1 y 120")
         self._profiles: dict[str, tuple[Assignment, Role, bytes]] = {}
         if (os.getenv("APP_PROFILE") == "test" and "FRAUD_ADVISOR_PASSWORD" in os.environ
                 and not any(f"FRAUD_CUSTOMER_{c}_PASSWORD" in os.environ for c in "AB")):
@@ -120,11 +126,11 @@ class Authority:
         self._sessions: dict[str, Session] = {}
         self._lock = Lock()
 
-    def service(self, credential: str, callers: tuple[str, ...]) -> None:
+    def service(self, credential: str, callers: tuple[str, ...]) -> str:
         for name, secret in self._services.items():
             if compare_digest(secret, credential.encode()):
                 require(name in callers)
-                return
+                return name
         raise invalid()
 
     def issue(self, session: Session, sid: str, scope: str, purpose: Purpose, expires: int, **fields) -> dict:
@@ -134,6 +140,7 @@ class Authority:
         token = Token(
             iss=self.issuer, aud=fields.pop("audience", self.audience), iat=now, exp=expires,
             jti=token_urlsafe(), sid=sid, sub=session.subject, role=session.role,
+            application=session.application,
             attention_id=session.account.attention, scope=scope, purpose=purpose, **fields,
         )
         signed = jwt.encode(token.model_dump(exclude_none=True), self._key, algorithm="RS256")
@@ -143,7 +150,7 @@ class Authority:
     def advisor_regression(self) -> bool:
         return "asesor" in self._profiles
 
-    def login(self, data: Login) -> dict:
+    def login(self, data: Login, application: Application = "host") -> dict:
         profile = self._profiles.get(data.username)
         if not profile:
             raise invalid()
@@ -151,17 +158,17 @@ class Authority:
         if not compare_digest(password, data.password.encode()):
             raise invalid()
         sid = token_urlsafe()
-        expires = int(time()) + 900
+        expires = int(time()) + (self.inspector_ttl if application == "inspector" else 900)
         scopes = frozenset({"tools:list"} | {
             rule.scope for rule in opa.permissions().values()
-            if rule.purpose == "session" and rule.allows(role, "host")
+            if rule.purpose == "session" and rule.allows(role, application)
         })
-        session = Session(account, role, expires, scopes)
+        session = Session(account, role, expires, scopes, application)
         with self._lock:
             now = int(time())
             self._sessions = {sid: s for sid, s in self._sessions.items() if s.expires > now}
             self._sessions[sid] = session
-            if role == "advisor":
+            if role == "advisor" or application == "inspector":
                 return self.mcp_token(sid, session, expires)
             response = self.issue(session, sid, "mcp:exchange", "channel", expires, audience=self.channel)
             return {**response, "customer_id": session.subject, "attention_id": account.attention, "sid": sid}
@@ -197,7 +204,8 @@ class Authority:
             session = self._sessions.get(token.sid)
             if not session or not time() < token.exp <= session.expires:
                 raise invalid()
-            if session.role != token.role or channel != (token.purpose == "channel"):
+            if (session.application != token.application or session.role != token.role
+                    or channel != (token.purpose == "channel")):
                 raise invalid()
             require(token.sub == session.subject)
             require(token.attention_id == session.account.attention)
