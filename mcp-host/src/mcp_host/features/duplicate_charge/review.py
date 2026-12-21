@@ -126,16 +126,11 @@ async def investigate(
     candidate, original, charge = matches[0]
     args = {"pair": candidate.pair.model_dump()}
     action = await agent.propose(Stage.PAIR_SELECTED)
-    try:
-        evidence = await invoke(tools, action, args, Verification)
-    except Failure as error:
-        if error.code != "upstream_unavailable":
-            raise
-        evidence = Verification(verdict="inconclusive")
-    if evidence.verdict != "inconclusive" and evidence.verification_id:
+    evidence = await invoke(tools, action, args, Verification)
+    if evidence.verification_id:
         args = {**args, "verification_id": evidence.verification_id}
-    else:
-        evidence = Verification(verdict="inconclusive")
+    elif evidence.verdict != "inconclusive":
+        raise Failure("upstream_unavailable")
     action = await agent.propose(Stage.PAYMENT_CHECKED)
     report = await invoke(tools, action, args, Summary)
     return Review(candidate, original, charge, evidence, report)

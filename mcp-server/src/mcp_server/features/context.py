@@ -21,7 +21,10 @@ class DemoCall(Call):
 
     @property
     def payments(self):
-        return PaymentClient(self.cas, self.tool, str(self.settings.clients.payment_url).rstrip("/"))
+        clients = self.settings.clients
+        return PaymentClient(
+            self.cas, self.tool, str(clients.payment_url).rstrip("/"), timeout=clients.payment_timeout_seconds,
+        )
 
     @property
     def messages(self):

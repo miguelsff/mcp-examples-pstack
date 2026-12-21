@@ -82,7 +82,7 @@ class Customers:
         if path == "/foundry/scenarios":
             self.foundry_requests.append((request.method, request.url.query, len(await request.body())))
             assert not {"authorization", "cookie", "x-service-authorization"} & set(request.headers)
-        if path in ("/cas/exchange/mcp", "/cas/context", "/cas/exchange", "/bank/transactions"):
+        if path in ("/cas/exchange/mcp", "/cas/context", "/cas/exchange", "/bank/transactions", "/payments/verify"):
             token = request.headers["authorization"].removeprefix("Bearer ")
             claims = jwt.decode(token, options={"verify_signature": False})
             self.requests.append((path, claims["sub"], claims["aud"], claims["scope"]))

@@ -14,6 +14,7 @@ class ClientsSettings(_Section):
     bank_url: Endpoint
     bank_timeout_seconds: Seconds | None = None
     payment_url: Endpoint
+    payment_timeout_seconds: Seconds | None = None
     notification_url: Endpoint
     timeout_seconds: Seconds
 

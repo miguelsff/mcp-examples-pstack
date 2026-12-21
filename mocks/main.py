@@ -210,7 +210,10 @@ def create_app(*, advisor: str = "A01", security_only: bool = False,
     def verify(request: Request, data: Verification):
         with access(request, scope="payments:verify") as (token, session):
             require(token.pair == data.pair and bank.owns(session.account, data.pair))
-            return payments.verify(data.pair).result()
+            evidence = payments.verify(data.pair)
+            if evidence is None:
+                raise Failure("upstream_unavailable", 503)
+            return evidence.result()
 
     @app.post("/bank/claims")
     def register(request: Request, data: Registration):
