@@ -28,7 +28,7 @@ class Services:
     def __init__(self):
         self.examples = json.loads(EXAMPLES.read_text(encoding="utf-8"))["calls"]
         self.results = {tool: calls[0]["output"] for tool, calls in self.examples.items()}
-        self.identity = Identity("A01", "ATT-01", "private-session", monotonic() + 900)
+        self.identity = Identity("A01", "ATT-01", "private-session", monotonic() + 900, advisor=True)
         self.calls = []
         self.grants = []
         self.book = CaseBook(self.identity, self, self, ModelAgent(FirstChoice()))
@@ -189,7 +189,7 @@ async def test_proposal_expires_and_cannot_be_replayed(services, monkeypatch):
     (1, "35"), (2, "S/ 45,50"), (1, "El de 35 soles"), (2, "S/ 45,5"),
 ])
 async def test_disambiguate_without_exposing_or_inventing_ids(services, index, text):
-    services.identity = Identity("A02", "ATT-02", "private-session", monotonic() + 900)
+    services.identity = Identity("A02", "ATT-02", "private-session", monotonic() + 900, advisor=True)
     book = CaseBook(services.identity, services, services, ModelAgent(FirstChoice()))
     calls = services.examples
     services.results["get_transactions"] = calls["get_transactions"][1]["output"]
@@ -437,7 +437,7 @@ async def test_reconcile_lost_transport_reply_with_one_approval(services, lost_t
 
 async def test_separate_sessions_with_same_registered_claim_send_one_notice(services):
     other = Services()
-    other.identity = Identity("A01", "ATT-01", "another-session", monotonic() + 900)
+    other.identity = Identity("A01", "ATT-01", "another-session", monotonic() + 900, advisor=True)
     other.book = CaseBook(other.identity, other, other, ModelAgent(FirstChoice()), services.book.active)
     first, second = await services.register(), await other.register()
     assert first != second

@@ -307,6 +307,10 @@
           "verification_id": {
             "type": "string",
             "minLength": 1
+          },
+          "expected_verdict": {
+            "type": "string",
+            "enum": ["confirmed", "distinct", "inconclusive"]
           }
         },
         "required": [
@@ -348,8 +352,7 @@
             "enum": [
               "mock",
               "ollama",
-              "foundry",
-              "template"
+              "foundry"
             ]
           }
         },

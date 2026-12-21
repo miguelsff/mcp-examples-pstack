@@ -1,7 +1,7 @@
 import { claimId, nonempty } from './api.js'
 
 const sources = new Map([
-  ['mock', 'Simulado'], ['template', 'Plantilla'], ['ollama', 'Ollama'], ['foundry', 'Foundry']
+  ['mock', 'Simulado'], ['ollama', 'Ollama'], ['foundry', 'Foundry']
 ])
 
 function node(tag, cls, text) {

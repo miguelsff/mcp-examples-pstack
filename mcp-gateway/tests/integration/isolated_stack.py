@@ -139,6 +139,7 @@ def isolated_stack(*, opa_outage=False, customers=None, scenarios=None):
             SERVER_HTTP__PORT=server_port, SERVER_SECURITY__CAS_URL=mocks + "/cas",
             SERVER_CLIENTS__BANK_URL=mocks + "/bank", SERVER_CLIENTS__PAYMENT_URL=mocks + "/payments",
             SERVER_CLIENTS__NOTIFICATION_URL=mocks + "/messages",
+            SERVER_LLM__MOCK_URL=mocks + "/foundry",
         ))
         opa = mocks + "/opa"
         if opa_outage:

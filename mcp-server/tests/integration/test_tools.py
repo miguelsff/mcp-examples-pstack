@@ -73,20 +73,26 @@ async def test_reconcile_without_resending(demo, name, path, known):
         assert requests[0][2]["request_id"] == requests[1][3]["request_id"]
 
 
-@pytest.mark.parametrize("demo", ["local"], indirect=True)
+@pytest.mark.parametrize("demo", ["ollama"], indirect=True)
 @pytest.mark.parametrize("response,source", [
-    (httpx.ConnectError("offline"), "template"),
-    (httpx.Response(200, json={"message": {"content": "Se abonó otro monto."}}), "template"),
+    (httpx.ConnectError("offline"), None),
+    (httpx.Response(200, json={"message": {"content": "Se abonó otro monto."}}), None),
     (httpx.Response(200, json={
-        "message": {"content": "Una sola compra generó dos cargos de S/ 899.00. El asesor debe revisar el segundo."}
+        "message": {"content": "Una sola compra generó dos cargos de {importe}."}
     }), "ollama"),
 ])
-async def test_local_summary(demo, response, source):
+async def test_explicit_ollama_summary_without_fallback(demo, response, source):
     demo.overrides["POST", "/api/chat"] = response
     result = (await demo.call(await demo.connect(), "summarize_case"))["result"]
-    assert result["structuredContent"]["source"] == source
+    if source is None:
+        assert result["isError"] and "structuredContent" not in result
+        assert result["content"][0]["text"] == "upstream_unavailable"
+    else:
+        assert result["structuredContent"]["source"] == source
+        assert "899.00" in result["structuredContent"]["summary"]
+    assert [path for _, path, *_ in demo.requests if path in ("/api/chat", "/foundry/summary")] == ["/api/chat"]
     prompt = " ".join(item["content"] for item in demo.requests[-1][2]["messages"])
-    assert "MOV-" not in prompt and "CARD-" not in prompt and "VER-" not in prompt
+    assert all(secret not in prompt for secret in ("MOV-", "CARD-", "VER-", "899"))
 
 
 async def test_summary_rejects_unverified_data(demo):
@@ -158,3 +164,18 @@ async def test_execution_errors_are_classified_without_retry_or_fallback(
         "request=" in line and f"operation={name}" in line
         and f"classification={classification}" in line for line in caplog.messages
     )
+
+
+@pytest.mark.parametrize("response", [
+    httpx.ReadTimeout("private details"),
+    httpx.Response(200, json={"summary": "Se verificaron dos compras diferentes."}),
+    httpx.Response(503, json={"error": "private details"}),
+])
+async def test_model_failure_is_an_execution_error_not_a_summary(demo, response):
+    demo.overrides["POST", "/foundry/summary"] = response
+    result = (await demo.call(await demo.connect(), "summarize_case"))["result"]
+    assert result["isError"] and "structuredContent" not in result
+    assert result["content"][0]["text"] == "upstream_unavailable"
+    assert [path for _, path, *_ in demo.requests if path in ("/api/chat", "/foundry/summary")] == [
+        "/foundry/summary",
+    ]

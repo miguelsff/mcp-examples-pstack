@@ -30,6 +30,12 @@ La reevaluación del mismo par conserva el identificador del reclamo. Una eviden
 - El Server solicita a `POST /cas/exchange` un token para una sola audiencia y un permiso autorizado por la matriz. Las audiencias simuladas se forman con el origen de mocks y los prefijos `/bank`, `/payments` y `/messages`. El token delegado vence en 30 segundos como máximo, limitado por el vencimiento de la credencial de origen. Conserva el sujeto, sesión, atención y recurso autorizados. CAS revoca la sesión y las aprobaciones pendientes al cerrar sesión.
 - `tools:list` permite a ambos clientes descubrir cuatro lecturas. A también descubre `create_claim`, que exige consentimiento al ejecutar. Los flujos privados del asesor y las dos operaciones restantes solo se ejercitan en las pruebas de regresión del perfil `test`. Las cuatro anotaciones se publican según los efectos locales, sin intervenir en las decisiones de acceso.
 
+### Resumen de la evidencia
+
+`summarize_case` valida la titularidad de ambos cargos y consulta al banco con el par exacto. Rechaza movimientos ajenos o incoherentes. Si recibe una referencia, consulta al procesador para ese par y la referencia debe coincidir, incluso si la nueva verificación es inconclusa. Con la referencia, el Host envía el veredicto anterior en `expected_verdict`. Este campo opcional solo sirve para rechazar discrepancias antes de consultar al modelo. Sin referencia, el resumen solo puede indicar evidencia insuficiente.
+
+El Server envía a `POST /foundry/summary` únicamente el prompt y dos alternativas compatibles con la evidencia, sin importe ni identificadores. Solo admite una de las redacciones propuestas. Completa el importe localmente cuando corresponde. La respuesta MCP incluye `summary` y `source`; el chat identifica el origen en el mensaje. Un fallo del modelo devuelve `upstream_unavailable` sin resumen. B termina en la consulta. A solo recibe una propuesta si hay duplicidad confirmada y permiso de registro.
+
 ## Consentimiento y extorno
 
 1. El Host valida una propuesta vigente y la aceptación de la clienta en `POST /api/chat/consent`. Recupera la atención y el par de su estado privado. Solo entonces llama a `POST /cas/consents` con su identidad de servicio, el Bearer ordinario y un cuerpo con `attention_id` y `pair`.

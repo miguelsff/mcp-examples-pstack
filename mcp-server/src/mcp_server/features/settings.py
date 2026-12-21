@@ -43,6 +43,10 @@ class DemoSettings(Settings):
         }
         if provider not in allowed_providers[self.profile]:
             raise ValueError(f"llm.provider is incompatible with the {self.profile} profile")
+        if provider == "mock" and self.llm.mock_url is None:
+            raise ValueError("summarize_case: llm.mock_url is required")
+        if self.llm.mock_url is not None:
+            endpoints["llm.mock_url"] = self.llm.mock_url
         if provider == "ollama" and self.llm.ollama is None:
             raise ValueError("llm.ollama requires base_url and model")
         if provider == "foundry" and self.llm.foundry is None:

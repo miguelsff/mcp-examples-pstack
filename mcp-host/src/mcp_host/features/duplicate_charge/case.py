@@ -44,13 +44,12 @@ class Case:
 
     def message(self) -> str:
         if self.status == "summarized" and self.review:
-            return self.review.report.summary
-        if self.status == "proposed":
+            return self.review.report.message()
+        if self.status == "proposed" and self.review:
             review = self.review
-            cost = price(review.amount, review.charge.currency)
             return (
-                f"Veo dos cargos de {cost} en {review.charge.merchant_name} "
-                f"con tu tarjeta {review.card}. ¿Quieres registrar un reclamo por el segundo cargo?"
+                f"{review.report.message()} ¿Quieres registrar un reclamo por el segundo cargo "
+                f"en {review.charge.merchant_name} con tu tarjeta {review.card}?"
             )
         if self.result.receipt:
             cost = price(self.result.receipt.amount, self.result.receipt.currency)

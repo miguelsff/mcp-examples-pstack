@@ -258,6 +258,13 @@
     },
     {
       "method": "POST",
+      "path": "/foundry/summary",
+      "auth": [],
+      "required": ["prompt", "choices"],
+      "callers": ["server"]
+    },
+    {
+      "method": "POST",
       "path": "/cas/login",
       "auth": [
         "service"

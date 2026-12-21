@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from typing import ClassVar, Literal
 
 import httpx
 
@@ -7,16 +8,17 @@ from ..settings import OllamaSettings
 
 @dataclass(frozen=True)
 class OllamaClient:
-    source = "ollama"
+    source: ClassVar[Literal["ollama"]] = "ollama"
     config: OllamaSettings
     http: httpx.AsyncClient
     temperature: float
     timeout: float
     prompt: str
 
-    async def summarize(self, choices: tuple[str, ...]) -> str:
+    async def summarize(self, choices: tuple[str, ...], *, request_id: str) -> str:
         response = await self.http.post(
             str(self.config.base_url).rstrip("/") + "/api/chat",
+            headers={"X-Request-Id": request_id},
             json={
                 "model": self.config.model,
                 "stream": False,

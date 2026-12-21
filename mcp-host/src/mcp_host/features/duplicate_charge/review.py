@@ -124,7 +124,7 @@ async def investigate(
     action = await agent.propose(Stage.PAIR_SELECTED)
     evidence = await invoke(tools, action, args, Verification)
     if evidence.verification_id:
-        args = {**args, "verification_id": evidence.verification_id}
+        args = {**args, "verification_id": evidence.verification_id, "expected_verdict": evidence.verdict}
     elif evidence.verdict != "inconclusive":
         raise Failure("upstream_unavailable")
     action = await agent.propose(Stage.PAYMENT_CHECKED)

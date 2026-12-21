@@ -14,19 +14,21 @@ def check_profiles(loaders):
     os.environ["APP_PROFILE"] = "local"
     host, gateway, server = (load() for load in loaders)
     assert host.llm.provider == "mock"
-    assert server.llm.provider == "ollama"
+    assert server.llm.provider == "mock"
+    assert server.llm.mock_url == host.llm.mock_url
     assert str(host.mcp.gateway_url) == f"http://{gateway.http.host}:{gateway.http.port}{gateway.http.path}"
     assert str(gateway.proxy.server_url) == f"http://{server.http.host}:{server.http.port}{server.http.path}"
     assert host.security.cas_url == gateway.security.cas_url == server.security.cas_url
 
-    os.environ["SERVER_LLM__PROVIDER"] = "mock"
+    os.environ["SERVER_LLM__PROVIDER"] = "ollama"
     assert loaders[0]() == host and loaders[1]() == gateway
-    assert loaders[2]().llm.provider == "mock"
+    assert loaders[2]().llm.provider == "ollama"
     del os.environ["SERVER_LLM__PROVIDER"]
 
     os.environ["APP_PROFILE"] = "test"
     test_host, test_gateway, test_server = (load() for load in loaders)
     assert test_host.llm.provider == test_server.llm.provider == "mock"
+    assert test_host.llm.mock_url == test_server.llm.mock_url
     assert test_gateway.profile == "test"
 
     os.environ["APP_PROFILE"] = "prod"
