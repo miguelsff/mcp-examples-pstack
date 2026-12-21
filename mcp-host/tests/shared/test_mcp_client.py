@@ -112,6 +112,21 @@ async def test_host_configuration_cannot_override_the_catalog(gateway, published
     assert all(rpc.get("method") != "tools/call" for _, rpc in gateway.requests)
 
 
+async def test_an_extra_published_tool_does_not_disable_or_expand_the_customer_scenario(gateway):
+    gateway.catalog = ["get_transactions", "detect_duplicates", "verify_payment", "summarize_case",
+                       "create_claim", "add"]
+    gateway.schemas["add"] = {"annotations": {"readOnlyHint": True}, "outputSchema": {"type": "object"}}
+    async with gateway.connect(CUSTOMER) as tools:
+        assert await tools.call("get_transactions", {}) == {"status": "ok"}
+        assert tools.allows("create_claim")
+        with pytest.raises(Failure, match="forbidden"):
+            await tools.read("add", {"left": 2, "right": 5})
+        with pytest.raises(Failure, match="forbidden"):
+            await tools.call("add", {"left": 2, "right": 5})
+    calls = [rpc["params"]["name"] for _, rpc in gateway.requests if rpc.get("method") == "tools/call"]
+    assert calls == ["get_transactions"]
+
+
 async def test_customers_reject_advisor_tools_and_confirmation_sessions(gateway):
     with pytest.raises(Failure, match="forbidden"):
         async with gateway.connect(CUSTOMER, confirmation="approval"):

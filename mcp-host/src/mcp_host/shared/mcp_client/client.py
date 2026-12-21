@@ -94,10 +94,11 @@ class _Tools:
             peer: Client = await self._stack.enter_async_context(client)
             catalog = await peer.list_tools()
             names = {t.name for t in catalog}
-            if len(catalog) == len(names) and names <= self._names:
+            # Un catálogo ampliado no cambia las operaciones de esta sesión.
+            if len(catalog) == len(names) and names & (_ORDINARY | _WRITES) <= self._names:
                 self._peer = peer
-                self._names = names
-                self._catalog = {tool.name: tool for tool in catalog}
+                self._names.intersection_update(names)
+                self._catalog = {tool.name: tool for tool in catalog if tool.name in self._names}
                 return
         except Exception:
             raise Failure(self._denial or "upstream_unavailable") from None
