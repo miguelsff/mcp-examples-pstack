@@ -30,6 +30,7 @@ const traces = tracePanel(byId("traces"));
 
 const sessionDuration = 15 * 60 * 1000;
 const sessionPath = "session";
+const draftSuggestion = "Me cobraron dos veces";
 const sessionEnded = "Tu sesión terminó. Vuelve a iniciar sesión.";
 const readError = "No pudimos actualizar el panel. Intenta actualizarlo de nuevo.";
 
@@ -206,7 +207,7 @@ async function writeChat(current, path, body, customerText, usedProposal) {
     showPublic(current, reply, true);
     if (reply.examples) {
       current.started = false;
-      renderExamples(examples, reply.examples, sendMessage);
+      renderExamples(examples, reply.examples, selectExample);
     }
     await readPanel(current);
   } catch (error) {
@@ -229,11 +230,24 @@ async function writeChat(current, path, body, customerText, usedProposal) {
   }
 }
 
+function selectExample(text) {
+  if (text !== draftSuggestion) {
+    sendMessage(text);
+    return;
+  }
+  const current = session;
+  if (!active(current) || message.disabled) return;
+  current.suggestionDraft = true;
+  message.value = text;
+  message.focus({ preventScroll: true });
+}
+
 function sendMessage(value) {
   const current = session;
   const text = value.trim();
   if (!active(current) || current.busy || current.proposalId || !text || text.length > 500) return;
   current.started = true;
+  current.suggestionDraft = false;
   message.value = "";
   const body = { text };
   if (current.conversationId) body.conversation_id = current.conversationId;
@@ -337,7 +351,7 @@ loginForm.addEventListener("submit", async (event) => {
     try {
       const data = await call(current, "chat/examples");
       if (!active(current) || current.started) return;
-      renderExamples(examples, data.messages, sendMessage);
+      renderExamples(examples, data.messages, selectExample);
       paint(current);
     } catch (error) {
       if (!authFailure(current, error) && !current.started) {
@@ -368,6 +382,7 @@ chatForm.addEventListener("submit", (event) => {
   sendMessage(message.value);
 });
 message.addEventListener("keydown", (event) => {
+  if (session?.suggestionDraft) return;
   if (event.key !== "Enter" || event.shiftKey || event.isComposing || event.keyCode === 229) return;
   event.preventDefault();
   chatForm.requestSubmit();

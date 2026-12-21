@@ -116,7 +116,7 @@ async function expiry(browser) {
   await page.getByText(/Estoy en modo simulado/).waitFor()
   assert.equal(await page.locator('#literal').count(), 0)
   assert.equal(await page.innerText('.customer .bubble'), literal)
-  await page.click('.suggestion')
+  await page.getByRole('button', {name:'Tengo un cobro duplicado', exact:true}).click()
   await page.waitForSelector('#accept:enabled')
   await cannotConfirm(page)
   await page.route('**/api/chat/consent', route => route.abort(), {times:1})
@@ -132,7 +132,7 @@ async function expiry(browser) {
   await page.context().close()
   const other = await open(browser)
   await login(other)
-  await other.click('.suggestion')
+  await other.getByRole('button', {name:'Tengo un cobro duplicado', exact:true}).click()
   await other.waitForSelector('#accept:enabled')
   await other.context().clearCookies()
   await other.click('#refresh')
@@ -173,7 +173,7 @@ async function shortSession(browser) {
   const deadline = cookie.expires * 1000
   assert(deadline > Date.now() && deadline < Date.now() + 13000)
   await page.context().addCookies([{...cookie, expires:-1}])
-  await page.click('.suggestion')
+  await page.getByRole('button', {name:'Tengo un cobro duplicado', exact:true}).click()
   await state(page, 'Por registrar')
   await page.getByText('Evidencia inconclusa').waitFor()
   await page.click('#accept')
@@ -206,7 +206,7 @@ async function run(browser) {
   assert(cookie.httpOnly && cookie.sameSite === 'Strict' && cookie.name === 'channel_session')
   await capture(page, 'empty')
   await cannotConfirm(page)
-  await page.click('.suggestion')
+  await page.getByRole('button', {name:'Tengo un cobro duplicado', exact:true}).click()
   await state(page, 'Por registrar')
   await cannotConfirm(page)
   assert(await page.isDisabled('#message'))
@@ -288,26 +288,68 @@ async function benchmark(browser) {
   assert(p95 <= 1200, 'p95 > 1200 ms')
 }
 
+async function customerSuggestionDraft(browser) {
+  const phrase = 'Me cobraron dos veces'
+  const page = await open(browser)
+  await fill(page)
+  await page.click('#sign-in')
+  const requests = []
+  const isChatRequest = request =>
+    request.method() === 'POST' && new URL(request.url()).pathname === '/api/chat/messages'
+  page.on('request', request => {
+    if (isChatRequest(request)) requests.push(request.postDataJSON().text)
+  })
+  const suggestion = page.getByRole('button', {name: phrase, exact: true})
+  await suggestion.waitFor()
+  const transcript = await page.locator('#chat-log').innerText()
+  await suggestion.click()
+  assert.equal(await page.inputValue('#message'), phrase, 'suggestion fills the draft')
+  assert.deepEqual(requests, [], 'suggestion does not send a chat request')
+  assert.equal(await page.locator('#chat-log').innerText(), transcript)
+  assert(await page.isDisabled('#trace-select'))
+
+  const edited = 'Me cobraron dos veces en Electro Perú por S/ 899'
+  await page.fill('#message', edited)
+  await page.press('#message', 'Enter')
+  assert.deepEqual(requests, [], 'Enter in the draft does not send it')
+  assert.equal((await page.inputValue('#message')).trim(), edited)
+  assert.equal(await page.locator('#chat-log').innerText(), transcript)
+  assert(await page.isDisabled('#trace-select'))
+
+  const reply = page.waitForResponse(response => isChatRequest(response.request()))
+  await page.click('#send')
+  assert.equal((await reply).status(), 200)
+  await page.waitForSelector('#trace-select:enabled')
+  assert.deepEqual(requests, [edited], 'Enviar sends the edited draft once')
+  assert.deepEqual(await page.locator('#chat-log .customer .bubble').allTextContents(), [edited])
+  await logout(page)
+  console.log('PASS customer suggestion drafts and only Enviar sends the edited message')
+}
+
 async function scenarioStarts(browser) {
+  await customerSuggestionDraft(browser)
   const answers = []
-  for (const method of ['text', 'button']) {
+  for (const method of ['text', 'button', 'draft']) {
     const page = await open(browser, method === 'text' ? 'desktop' : 'mobile')
     await fill(page)
     await page.click('#sign-in')
     await page.waitForSelector('#workspace:visible')
     await page.waitForSelector('.suggestion:visible')
     assert.deepEqual(await page.locator('.suggestion').allTextContents(),
-      ['Dos cargos de prueba', 'Comprobar la compra'])
+      ['Dos cargos de prueba', 'Comprobar la compra', 'Me cobraron dos veces'])
     if (method === 'text') {
       await page.fill('#message', '¿Cuánto saldo tengo?')
       await page.press('#message', 'Enter')
       await page.getByText(/Estoy en modo simulado/).waitFor()
       assert.deepEqual(await page.locator('.suggestion').allTextContents(),
-        ['Dos cargos de prueba', 'Comprobar la compra'])
-      await page.fill('#message', 'Dos cargos de prueba')
+        ['Dos cargos de prueba', 'Comprobar la compra', 'Me cobraron dos veces'])
+      await page.fill('#message', 'Me cobraron dos veces')
       await page.press('#message', 'Enter')
-    } else {
+    } else if (method === 'button') {
       await page.getByRole('button', {name:'Comprobar la compra'}).click()
+    } else {
+      await page.getByRole('button', {name:'Me cobraron dos veces', exact:true}).click()
+      await page.click('#send')
     }
     await page.waitForSelector('#accept:enabled')
     const result = await page.locator('.agent .bubble').last().innerText()
@@ -322,8 +364,8 @@ async function scenarioStarts(browser) {
     await privacy(page)
     await logout(page)
   }
-  assert.equal(answers[0], answers[1])
-  console.log('PASS two isolated sessions: text and button reach the same charge')
+  for (const answer of answers.slice(1)) assert.equal(answer, answers[0])
+  console.log('PASS typed text, direct suggestion and unedited draft reach the same charge')
   await lostCustomerReply(browser)
   await deniedCustomerConsent(browser)
 }

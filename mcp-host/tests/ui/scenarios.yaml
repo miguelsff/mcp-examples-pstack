@@ -1,6 +1,6 @@
 scenarios:
   - name: example
-    messages: ["Dos cargos de prueba", "Comprobar la compra"]
+    messages: ["Dos cargos de prueba", "Comprobar la compra", "Me cobraron dos veces"]
     tools:
       - name: get_transactions
       - name: detect_duplicates

@@ -6,7 +6,7 @@ El agente y el cliente FastMCP se ejecutan en la misma aplicación FastAPI. La i
 
 Con [los simuladores](../mocks/README.md), el Server, el Gateway y el Host en ejecución, abre [el chat](http://127.0.0.1:8000/). Ingresa como `cliente-a` o `cliente-b` con la contraseña configurada en CAS. Usa perfiles de navegador separados para probar ambos simultáneamente.
 
-1. A puede escribir «Me cobraron dos veces» o pulsar cualquiera de las tres frases de la demo. Ante una propuesta de reclamo puede aceptar o cancelar.
+1. A puede pulsar **Me cobraron dos veces** para preparar un borrador. Puede editar el texto y pulsar **Enviar** para iniciar el escenario. Las otras dos sugerencias siguen enviando su frase directamente. Ante una propuesta de reclamo puede aceptar o cancelar.
 2. B puede pulsar «Tengo un cobro duplicado». Responde «Comercio Demo» o «11/10/2025». Como los dos pares coinciden con esos datos, el chat vuelve a preguntar. Responde «S/ 35» o «S/ 45,50» para recibir el resumen de esa compra sin propuesta de registro.
 3. Pulsa **Salir** para eliminar la cookie y revocar la sesión en CAS. Si falla la conexión, pulsa **Reintentar cierre de sesión**.
 
@@ -20,7 +20,7 @@ Para describir una compra en una frase de inicio puedes usar «Me cobraron dos v
 
 Para probar otra lectura registrada, publícala en el Gateway, configura los permisos en OPA e inclúyela en `mcp.scenario_reads` del [Host](config/application.yaml). El Host comprueba el catálogo de la sesión, la anotación de lectura y los esquemas de entrada y salida. Una lectura genérica muestra que la consulta terminó, no su contenido privado. El módulo del caso decide qué resultados presentar, cuándo verificar un pago y si corresponde ofrecer el registro. El escenario no puede autorizar escrituras.
 
-Para comprobar botones y texto en dos sesiones de Chromium con un YAML distinto al de la demo, ejecuta desde la raíz `uv run --offline --no-sync --project mcp-host python mcp-host/tests/ui/verify_ui.py --scenarios`. El verificador requiere los cuatro entornos Python y el navegador indicados a continuación.
+Para comprobar los borradores, el envío directo y el texto en sesiones aisladas de Chromium con un YAML distinto al de la demo, ejecuta desde la raíz `uv run --offline --no-sync --project mcp-host python mcp-host/tests/ui/verify_ui.py --scenarios`. El verificador requiere los cuatro entornos Python y el navegador indicados a continuación.
 
 ### Verificar la interfaz histórica del asesor
 

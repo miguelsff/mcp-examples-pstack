@@ -12,7 +12,7 @@ Los escenarios pertenecen al simulador local. Al seleccionar Foundry real, el Ho
 
 ### Inicio de una conversación simulada
 
-Cada escenario tendrá un nombre y una lista de frases de inicio en `messages`. El chat mostrará botones con esas frases a partir de la configuración. Escribir una frase o pulsar su botón iniciará el mismo escenario.
+Cada escenario tendrá un nombre y una lista de frases de inicio en `messages`. El chat mostrará botones con esas frases a partir de la configuración. La misma frase, escrita a mano o elegida desde su botón, inicia el mismo escenario al enviarse.
 
 Si el mensaje inicial no coincide con un escenario, el chat indicará que está en modo simulado y ofrecerá los ejemplos disponibles. Ese mensaje no provocará llamadas a herramientas ni al proveedor real.
 
