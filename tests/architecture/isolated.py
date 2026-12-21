@@ -67,10 +67,14 @@ def prepare_server(root, registry, *, issuer=ISSUER, service=None):
     return key, gateway, env
 
 
-@contextmanager
 def run_server(root, registry, *, issuer=ISSUER, service=None):
     key, gateway, env = prepare_server(root, registry, issuer=issuer, service=service)
-    with subprocess.Popen([sys.executable, "-I", HERE / "serve.py"], cwd=root, env=env) as process:
+    return launch_server(root, key, gateway, env, python=sys.executable)
+
+
+@contextmanager
+def launch_server(root, key, gateway, env, *, python):
+    with subprocess.Popen([python, "-I", HERE / "serve.py"], cwd=root, env=env) as process:
         try:
             deadline = time.monotonic() + 30
             port = root / "port"

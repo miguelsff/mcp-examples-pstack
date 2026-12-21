@@ -1,5 +1,8 @@
-# mcp-examples-pstack
+# Plantilla de MCP Server en Python
 
-[Ejecutar la demo sin conexión en Git Bash o PowerShell](docs/fraud/Demo-local.md)
+1. [Instala y ejecuta la demo](docs/fraud/Demo-local.md) en Windows con Git Bash o PowerShell. Los dos clientes usan datos ficticios.
+2. [Depura el servidor](docs/fraud/Depurar-servidor.md) sin reiniciar el entorno. Si quieres consultar el catálogo sin el chat, [usa MCP Inspector](docs/fraud/Inspector.md).
+3. [Adapta la plantilla](docs/Adaptar-servidor.md). Sustituye el ejemplo por un cálculo, prueba los permisos e instala el paquete aislado.
+4. [Repite las pruebas y consulta la evidencia](docs/Matriz-de-cumplimiento-MCP.md). La validación local no acredita un despliegue corporativo.
 
-La [matriz de cumplimiento de la plantilla MCP](docs/Matriz-de-cumplimiento-MCP.md) resume los controles evaluados, las pruebas reproducibles y las brechas frente al borrador de arquitectura. El [caso de cobro duplicado](docs/fraud/Arquitectura-MCP-Fraude.md) describe el recorrido previsto para la demo local.
+Solo se distribuye el MCP Server adaptado. El [caso de cobro duplicado](docs/fraud/README.md) ilustra el uso del Host, el Gateway y los simuladores locales.

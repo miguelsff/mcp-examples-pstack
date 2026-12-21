@@ -1,62 +1,36 @@
-# UC-FRAUD-001 · Base para investigar un cobro duplicado
+# UC-FRAUD-001 · Investigar un cobro duplicado
 
-El cliente A puede registrar un reclamo con consentimiento. El cliente B termina al recibir el resumen. Consulta el [catálogo de la demo](../../contracts/fraud/README.md#catálogo-de-clientes) para comprobar los permisos de ambas sesiones.
+El cliente A puede registrar un reclamo con consentimiento. El cliente B termina al recibir el resumen. El [contrato de fraude](../../contracts/fraud/README.md) contiene los permisos y ejemplos ficticios. El número del reclamo no acredita una devolución.
 
-## Probar los contratos de fraude con Python
+1. [Instala y ejecuta la demo](Demo-local.md) en Git Bash o PowerShell.
+2. [Depura el Server](Depurar-servidor.md) o [prueba el catálogo sin abrir el chat](Inspector.md).
+3. [Cambia el destino del modelo](Foundry.md) si necesitas probar otra configuración autorizada.
+4. [Sustituye el ejemplo](../Adaptar-servidor.md) y [repite las pruebas](../Matriz-de-cumplimiento-MCP.md).
 
-Desde la raíz del repositorio, con el entorno de Python 3.13 de `mcp-host` activo y sus dependencias de prueba instaladas, ejecuta el mismo comando en Bash o PowerShell.
+## Componentes locales
 
-```sh
-python -m pytest -q -c mcp-host/pyproject.toml tests/contracts
-```
-
-Estas pruebas comprueban los contratos y ejemplos de fraude sin levantar servicios. La verificación de los entornos y de la configuración de cada aplicación se describe a continuación.
-
-## Verificar los cuatro entornos en Windows sin conexión
-
-Usar PowerShell desde la raíz del repositorio con Python 3.13 y uv. Cada proyecto mantiene su propio entorno. No se necesita Docker, Ollama ni una cuenta de nube.
-
-Si los paquetes ya están en la caché local, ejecutar directamente el verificador.
-
-```powershell
-.\tests\contracts\verify-foundation.ps1
-```
-
-La ejecución valida los locks, sincroniza los entornos sin descargar paquetes, prueba la configuración de cada aplicación y comprueba el contrato. El parámetro `-Doctor` solo revisa los locks y los entornos preparados. Una prueba fallida detiene la ejecución.
-
-Si una máquina aún carece de dependencias, prepararla antes de desconectarla. En una máquina sin internet se requiere una caché de uv compatible ya disponible. Para una máquina de preparación con acceso a los paquetes, usar lo siguiente una sola vez.
-
-```powershell
-foreach ($app in 'mcp-host', 'mcp-gateway', 'mcp-server', 'mocks') {
-    uv sync --locked --project $app --python 3.13
-    if ($LASTEXITCODE -ne 0) { throw "Falló la preparación de $app" }
-}
-```
-
-La prueba en vivo carga los tres lectores desde el entorno del Host para contrastarlos en el mismo proceso. Las pruebas unitarias corren en el entorno de cada aplicación. La medición de cada muestra incluye volver a leer y validar las configuraciones de las tres aplicaciones. Excluye el inicio del intérprete y cinco calentamientos. El límite de diseño es un p95 de 150 ms sobre 30 muestras. El commit base `cbd8de2` carece de estos tres lectores.
-
-## Componentes
-
-| Carpeta | Función prevista | Estado al cerrar PR-01 |
+| Carpeta | Función | Puerto predeterminado |
 | --- | --- | --- |
-| [mcp-host](../../mcp-host/README.md) | FastAPI, agente y cliente FastMCP en 8000 | Configuración y pruebas |
-| [mcp-gateway](../../mcp-gateway/README.md) | Simulación de APIM en 8100/tools | Configuración y pruebas |
-| [mcp-server](../../mcp-server/README.md) | Cinco herramientas en 8200/mcp | Configuración y pruebas |
-| `mocks` | CAS, OPA, banco en memoria, pagos y Foundry simulado en 8300 | Dependencias listas. Los ejemplos anteriores se conservan |
-| [contracts/fraud](../../contracts/fraud/README.md) | Esquemas, matriz de permisos y ejemplos ficticios | Contratos de prueba. El catálogo en ejecución se registrará en Python |
+| [mcp-host](../../mcp-host/README.md) | Chat, agente y cliente MCP | 8000 |
+| [mcp-gateway](../../mcp-gateway/README.md) | Acceso a las herramientas autorizadas por `/tools` | 8100 |
+| [mcp-server](../../mcp-server/README.md) | Cinco herramientas registradas en Python por `/mcp` | 8200 |
+| [mocks](../../mocks/README.md) | CAS, OPA, banco en memoria, pagos y Foundry simulado | 8300 |
 
-## Decisiones cerradas
+La [arquitectura vigente](Arquitectura-MCP-Fraude.md) describe la consulta, la detección, la verificación y el registro. El [diseño del asesor](MCP-Server-Fraude.md) y el [flujo de extorno](Autenticacion-MCP-Offline.md) son históricos.
 
-- Cada paquete lee `APP_PROFILE`. La precedencia es entorno, YAML del perfil, YAML base y valores predeterminados. No se carga `.env`. En local y test solo se admiten destinos de loopback.
-- El perfil de test fuerza el proveedor simulado. Para la demo local se fijan `HOST_LLM__PROVIDER=mock` y `SERVER_LLM__PROVIDER=mock`. El grupo opcional `foundry` queda fuera de la instalación predeterminada.
-- Para producción, cada aplicación exige una lista JSON de destinos permitidos en su propia variable `SECURITY__ALLOWED_HOSTS` con prefijo. Una dirección HTTPS que falte en esa lista bloquea el inicio. Los valores de prueba usan dominios ficticios y no abren conexiones.
-- La clienta acepta el registro del reclamo. El Host acredita el consentimiento con CAS mediante `/cas/consents` y una referencia privada. El banco conserva el número del reclamo para ese cliente y par.
-- Los locks de Host y Server cubren Windows. La caché de preparación no tenía los paquetes de sistema de Linux. La versión de caio conserva los metadatos del paquete 0.9.25 para resolver sin red. PR-08 deberá ampliar plataformas y validar locks en el agente remoto antes de construir imágenes para Linux. Las dependencias de Playwright y Chromium se preparan con la interfaz en PR-06.
+## Diagnosticar la configuración
 
-## Continuar en un chat nuevo
+En ambos intérpretes de comandos, desde la raíz y con los cuatro entornos preparados:
 
-La [arquitectura](Arquitectura-MCP-Fraude.md), el [diseño del Server](MCP-Server-Fraude.md) y el [flujo de autorización](Autenticacion-MCP-Offline.md) son referencias de diseño. Las decisiones anteriores y los archivos de `contracts/fraud/` precisan la primera entrega. Los ejemplos históricos conservan su propio catálogo.
+```text
+./mcp-host/.venv/Scripts/python.exe -m pytest -q -c mcp-host/pyproject.toml tests/contracts
+./mcp-host/.venv/Scripts/python.exe tests/contracts/check_profiles.py
+```
 
-Después de integrar PR-01, las ramas PR-02, PR-03 y PR-04 pueden partir de esa misma revisión en paralelo. La PR-05 reunirá los tres componentes. La PR-06 entregará la pantalla y la PR-07 comprobará el flujo de extremo a extremo. PR-08 es opcional y necesita autorización independiente.
+La primera orden comprueba ejemplos y contratos. La segunda compara la configuración de las tres aplicaciones y mide el tiempo de lectura. Espera pruebas aprobadas y un percentil 95 de 150 ms como máximo.
 
-El verificador del proyecto usa el mismo comando de PowerShell. Las guías de FastAPI, el cliente FastMCP y el diseño de servidores MCP sirven para los próximos cambios. La guía de Docker solo corresponde al despliegue remoto. Ninguna de ellas es una dependencia de la aplicación.
+En PowerShell también puedes ejecutar `.\tests\contracts\verify-foundation.ps1 -Doctor` para comprobar las versiones fijadas y los entornos sin descargarlos. Sin `-Doctor`, el verificador sincroniza la caché local con los entornos y ejecuta las comprobaciones de configuración y contratos.
+
+El Host, el Gateway y el Server leen `APP_PROFILE`. Las variables del proceso prevalecen sobre el YAML del perfil, el YAML base y los valores predeterminados. No cargan `.env`. Los perfiles `local` y `test` solo admiten destinos locales. El perfil `test` usa el simulador. El grupo opcional `foundry` no forma parte de la instalación predeterminada.
+
+Los archivos de dependencias fijan versiones para Windows. La validación local no cubre Linux ni un despliegue corporativo.

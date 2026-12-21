@@ -1,8 +1,6 @@
 """Run the installed Server outside the checkout, with external CAS, Gateway and bank."""
 import json
-import os
 import subprocess
-import sys
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
@@ -16,6 +14,7 @@ from customer_stack import ROOT, chat_session, customer_services
 from foundry_destination import configure, destination as destination
 from isolated_stack import _stop
 from server_process import server_environment, wait_for_startup
+from wheel_install import build_wheel, install_wheel
 
 SERVER = ROOT / "mcp-server"
 
@@ -34,27 +33,13 @@ class Installation:
 def wheel(tmp_path_factory):
     root = tmp_path_factory.mktemp("delivery")
     assert not root.resolve().is_relative_to(ROOT)
-    subprocess.run(["uv", "--offline", "build", "--wheel", SERVER, "--out-dir", root],
-                   cwd=root, check=True)
-    artifact, = root.glob("*.whl")
-    return artifact
+    return build_wheel(SERVER, root)
 
 
 @pytest.fixture(scope="module")
 def installed(wheel):
-    root = wheel.parent
-
-    def uv(*args):
-        subprocess.run(["uv", "--offline", "--quiet", *args], cwd=root, check=True)
-
-    uv("export", "--project", SERVER, "--locked", "--no-dev", "--no-emit-project",
-       "--output-file", root / "runtime.txt")
-    uv("venv", "--python", sys.executable, ".venv")
-    python = root / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
-    uv("pip", "sync", "--python", python, "runtime.txt")
-    uv("pip", "install", "--python", python, wheel)
-    uv("pip", "check", "--python", python)
-    config = root / "settings"
+    python = install_wheel(SERVER, wheel)
+    config = wheel.parent / "settings"
     config.mkdir()
     for name in ("application.yaml", "application-local.yaml"):
         copyfile(SERVER / "config" / name, config / name)
