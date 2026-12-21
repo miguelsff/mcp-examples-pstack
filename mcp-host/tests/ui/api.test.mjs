@@ -61,3 +61,10 @@ test("distingue un conflicto de una revocación sin cuerpo", async (t) => {
     (error) => error instanceof ApiError && error.status === 409 && error.code === "claim_not_reversible");
   assert.equal(await request("session", { method: "DELETE", csrf: "csrf", keepalive: true }), undefined);
 });
+
+test("el chat informa de la indisponibilidad sin exponer detalles técnicos", async (t) => {
+  t.mock.method(globalThis, "fetch", async () =>
+    Response.json({ code: "upstream_unavailable" }, { status: 503 }));
+  await assert.rejects(request("chat/messages", { method: "POST" }), error =>
+    error.status === 503 && error.message === "El servicio no está disponible. Vuelve a enviar tu mensaje más tarde.");
+});

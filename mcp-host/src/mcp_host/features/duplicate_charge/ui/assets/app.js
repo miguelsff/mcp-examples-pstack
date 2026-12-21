@@ -1,4 +1,4 @@
-import { request, nonempty, publicReply } from "./api.js";
+import { ApiError, request, nonempty, publicReply } from "./api.js";
 import { resetChat, addMessage, setTyping } from "./chat.js";
 import { renderAdvisor, canConfirm } from "./advisor.js";
 import { tracePanel } from "./traces.js";
@@ -236,6 +236,8 @@ async function writeChat(current, path, body, customerText, usedProposal) {
       } else if (!current.panel?.claim_id) {
         chatError.textContent = "No pudimos verificar la respuesta. Actualiza el panel para consultar el estado.";
       }
+    } else if (error instanceof ApiError && error.status === 503) {
+      chatError.textContent = error.message;
     } else {
       chatError.textContent = "No pudimos revisar tu mensaje. Intenta enviarlo de nuevo.";
     }

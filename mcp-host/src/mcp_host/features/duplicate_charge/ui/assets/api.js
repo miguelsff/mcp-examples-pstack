@@ -1,6 +1,8 @@
 export class ApiError extends Error {
   constructor(status, code, trace) {
-    super("La solicitud no pudo completarse.");
+    super(status === 503
+      ? "El servicio no está disponible. Vuelve a enviar tu mensaje más tarde."
+      : "La solicitud no pudo completarse.");
     this.status = status;
     this.code = code;
     const last = trace?.steps.at(-1);
