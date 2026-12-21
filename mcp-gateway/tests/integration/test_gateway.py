@@ -200,6 +200,11 @@ async def test_catalog_and_every_authorized_call(client, services):
                     "attention_id": "ATT-01", "pair": example["input"]["pair"]
                 }
     assert len(services.calls) == 7
+    decision, = [route for route in contracts.http()["services"] if route["path"] == "/opa/decision"]
+    required = set(decision["required"])
+    for _, data in services.opa:
+        assert data["application"] == "host"
+        assert required <= data.keys() <= required | set(decision["optional"])
 
 
 @pytest.mark.parametrize("changes", [

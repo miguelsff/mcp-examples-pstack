@@ -318,6 +318,7 @@
       "required": [
         "attention_id",
         "action",
+        "application",
         "tool"
       ],
       "optional": [
