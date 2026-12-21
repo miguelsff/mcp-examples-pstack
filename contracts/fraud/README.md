@@ -59,7 +59,7 @@ La [prueba de clientes](../../tests/fraud/test_customer_catalog.py) usa copias t
 
 `summarize_case` valida de nuevo la titularidad de ambos cargos y consulta al banco con el par exacto. Rechaza movimientos ajenos o incoherentes. Por defecto, si recibe una referencia, consulta al procesador incluso si acaba de ejecutarse `verify_payment`. Así, el Inspector y los clientes MCP existentes siguen detectando una rectificación del procesador.
 
-En el chat, `verify_payment` consulta al procesador **una sola vez**. Al solicitar el resumen, el Host envía `"mcp-examples-pstack/usePreviousResult": true` en `params._meta` de `tools/call`. El Server solo aprovecha la respuesta del procesador si procede de la herramienta inmediatamente anterior, para el mismo par y en la misma sesión MCP autenticada. Otra invocación de herramienta la descarta. Cerrar la sesión elimina el dato. Si no hay respuesta utilizable, el Server consulta al procesador como de costumbre.
+En el chat, `verify_payment` consulta al procesador **una sola vez**. Al solicitar el resumen, el Host envía `"demo.local/usePreviousResult": true` en `params._meta` de `tools/call`. El Server solo aprovecha la respuesta del procesador si procede de la herramienta inmediatamente anterior, para el mismo par y en la misma sesión MCP autenticada. Otra invocación de herramienta la descarta. Cerrar la sesión elimina el dato. Si no hay respuesta utilizable, el Server consulta al procesador como de costumbre.
 
 En ambos recorridos el Server comprueba que la referencia coincida y rechaza un `expected_verdict` contradictorio antes de llamar al modelo. Ni ese campo opcional ni el metadato acreditan el veredicto. Sin referencia, el resumen solo puede indicar evidencia insuficiente.
 

@@ -108,13 +108,12 @@ Arranca primero los simuladores del puerto 8300. Configura estas variables en el
 ```powershell
 $env:PYTHONPATH = "src"
 $env:APP_PROFILE = "local"
-$env:SERVER_LLM__PROVIDER = "mock"
 uv run --offline --frozen python -m mcp_server.server
 ```
 
 Conecta el cliente al Gateway en `http://127.0.0.1:8100/tools`. El Server exige la credencial del Gateway, el JWT canjeado del cliente y la atención asignada en cada solicitud. La sesión MCP queda vinculada al cliente, la sesión de CAS y la atención. El canje en CAS entrega un token distinto para cada API y permiso.
 
-Los perfiles `local` y `test` usan `mock` de forma predeterminada. `llm.mock_url` apunta al mismo servicio que usa el Host (`http://127.0.0.1:8300/foundry`). Para probar Ollama en `local` hay que seleccionarlo explícitamente. La conexión con Foundry real no participa en la demo.
+Los perfiles `local` y `test` usan `mock` de forma predeterminada. `llm.mock_url` apunta al mismo servicio que usa el Host (`http://127.0.0.1:8300/foundry`). Para probar Ollama en `local`, selecciona `llm.provider: ollama` en el [YAML del Server](config/application-local.yaml). La conexión con Foundry real no participa en la demo.
 
 Consulta [cómo cambiar solo el destino del resumen por YAML](../docs/fraud/Foundry.md) para probar la misma instalación con Chat Completions en loopback o preparar el acceso externo autorizado.
 

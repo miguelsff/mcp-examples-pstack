@@ -48,7 +48,7 @@ Espera código de salida cero y casos `passed`. Investiga cada `failed` o `error
 
 ## Correspondencia con el PRD
 
-Los números de la primera columna siguen el orden de los 15 criterios del [PRD #1](https://github.com/miguelsff/mcp-examples-pstack/issues/1). Las filas CA de arriba desglosan los controles y sus responsables; no son números de issue.
+La primera columna enumera los 15 criterios del documento de requisitos (PRD). La segunda indica qué controles de la tabla anterior aportan evidencia para cada criterio.
 
 | Criterio del PRD | Evidencia local |
 | --- | --- |
@@ -75,7 +75,7 @@ Los números de la primera columna siguen el orden de los 15 criterios del [PRD 
 - **CA-06.** Pytest compara los mensajes de la API. Para repetir el clic real y la entrada de texto, usa [la prueba de Chromium](../mcp-host/README.md#personalizar-los-ejemplos) con `--scenarios`. Esta automatización del navegador usa un escenario de prueba.
 - **CA-15.** Pytest contrasta los pasos HTTP con los simuladores y los registros. Node comprueba que el cliente recibe el rechazo. En [Chromium con `--gateway-limit`](fraud/Demo-local.md#seguir-una-petición-y-localizar-un-rechazo), el panel terminó en el límite de tamaño del Gateway sin ejecutar la detección.
 - **CA-16.** [Recorrido en MCP Inspector 2.20.0](fraud/Inspector.md#comprobación-interactiva-del-inspector): la TUI real mostró ambos catálogos, el 401 al vencer y la lectura tras reconectar. El registro oculto para B no prueba por sí solo la denegación. Pytest envía la llamada directa y comprueba que no hubo escrituras.
-- **CA-18.** Las seis órdenes iniciales corresponden a la versión de fraude. El 21 de diciembre de 2026, en Windows con CPython 3.13.14 y uv 0.11.29, se adaptó un clon limpio de `bd35814` con los controles de empaquetado de `b28d2c6`. La orden de [instalación de la copia](Adaptar-servidor.md#5-instalar-y-probar-tu-copia) aprobó un caso. Reintroducir solo `features/context.py` provocó el rechazo antes de instalar; al retirarlo volvió a pasar. Al [repetir la suite común](Adaptar-servidor.md#6-repetir-la-suite-común) pasaron 92 casos. Es evidencia del paquete local de suma, no de un despliegue ni de cualquier otra adaptación.
+- **CA-18.** Las seis órdenes iniciales corresponden a la versión de fraude. El 21 de diciembre de 2026, en Windows con CPython 3.13.14 y uv 0.11.29, se adaptó una copia limpia de la plantilla con los controles de empaquetado. La orden de [instalación de la copia](Adaptar-servidor.md#5-instalar-y-probar-tu-copia) aprobó un caso. Reintroducir solo `features/context.py` provocó el rechazo antes de instalar; al retirarlo volvió a pasar. Al [repetir la suite común](Adaptar-servidor.md#6-repetir-la-suite-común) pasaron 92 casos. Es evidencia del paquete local de suma, no de un despliegue ni de cualquier otra adaptación.
 
 ## Controles externos pendientes
 

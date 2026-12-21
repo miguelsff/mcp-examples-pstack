@@ -147,7 +147,7 @@ class _Tools:
 
     async def _invoke(self, peer: Client, name: str, arguments: dict, use_previous: bool) -> dict:
         fallback = "outcome_unknown" if name in _WRITES else "upstream_unavailable"
-        meta = {"mcp-examples-pstack/usePreviousResult": True} if use_previous else None
+        meta = {"demo.local/usePreviousResult": True} if use_previous else None
         try:
             result = await peer.call_tool(name, arguments, meta=meta, raise_on_error=False)
         except McpError as exc:

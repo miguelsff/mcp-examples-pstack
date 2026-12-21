@@ -24,7 +24,8 @@ def main() -> None:
     parser.add_argument("--dynamic-ports", action="store_true", help="Pedir cuatro puertos libres")
     parser.add_argument(
         "--openai", nargs="?", choices=tuple(OPENAI_TARGETS), const="both",
-        help="Usar OpenAI en la demo: chat (host), resumen (server) o ambos (por defecto). Puede generar cargos.",
+        help="Inyectar la clave propia del chat (host), del resumen (server) o de cada uno (both, por defecto). "
+             "Cada application-connected.yaml decide si usa OpenAI. Puede generar cargos.",
     )
     args = parser.parse_args()
     stopped = Event()
@@ -40,7 +41,7 @@ def main() -> None:
             stack, directory, args.dynamic_ports, server_config=server_config, openai=args.openai,
         )
         if args.openai:
-            print(f"OpenAI ({args.openai}): las llamadas pueden generar cargos.")
+            print(f"Perfil connected ({args.openai}). El YAML elige el proveedor. Las llamadas pueden generar cargos.")
         print(f"Cuentas: {directory / 'clientes.json'}")
         print(f"CAS: http://{LOOPBACK}:{ports['mocks']}/cas")
         print(f"Server: http://{LOOPBACK}:{ports['mcp-server']}/mcp")

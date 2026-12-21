@@ -1,28 +1,44 @@
-# GitHub Issues
+# Seguimiento local en Markdown
 
-Las especificaciones y los tickets se registran en [miguelsff/mcp-examples-pstack](https://github.com/miguelsff/mcp-examples-pstack/issues). Usa `gh` desde la raíz o la integración de GitHub para el mismo repositorio.
+Para un cambio que se puede terminar en una sesión, acuerda el comportamiento, implementa con pruebas y revisa el resultado. No hace falta crear una ficha.
 
-## Operaciones
+Para trabajos de varias sesiones, usa una carpeta por funcionalidad en `.scratch/<funcionalidad>/`. Esta carpeta queda fuera del control de versiones. Las decisiones duraderas pertenecen a los [documentos de dominio](domain.md), no solo a las fichas.
 
-- Antes de publicar, verifica el destino con `gh repo view --json nameWithOwner` o comprueba el nombre completo en la integración. Si difiere, confirma el destino con el usuario.
-- Para publicar una especificación o tarea, crea un issue con título y descripción. Con `gh`, usa `gh issue create --title "<título>" --body-file <archivo>`.
-- Para consultar un ticket, usa `gh issue view <n> --json number,title,body,labels,comments`. Si solo recibes un número, verifica si corresponde a un PR o a un issue.
-- Para listar tickets abiertos, usa `gh issue list --state open --json number,title,labels`. Filtra por estado de triage con `--label <etiqueta>`.
-- Para cambiar el estado, usa `gh issue edit <n> --remove-label <anterior> --add-label <nuevo>` según [las etiquetas de triage](triage-labels.md). Omite la eliminación si aún no tiene estado.
-- Para cerrar un ticket, registra primero el motivo con `gh issue comment <n> --body "<motivo>"` y luego ejecuta `gh issue close <n>`.
+## Especificaciones y tareas
 
-## Subtareas y bloqueos
+- `/to-spec`: guarda el alcance, los criterios de aceptación y las pruebas acordadas en `spec.md`.
+- `/to-tickets`: presenta el desglose para aprobación. Guarda una tarea verificable por archivo en `issues/<NN>-<tarea>.md`. Numera desde `01`, primero las dependencias. Conserva los números existentes.
+- `/implement` y `/implement-spec`: lee la especificación y las fichas locales. Elige una tarea abierta y sin bloqueos. Registra el resultado de las pruebas en su ficha.
+- `/code-review`: contrasta los cambios con la especificación local o con lo acordado en la conversación, además de las reglas del proyecto.
 
-Vincula cada tarea de implementación como sub-issue de su especificación. Registra los bloqueos con las dependencias nativas de GitHub. Si estas relaciones no están disponibles, añade `Part of #<padre>` y, cuando corresponda, `Blocked by: #<n>, #<m>` al inicio del ticket. Una tarea queda desbloqueada cuando se cierran todos sus bloqueadores.
+En estas instrucciones, «publicar» significa guardar un archivo local y «consultar» significa leerlo. Para buscar por número, usa la carpeta de la funcionalidad activa. Si hay más de una coincidencia, pide la ruta. No envíes ni sincronices información sin una petición explícita del usuario.
 
-## Pull requests
+## Formato de una ficha
 
-**PRs as a request surface: no.**
+```markdown
+# 02 · Verificar el resultado
 
-Excluye los PR externos de la cola de solicitudes de triage.
+Status: ready-for-agent
+Category: enhancement
+Blocked by: 01
+
+## Resultado esperado
+
+El usuario puede comprobar el resultado de la operación.
+
+## Criterios de aceptación
+
+- [ ] La prueba reproduce el comportamiento acordado.
+
+## Comments
+```
+
+Para listar las tareas abiertas, recorre `issues/` por número y excluye las que tengan `Closed:`. Usa un [estado de clasificación](triage-labels.md) y escribe `Blocked by: none` si no hay dependencias. Una tarea se desbloquea cuando todas sus dependencias están cerradas con el resultado requerido.
+
+Añade los comentarios al final, sin sustituir el historial. Al cerrar, registra el motivo, las pruebas y el resultado en `## Comments` y añade `Closed: AAAA-MM-DD` en la cabecera.
 
 ## Wayfinder
 
-Usa un issue con la etiqueta `wayfinder:map` como mapa. Registra notas, decisiones y preguntas abiertas. Crea una subtarea por pregunta con la etiqueta correspondiente entre `wayfinder:research`, `wayfinder:prototype`, `wayfinder:grilling` y `wayfinder:task`.
+Si hay decisiones pendientes antes de definir el alcance, guarda el mapa en `map.md` y una pregunta por archivo en `issues/`. Para estas preguntas usa `Type: research`, `prototype`, `grilling` o `task` y un estado de trabajo independiente del triage.
 
-Sigue el orden del mapa. Elige la primera subtarea abierta, sin responsable y sin bloqueos pendientes. Asígnala al desarrollador antes de empezar. Al resolverla, comenta la respuesta, cierra la subtarea y enlaza la conclusión desde la sección de decisiones del mapa.
+Elige la primera pregunta abierta por número cuyas dependencias estén resueltas. Marca `Status: claimed` antes de empezar. Al terminar, añade la respuesta en `## Answer`, marca `Status: resolved` y enlázala con una ruta relativa desde `## Decisions so far` del mapa.

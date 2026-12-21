@@ -1,6 +1,7 @@
 """Resumen por MCP y por chat contra los servicios locales compartidos."""
 import re
 
+import httpx
 import pytest
 from fastapi.responses import JSONResponse
 
@@ -186,6 +187,18 @@ async def test_direct_summary_revalidates_by_default_even_after_verifying_the_sa
             await tools.call("summarize_case", A | {"expected_verdict": "confirmed"})
     assert customers.payment_pairs == [A["pair"], A["pair"]]
     assert not customers.summary_requests
+
+
+async def test_explicit_handoff_uses_the_documented_metadata_key(customers):
+    actor = await customers.login("cliente-a")
+    async with httpx.AsyncClient(trust_env=False) as http:
+        session = await customers.channel_session(http, actor)
+        await session.call("verify_payment", {"pair": A["pair"]})
+        response = await session.rpc(
+            "tools/call", name="summarize_case", arguments=A, _meta={"demo.local/usePreviousResult": True},
+        )
+    assert "una sola compra" in response.json()["result"]["structuredContent"]["summary"].lower()
+    assert customers.payment_pairs == [A["pair"]]
 
 
 async def test_previous_verification_cannot_support_another_pair_of_the_same_customer(customers):

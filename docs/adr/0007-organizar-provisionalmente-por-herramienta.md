@@ -28,7 +28,7 @@ El desarrollador copia el proyecto completo. [Solo se despliega el MCP Server](0
 Esta vista muestra la distribución propuesta al tomar la decisión. Consulta el [registro del Server](../../mcp-server/src/mcp_server/registry.py) para ver qué herramientas se cargan hoy.
 
 ```text
-mcp-examples-pstack/
+./
     mcp-server/                  # Plantilla desplegable
     mcp-host/                    # Chat y trazabilidad locales
     mcp-gateway/                 # Publicación y control de acceso locales

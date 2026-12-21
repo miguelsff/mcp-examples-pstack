@@ -54,7 +54,7 @@ def configure(directory: Path, ports: dict[str, int], *, openai: str | None = No
         key = f"FRAUD_{link}_TOKEN"
         environments[source][key] = environments[target][key] = token_urlsafe()
     if openai:
-        enable_openai(environments, openai)
+        prepare_openai_access(environments, openai)
     if ports == PORTS:
         return environments
 
@@ -79,27 +79,20 @@ def configure(directory: Path, ports: dict[str, int], *, openai: str | None = No
     return environments
 
 
-def enable_openai(environments: dict[str, dict[str, str]], selection: str) -> None:
-    from dotenv import dotenv_values
-
+def prepare_openai_access(environments: dict[str, dict[str, str]], selection: str) -> None:
     if selection not in OPENAI_TARGETS:
         raise ValueError("Destino no permitido para --openai.")
-    key = os.environ.get("OPENAI_API_KEY")
-    if key is None:
-        try:
-            key = dotenv_values(ROOT / ".env", encoding="utf-8-sig", interpolate=False).get("OPENAI_API_KEY")
-        except (UnicodeError, OSError):
-            raise RuntimeError("No se pudo leer .env. Verifica los permisos y la codificación UTF-8.") from None
-    if not key or not re.fullmatch(r"[A-Za-z0-9._~+/-]+=*", key) or "..." in key:
-        raise RuntimeError("Define la clave completa OPENAI_API_KEY en .env o en el entorno antes de usar --openai.")
     for target in OPENAI_TARGETS[selection]:
         prefix = target.upper()
-        environments[f"mcp-{target}"].update({
-            "APP_PROFILE": "connected",
-            f"{prefix}_LLM__PROVIDER": "openai",
-            f"{prefix}_SECURITY__ALLOWED_HOSTS": '["api.openai.com"]',
-            "OPENAI_API_KEY": key,
-        })
+        variable = f"{prefix}_OPENAI_API_KEY"
+        key = os.environ.get(variable, "")
+        if not re.fullmatch(r"[A-Za-z0-9._~+/-]+=*", key) or "..." in key:
+            raise RuntimeError(f"Define una clave completa en {variable} antes de usar --openai.")
+        env = environments[f"mcp-{target}"]
+        env.update(APP_PROFILE="connected", OPENAI_API_KEY=key)
+        config_dir = f"{prefix}_CONFIG_DIR"
+        if config_dir in os.environ:
+            env[config_dir] = os.environ[config_dir]
 
 
 def local_environment() -> dict[str, str]:

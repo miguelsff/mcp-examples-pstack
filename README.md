@@ -25,15 +25,19 @@ Cuando aparezca **Demo lista**, abre la URL de **Chat** y consulta las contrase�
 
 ## Probar el chat y el resumen con OpenAI
 
-Después de preparar los cuatro entornos, copia [`.env.example`](.env.example) como `.env` en la raíz si aún no existe. Pega tu [clave de OpenAI](https://platform.openai.com/api-keys) completa después de `OPENAI_API_KEY=`. Guarda el archivo y ejecuta:
+En los YAML del [Host](mcp-host/config/application-connected.yaml) y del [Server](mcp-server/config/application-connected.yaml), cambia `llm.provider` a `openai` y `security.allowed_hosts` a `[api.openai.com]`. Ambos archivos parten del simulador. Puedes usar [copias externas o conectar solo uno](docs/fraud/Foundry.md#openai-en-la-demo).
+
+En una sesión de PowerShell con `Read-Host -MaskInput`, introduce la clave de cada proceso cuando se solicite. No la guardes en el repositorio. Las llamadas reales pueden generar cargos.
 
 ```powershell
+$env:HOST_OPENAI_API_KEY = Read-Host "Clave del chat" -MaskInput
+$env:SERVER_OPENAI_API_KEY = Read-Host "Clave del resumen" -MaskInput
 ./mcp-server/.venv/Scripts/python.exe -m dev demo --openai
 ```
 
 Entra como `cliente-a`, escribe **Me cobraron dos veces** y pulsa **Enviar**. No habrá botones de ejemplo. En **Trazabilidad** verás las propuestas de lectura y el resumen de OpenAI. El importe se completa localmente y solo tú puedes confirmar el reclamo.
 
-Las llamadas reales pueden generar cargos. Para renovar la clave, sustituye su valor y reinicia la demo. Si ya existe `OPENAI_API_KEY` en el entorno, tiene prioridad sobre `.env`. Sin `--openai` se mantiene el simulador. Consulta [cómo conectar solo una función y qué datos se envían](docs/fraud/Foundry.md#openai-en-la-demo).
+Al terminar, cierra esa sesión de PowerShell. El lanzador no lee `.env` ni una clave global. Sin `--openai` usa el perfil local. Con la opción, un YAML que siga indicando `mock` mantiene el simulador.
 
 ## Seguir una petición en el código
 
@@ -48,7 +52,7 @@ En el [caso de cobro duplicado](docs/fraud/Arquitectura-MCP-Fraude.md), `get_tra
 
 ## Cómo se aplican los lineamientos del borrador
 
-La tabla relaciona el borrador de arquitectura **ARQ_REF_A1**, las [decisiones de diseño](docs/adr/) y los criterios de aceptación (CA) del [PRD #1](https://github.com/miguelsff/mcp-examples-pstack/issues/1). Los enlaces llevan a pruebas que puedes ejecutar localmente.
+La tabla relaciona el borrador de arquitectura **ARQ_REF_A1**, las [decisiones de diseño](docs/adr/) y los [criterios de aceptación](docs/Matriz-de-cumplimiento-MCP.md#correspondencia-con-el-prd). Los enlaces llevan a pruebas que puedes ejecutar localmente.
 
 | Lineamiento | Qué comprueba la demo | Evidencia |
 | --- | --- | --- |

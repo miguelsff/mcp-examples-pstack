@@ -24,7 +24,6 @@ dev = [
     "fastapi==0.162.0",
     "pytest-asyncio==1.4.1.post1",
     "pytest==9.2.0",
-    "python-dotenv>=1.2,<2",
 ]
 foundry = ["azure-identity>=1.25,<2", "openai>=2,<4"]
 

@@ -1,13 +1,13 @@
-# Etiquetas de triage
+# Clasificación de tareas locales
 
-Usa el nombre del rol como etiqueta de GitHub. Cada issue clasificado lleva un solo estado y una categoría (`bug` o `enhancement`).
+Escribe una sola línea `Status:` en la cabecera de cada ficha de implementación y una línea `Category:` con `bug` o `enhancement`.
 
-| Rol | Etiqueta en GitHub | Cuándo usarla |
-| --- | --- | --- |
-| `needs-triage` | `needs-triage` | Falta evaluar el ticket. |
-| `needs-info` | `needs-info` | Falta información de quien reportó el caso. |
-| `ready-for-agent` | `ready-for-agent` | El alcance y los criterios de aceptación permiten que un agente lo implemente de forma autónoma. |
-| `ready-for-human` | `ready-for-human` | La implementación requiere intervención humana. |
-| `wontfix` | `wontfix` | Se decidió descartar la solicitud. |
+| Valor de `Status` | Cuándo usarlo |
+| --- | --- |
+| `needs-triage` | Falta evaluar la solicitud. |
+| `needs-info` | Falta información de quien hizo la solicitud. |
+| `ready-for-agent` | El alcance y los criterios permiten implementarla de forma autónoma. |
+| `ready-for-human` | La implementación requiere intervención humana. |
+| `wontfix` | Se decidió descartar la solicitud. |
 
-Al cambiar de estado, conserva la categoría y las demás etiquetas ajenas al estado. Si encuentras varios estados simultáneos, aclara cuál corresponde antes de modificarlos.
+Al cambiar de estado, conserva la categoría, las dependencias y los comentarios. Si descartas la solicitud, registra el motivo y [cierra la ficha](issue-tracker.md#formato-de-una-ficha).

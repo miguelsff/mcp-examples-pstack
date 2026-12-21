@@ -219,7 +219,7 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
-# Especificaciones privadas y artefactos de trabajo. Los issues públicos están en GitHub.
+# Especificaciones, fichas y evidencias locales de trabajo.
 /docs/privado/
 /.audit/
 /.scratch/

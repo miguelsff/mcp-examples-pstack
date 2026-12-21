@@ -618,7 +618,6 @@ dev = [
     { name = "fastapi" },
     { name = "pytest" },
     { name = "pytest-asyncio" },
-    { name = "python-dotenv" },
 ]
 foundry = [
     { name = "azure-identity" },
@@ -641,7 +640,6 @@ dev = [
     { name = "fastapi", specifier = "==0.162.0" },
     { name = "pytest", specifier = "==9.2.0" },
     { name = "pytest-asyncio", specifier = "==1.4.1.post1" },
-    { name = "python-dotenv", specifier = ">=1.2,<2" },
 ]
 foundry = [
     { name = "azure-identity", specifier = ">=1.25,<2" },

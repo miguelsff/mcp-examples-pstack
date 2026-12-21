@@ -65,7 +65,7 @@ La [CLI oficial](https://modelcontextprotocol.io/docs/2026-07-28/tools/inspector
 
 ## Comprobación interactiva del Inspector
 
-21 de diciembre de 2026, revisión `bd35814`, Windows, Node 24.24.0 y MCP Inspector 2.20.0. Se operó la TUI oficial en dos terminales privadas contra la demo local, sin abrir el chat. Recorrido asistido: las contraseñas ficticias se suministraron por entrada estándar a `dev.token`. No fue una repetición humana independiente.
+21 de diciembre de 2026, Windows, Node 24.24.0 y MCP Inspector 2.20.0. Se operó la TUI oficial en dos terminales privadas contra la demo local, sin abrir el chat. Recorrido asistido: las contraseñas ficticias se suministraron por entrada estándar a `dev.token`. No fue una repetición humana independiente.
 
 - A y B mostraron los catálogos y movimientos de la tabla. A recibió `consent_required`; B no vio la escritura. Ambos recibieron `forbidden` con un par ajeno.
 - Tras vencer las credenciales, ambas sesiones pasaron a **error**. Network mostró 401 en el nuevo GET. Al renovar y reconectar, A recuperó cinco herramientas y B cuatro. Ambos volvieron a consultar sus movimientos.

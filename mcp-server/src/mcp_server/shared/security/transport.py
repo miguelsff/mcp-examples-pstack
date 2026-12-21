@@ -42,7 +42,7 @@ class Session:
         # Rotar antes de esperar al CAS: dos llamadas no pueden consumir el mismo resultado.
         previous, self.handoff = self.handoff, Handoff()
         meta = params.get("_meta") if isinstance(params, dict) else None
-        reuse = isinstance(meta, dict) and meta.get("mcp-examples-pstack/usePreviousResult") is True
+        reuse = isinstance(meta, dict) and meta.get("demo.local/usePreviousResult") is True
         return previous.value if reuse else None, self.handoff
 
 

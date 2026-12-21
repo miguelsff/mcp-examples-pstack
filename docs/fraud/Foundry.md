@@ -4,22 +4,35 @@ El Host y el Server leen sus propios YAML. El Host pide propuestas de lectura; e
 
 ## OpenAI en la demo
 
-Con los [cuatro entornos instalados](Demo-local.md), guarda la clave completa en `OPENAI_API_KEY` en el entorno de la terminal o en el archivo `.env` de la raíz, excluido de Git. El entorno tiene prioridad. No pegues la clave en el chat, en un argumento de terminal, en el YAML ni en [la plantilla](../../.env.example). No hacen falta el identificador del proyecto, el de seguimiento ni los datos del propietario.
+Con los [cuatro entornos instalados](Demo-local.md), prepara solo el componente que quieras conectar. El [Host](../../mcp-host/config/application-connected.yaml) controla el chat y el [Server](../../mcp-server/config/application-connected.yaml) controla el resumen. Sus archivos `application-connected.yaml` empiezan con el simulador y sin destinos externos autorizados.
 
-Desde la raíz, usa `./mcp-server/.venv/Scripts/python.exe -m dev demo` con una de estas opciones:
+1. Si prefieres no editar el repositorio, copia `application.yaml` y `application-connected.yaml` de cada componente elegido a un directorio distinto. Define su ruta absoluta en `HOST_CONFIG_DIR` o `SERVER_CONFIG_DIR`, respectivamente.
+2. En cada `application-connected.yaml` elegido, cambia `llm.provider` a `openai` y `security.allowed_hosts` a `[api.openai.com]`. Conserva `llm.openai.model` o elige un modelo permitido. La opción de terminal no cambia esos valores. Si dejas `mock`, seguirás usando el simulador. Si eliges `openai` sin autorizar el destino, el componente rechazará el arranque.
+3. Entrega las credenciales mediante el entorno de la terminal. El lanzador ignora el archivo `.env` y la variable global `OPENAI_API_KEY`. No pegues las claves en el chat, los argumentos ni el YAML.
 
-| Opción | Chat del Host | Resumen del Server |
+Desde la raíz, ejecuta `./mcp-server/.venv/Scripts/python.exe -m dev demo` con la opción correspondiente:
+
+| Opción | Procesos con perfil `connected` | Variables que exige el lanzador |
 | --- | --- | --- |
-| Sin opción | Simulado, con botones | Simulado |
-| `--openai server` | Simulado, con botones | OpenAI |
-| `--openai host` | OpenAI, sin botones | Simulado |
-| `--openai` | OpenAI, sin botones | OpenAI |
+| Sin opción | Ninguno | Ninguna |
+| `--openai server` | Server | `SERVER_OPENAI_API_KEY` |
+| `--openai host` | Host | `HOST_OPENAI_API_KEY` |
+| `--openai` o `--openai both` | Host y Server | Ambas |
 
-Por ejemplo, con `--openai`, entra como `cliente-a` y escribe «Me cobraron dos veces». En el recorrido completo hay cuatro propuestas de lectura y una selección de resumen. Cada llamada puede generar cargos. El Host envía la etapa y las lecturas permitidas, no el mensaje del cliente. El Server envía el prompt y dos redacciones compatibles con la evidencia, sin movimientos ni importes. Valida la respuesta y sustituye `{importe}` en el equipo. El modelo no puede registrar un reclamo. Usa solo datos ficticios.
+Por ejemplo, para conectar solo el resumen, prepara el YAML del Server y usa una sesión de PowerShell con entrada enmascarada:
 
-El lanzador lee la clave al arrancar y solo la entrega a los procesos elegidos. Para cambiarla, actualiza su valor y reinicia. Sin la opción explícita, el lanzador no lee `.env`. El modo de depuración `dev` no admite esta opción. El [ADR 0015](../adr/0015-openai-en-demo-conectada.md) explica el aislamiento.
+```powershell
+$env:SERVER_OPENAI_API_KEY = Read-Host "Clave del resumen" -MaskInput
+./mcp-server/.venv/Scripts/python.exe -m dev demo --openai server
+```
 
-**Configuración manual por proceso.** Usa `APP_PROFILE=connected`, `security.allowed_hosts: [api.openai.com]` y `llm.provider: openai`. Los YAML de [Host](../../mcp-host/config/application-connected.yaml) y [Server](../../mcp-server/config/application-connected.yaml) ya definen `llm.openai.model: gpt-5.4-mini`. Al iniciar un proceso sin el lanzador, inyecta `OPENAI_API_KEY` en su entorno. El destino se fija en [Chat Completions de OpenAI](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create/). Esta clave no reemplaza al token de Microsoft Entra.
+El chat local conservará los botones del simulador. Cierra esa sesión de PowerShell al terminar. Para renovar una clave, actualiza la variable correspondiente y reinicia la demo.
+
+Con ambos YAML configurados para OpenAI y `--openai`, entra como `cliente-a` y escribe «Me cobraron dos veces». En el recorrido completo hay cuatro propuestas de lectura y una selección de resumen. Cada llamada puede generar cargos. El Host envía la etapa y las lecturas permitidas, no el mensaje del cliente. El Server envía el prompt y dos redacciones compatibles con la evidencia, sin movimientos ni importes. Valida la respuesta y sustituye `{importe}` en el equipo. El modelo no puede registrar un reclamo. Usa solo datos ficticios.
+
+Cada proceso elegido recibe únicamente su clave bajo el nombre `OPENAI_API_KEY`. El modo de depuración `dev` no admite esta opción. El [ADR 0015](../adr/0015-openai-en-demo-conectada.md) explica el aislamiento.
+
+**Sin el lanzador.** Prepara el mismo YAML, usa `APP_PROFILE=connected` e inyecta `OPENAI_API_KEY` directamente en el entorno de ese proceso. El destino se fija en [Chat Completions de OpenAI](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create/). Esta clave no reemplaza al token de Microsoft Entra.
 
 **Diagnóstico.** Una clave vacía o enmascarada impide el arranque. Una clave vencida puede pasar la validación local: si OpenAI la rechaza, la llamada falla sin cambiar al simulador. Ante `upstream_unavailable`, revisa el paso en **Trazabilidad**, la vigencia de la clave, el acceso al modelo y la cuota. Las [pruebas de conexión simulada](../../tests/fraud/test_connected.py) y [del resumen](../../tests/fraud/test_openai.py) no validan una cuenta real.
 
@@ -37,7 +50,7 @@ llm:
     deployment: prueba-resumen
 ```
 
-Reinicia solo ese proceso. Para volver al simulador, restablece `provider: mock`. Puedes usar directorios absolutos externos con `HOST_CONFIG_DIR` o `SERVER_CONFIG_DIR`: copia allí `application.yaml` y el YAML del perfil. Los valores del entorno, por ejemplo `SERVER_LLM__PROVIDER`, prevalecen sobre el YAML. En local solo se permiten direcciones de loopback y no se envía ninguna credencial al modelo.
+Reinicia solo ese proceso. Para volver al simulador, restablece `provider: mock`. Si inicias un componente manualmente, puedes indicar un directorio absoluto externo con `HOST_CONFIG_DIR` o `SERVER_CONFIG_DIR`: copia allí `application.yaml` y el YAML del perfil. En el arranque manual, retira las variables de entorno que sobrescriban el proveedor o los destinos autorizados. En local solo se permiten direcciones de loopback y no se envía ninguna credencial al modelo.
 
 Para comprobar ambos destinos sin preparar un segundo servicio, ejecuta desde la raíz, con las dependencias instaladas:
 

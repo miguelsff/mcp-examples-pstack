@@ -31,6 +31,6 @@ La primera orden comprueba ejemplos y contratos. La segunda compara la configura
 
 En PowerShell también puedes ejecutar `.\tests\contracts\verify-foundation.ps1 -Doctor` para comprobar las versiones fijadas y los entornos sin descargarlos. Sin `-Doctor`, el verificador sincroniza la caché local con los entornos y ejecuta las comprobaciones de configuración y contratos.
 
-El Host, el Gateway y el Server leen `APP_PROFILE`. Las variables del proceso prevalecen sobre el YAML del perfil, el YAML base y los valores predeterminados. No cargan `.env`. Los perfiles `local` y `test` solo admiten destinos locales. El perfil `test` usa el simulador. El grupo opcional `foundry` no forma parte de la instalación predeterminada.
+El Host, el Gateway y el Server leen `APP_PROFILE`. Las variables del propio proceso prevalecen sobre el YAML del perfil, el YAML base y los valores predeterminados. Por eso el [lanzador de la demo](../adr/0015-openai-en-demo-conectada.md) filtra el entorno y deja el proveedor y los destinos autorizados en manos de cada componente. No se carga `.env`. Los perfiles `local` y `test` solo admiten destinos locales. El perfil `test` usa el simulador. El grupo opcional `foundry` no forma parte de la instalación predeterminada.
 
 Los archivos de dependencias fijan versiones para Windows. La validación local no cubre Linux ni un despliegue corporativo.

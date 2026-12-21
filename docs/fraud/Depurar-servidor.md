@@ -53,7 +53,7 @@ Espera tres casos aprobados. En la copia temporal, la prueba retira la carpeta d
 
 ## Comprobación interactiva del IDE
 
-21 de diciembre de 2026, revisión `bd35814`, Windows, CPython 3.13.14, VS Code 1.151.1 y Python Debugger 2026.6.0. Recorrido asistido en una copia limpia, con el depurador real y el chat en Chromium automatizado. No es una ejecución de pytest ni una repetición humana independiente.
+21 de diciembre de 2026, Windows, CPython 3.13.14, VS Code 1.151.1 y Python Debugger 2026.6.0. Recorrido asistido en una copia limpia, con el depurador real y el chat en Chromium automatizado. No es una ejecución de pytest ni una repetición humana independiente.
 
 | Paso | Resultado observado |
 | --- | --- |
