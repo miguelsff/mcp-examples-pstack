@@ -18,7 +18,7 @@ async def trace_request(request: Request, call_next):
         component = route.path.split("/")[1]
         result = getattr(request.state, "decision", "ok")
         if response.status_code >= 400:
-            result = "denied" if response.status_code in (401, 403) else "error"
+            result = "denied" if response.status_code in (401, 403, 404, 409, 422) else "error"
         logger.info("request=%s component=%s operation=%s result=%s duration_ms=%.2f",
                     rid, component, route.name, result, (perf_counter() - started) * 1000)
     return response

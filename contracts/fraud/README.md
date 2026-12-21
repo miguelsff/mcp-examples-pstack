@@ -48,6 +48,8 @@ En `local` y `test`, las respuestas de mensajes y consentimiento incluyen `X-Req
 
 El primer paso mide el chat completo. Los demás se registran al concluir cada comprobación, llamada o ejecución. Sus tiempos pueden solaparse: no deben sumarse. El panel conserva los últimos 96 pasos, sin el mantenimiento de la conexión MCP. `hidden` indica una herramienta filtrada al descubrir el catálogo; `denied` señala un rechazo y `error` un fallo técnico. Los datos no se extraen de prompts, argumentos, movimientos ni detalles de excepciones. Las cabeceras de diagnóstico no otorgan permisos ni cambian el cuerpo MCP.
 
+Si se intenta aceptar una propuesta que ya no está vigente, la traza termina en `Host · proposal_stale`, aunque CAS haya validado la sesión. Si el Gateway autoriza una llamada pero no recibe respuesta del Server a tiempo, termina en `Gateway · forward` con error. En ese caso el panel solo confirma el intento de reenvío, no si la operación llegó a ejecutarse.
+
 El proxy conserva los métodos, metadatos y flujos de Streamable HTTP. `http` en la matriz de errores corresponde a la respuesta HTTP al consumidor web o de la API interna. Para solicitudes MCP válidas, `jsonRpcCode` identifica un error de protocolo y `toolError` indica un resultado con `isError=true`. La credencial de transporte inválida y la indisponibilidad de CAS u OPA se rechazan con HTTP 401 o 503 antes de ejecutar la herramienta.
 
 La ruta de contexto de aviso devuelve un destinatario opaco y el resultado autorizado. El Server elige la plantilla a partir de ese resultado. Ante un envío incierto, usa `GET /messages/notifications` con el reclamo y su `request_id` privado para verificar ese envío. El fallo del aviso conserva la constancia del banco.

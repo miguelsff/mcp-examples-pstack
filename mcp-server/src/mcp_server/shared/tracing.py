@@ -9,6 +9,11 @@ from uuid import uuid4
 from .errors import Failure
 
 
+def failure_result(error: Failure) -> str:
+    technical = {"dependency_unavailable", "upstream_unavailable", "outcome_unknown"}
+    return "error" if error.transient or error.code in technical else "denied"
+
+
 @dataclass
 class Trace:
     request_id: str = field(default_factory=lambda: uuid4().hex)
@@ -21,8 +26,8 @@ class Trace:
             self.local = True
 
     def validation_failed(self, start: float, error: Failure):
-        result = "error" if error.code == "dependency_unavailable" else "denied"
-        self.steps.append(("Server", "validate", round((perf_counter() - start) * 1000, 2), result))
+        elapsed = round((perf_counter() - start) * 1000, 2)
+        self.steps.append(("Server", "validate", elapsed, failure_result(error)))
 
     @contextmanager
     def step(self, component: str, operation: str):
@@ -32,8 +37,7 @@ class Trace:
             yield
             result = "ok"
         except Failure as exc:
-            if exc.code in ("forbidden", "invalid_credentials", "consent_required"):
-                result = "denied"
+            result = failure_result(exc)
             raise
         finally:
             self.steps.append((component, operation, round((perf_counter() - start) * 1000, 2), result))

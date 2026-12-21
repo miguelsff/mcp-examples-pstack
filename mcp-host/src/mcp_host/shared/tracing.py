@@ -10,6 +10,8 @@ from uuid import uuid4
 import httpx
 from fastapi import Request
 
+from mcp_host.shared.errors import Failure
+
 logger = logging.getLogger(__name__)
 
 
@@ -18,12 +20,17 @@ class Trace:
     request_id: str = field(default_factory=lambda: uuid4().hex)
     # Acotar la cabecera sin descartar el último paso (incluido un rechazo).
     steps: deque = field(default_factory=lambda: deque(maxlen=96))
+    resumed_at: float = field(default_factory=perf_counter)
+
+    def record(self, component: str, operation: str, elapsed: float, result: str):
+        self.steps.append((component, operation, elapsed, result))
+        self.resumed_at = perf_counter()
 
 
 _current: ContextVar[Trace | None] = ContextVar("chat_trace", default=None)
 _CHAT = {"/api/chat/messages": "messages", "/api/chat/consent": "consent"}
 _OPERATIONS = {
-    "Gateway": {"authorize", "tools/list"},
+    "Gateway": {"authorize", "tools/list", "forward"},
     "OPA": {"list", "call"},
     "CAS": {"introspect", "context", "exchange"},
     "Server": {"tools/list", "validate", "ownership", "execute"},
@@ -54,9 +61,18 @@ async def trace_chat(request: Request, call_next):
         _current.reset(token)
 
 
+def host_failure(error: Failure):
+    trace = _current.get()
+    if not trace or (trace.steps and trace.steps[-1][-1] in ("denied", "error")):
+        return
+    # La decisión es del Host, no del último servicio que respondió correctamente.
+    elapsed = round((perf_counter() - trace.resumed_at) * 1000, 2)
+    trace.record("Host", error.code, elapsed, "denied" if error.status < 500 else "error")
+
+
 def denied(operation: str, start: float):
     if trace := _current.get():
-        trace.steps.append(("Host", operation, round((perf_counter() - start) * 1000, 2), "denied"))
+        trace.record("Host", operation, round((perf_counter() - start) * 1000, 2), "denied")
 
 
 async def propagate(request: httpx.Request):
@@ -76,8 +92,10 @@ async def service_call(response: httpx.Response):
     }.get(response.request.url.path)
     if operation:
         elapsed = (perf_counter() - response.request.extensions["trace_start"]) * 1000
-        result = "ok" if response.is_success else "denied" if response.status_code in (401, 403) else "error"
-        trace.steps.append((*operation, round(elapsed, 2), result))
+        result = "ok" if response.is_success else "error"
+        if response.status_code in (401, 403, 404, 409, 422):
+            result = "denied"
+        trace.record(*operation, round(elapsed, 2), result)
 
 
 def collect(response: httpx.Response, tools: set[str]):
@@ -105,6 +123,6 @@ def _append(trace: Trace, header: str, tool: str | None):
                 component = service.title()
             if component in ("Gateway", "Server") and operation != "tools/list" and tool:
                 operation += " " + tool
-            trace.steps.append((component, operation, duration, result))
+            trace.record(component, operation, duration, result)
     except (ValueError, TypeError, RecursionError):
         pass

@@ -1,5 +1,6 @@
 import logging
 from contextlib import asynccontextmanager
+from time import perf_counter
 
 import httpx
 import uvicorn
@@ -89,10 +90,13 @@ def create_app(
         except HTTPException as error:
             return trace.publish(await reject(request, error))
         headers["x-service-authorization"] = credentials.server
+        start = perf_counter()
         try:
             response = await proxy.forward(request, headers, message, session, allowed)
-        except (httpx.HTTPError, TimeoutError):
-            raise HTTPException(503, "upstream_unavailable") from None
+        except (httpx.HTTPError, TimeoutError, HTTPException) as exc:
+            error = exc if isinstance(exc, HTTPException) else HTTPException(503, "upstream_unavailable")
+            trace.record("Gateway", "forward", start, "error")
+            return trace.publish(await reject(request, error))
         if method in ("tools/call", "tools/list"):
             return trace.publish(response)
         return response

@@ -21,7 +21,7 @@ from mcp_host.shared.errors import Failure
 from mcp_host.shared.mcp_client.client import Gateway
 from mcp_host.shared.security.cas import CAS
 from mcp_host.shared.security.sessions import Session, Sessions
-from mcp_host.shared.tracing import propagate, service_call, trace_chat
+from mcp_host.shared.tracing import host_failure, propagate, service_call, trace_chat
 
 COOKIE = "channel_session"
 UI_DIRECTORY = Path(__file__).parent / "features" / "duplicate_charge" / "ui"
@@ -163,6 +163,7 @@ def create_app(settings: Settings | None = None, *, sessions: Sessions | None = 
         if isinstance(exc, HTTPException) and exc.status_code == 404:
             exc = Failure("not_found")
         error = exc if isinstance(exc, Failure) else Failure("invalid_input")
+        host_failure(error)
         response = JSONResponse(
             {"code": error.code}, status_code=error.status, headers={"Cache-Control": "no-store"}
         )

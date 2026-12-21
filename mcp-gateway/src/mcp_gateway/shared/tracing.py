@@ -38,11 +38,14 @@ class Trace:
             decision.result = "denied" if error.status_code < 500 else "error"
             raise
         finally:
-            if self.request_id:
-                elapsed = round((perf_counter() - start) * 1000, 2)
-                self.steps.append((component, operation, elapsed, decision.result))
-                logger.info("request=%s component=%s operation=%s result=%s duration_ms=%.2f",
-                            self.request_id, component, operation, decision.result, elapsed)
+            self.record(component, operation, start, decision.result)
+
+    def record(self, component: str, operation: str, start: float, result: str):
+        if self.request_id:
+            elapsed = round((perf_counter() - start) * 1000, 2)
+            self.steps.append((component, operation, elapsed, result))
+            logger.info("request=%s component=%s operation=%s result=%s duration_ms=%.2f",
+                        self.request_id, component, operation, result, elapsed)
 
     def publish(self, response: Response):
         if self.request_id:

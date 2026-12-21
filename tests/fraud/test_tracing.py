@@ -187,3 +187,47 @@ async def test_hidden_tool_stops_in_host_without_a_gateway_call(customers):
     assert route[-1][:2] == ["Host", "catalog"] and route[-1][-1] == "denied"
     assert not any(c == "OPA" and op == "call" for c, op, *_ in route)
     assert not customers.bank_reads
+
+
+async def test_stale_consent_ends_at_the_host_rejection_after_valid_session(customers):
+    async with chat(customers) as client:
+        proposal = (await query(client)).json()
+        body = {key: proposal[key] for key in ("proposal_id", "conversation_id")}
+        cancel = await client.post("/api/chat/consent", json={**body, "accepted": False})
+        cancel.raise_for_status()
+        customers.received.clear()
+        rejected = await client.post("/api/chat/consent", json={**body, "accepted": True})
+    assert rejected.status_code == 409 and rejected.json() == {"code": "proposal_stale"}
+    assert [path for path, _ in customers.received] == ["/cas/introspect"]
+    assert [(c, op, result) for c, op, _, result in steps(rejected)[-2:]] == [
+        ("CAS", "introspect", "ok"), ("Host", "proposal_stale", "denied"),
+    ]
+    assert body["proposal_id"] not in rejected.headers["X-Trace-Steps"]
+
+
+@pytest.mark.parametrize("customers", [{"GATEWAY_PROXY__TIMEOUT_SECONDS": "0.3"}], indirect=True)
+async def test_proxy_timeout_keeps_authorization_and_ends_at_failed_forward(customers, caplog):
+    caplog.set_level(logging.INFO)
+    customers.delay["/cas/context"] = .8
+    async with chat(customers) as client:
+        failed = await query(client)
+    assert failed.status_code == 503
+    assert failed.json() == {"code": "upstream_unavailable"}
+    assert [(c, op, result) for c, op, _, result in steps(failed)[-3:]] == [
+        ("OPA", "call", "ok"),
+        ("Gateway", "authorize get_transactions", "ok"),
+        ("Gateway", "forward get_transactions", "error"),
+    ]
+    rid = failed.headers["X-Request-Id"]
+    assert any(entry.name.startswith("mcp_gateway") and f"request={rid}" in entry.getMessage()
+               and "operation=forward result=error" in entry.getMessage() for entry in caplog.records)
+
+
+async def test_bank_rejection_is_not_a_technical_failure(customers):
+    customers.overrides["/bank/transactions"] = JSONResponse({"code": "invalid_input"}, status_code=422)
+    async with chat(customers) as client:
+        response = await query(client)
+    assert response.status_code == 422 and response.json() == {"code": "invalid_input"}
+    assert [(c, op, result) for c, op, _, result in steps(response)[-2:]] == [
+        ("Bank", "read", "denied"), ("Server", "execute get_transactions", "denied"),
+    ]
