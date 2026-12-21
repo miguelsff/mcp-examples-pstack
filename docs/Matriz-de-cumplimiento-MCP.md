@@ -23,7 +23,7 @@ Espera código de salida cero y casos `passed`. Investiga cada `failed` o `error
 
 ## Evidencia por criterio
 
-**A**: prueba automática local. **S**: usa simuladores, destinos controlados o credenciales efímeras. **M**: comprobación humana pendiente. **E**: validación externa pendiente. La última columna recoge observaciones locales, no una certificación. Los enlaces identifican pruebas o procedimientos de repetición.
+**A**: prueba automática local. **S**: usa simuladores, destinos controlados o credenciales efímeras. **M**: verificación manual asistida en la interfaz real, aceptada para el cierre local, no una repetición humana independiente. **E**: validación externa pendiente. La última columna recoge observaciones locales, no una certificación. Los enlaces identifican pruebas o procedimientos de repetición.
 
 | Criterio | Responsable técnico | Ámbito | Procedimiento y evidencia | Resultado local |
 | --- | --- | --- | --- | --- |
@@ -38,22 +38,44 @@ Espera código de salida cero y casos `passed`. Investiga cada `failed` o `error
 | CA-09 | Host, CAS, Gateway y Server | A/S | [Seguir ambos canjes](../tests/fraud/test_transactions.py). [Alterar o vencer el token, cambiar emisor o audiencia y simular fallo de validación](../tests/architecture/test_sessions.py). | Los canjes conservan la identidad y limitan destino y permisos. El componente que no puede validar rechaza la operación antes de ejecutarla. |
 | CA-10 | Server y API de contexto | A/S | [Enviar como A un cargo de B](../tests/fraud/test_verification.py). [Interrumpir el acceso al contexto](../tests/fraud/test_transactions.py). | Sin titularidad comprobada no hay canje para la operación protegida, acceso al procesador ni divulgación de movimientos ajenos. |
 | CA-11 | Regla de detección del Server | A/S | [Repetir cargos de S/ 899](../tests/fraud/test_detection.py) y [variar tarjeta, comercio, moneda o importe](../mcp-server/tests/features/test_detect_duplicates.py). | A 8, 60 y 61 segundos aparecen 1, 1 y 0 pares. Cambiar uno de esos atributos excluye el par. |
-| CA-12 | Host, procesador y Server | A/S | [No hallar pares](../tests/fraud/test_scenarios.py), [aclarar entre dos](../tests/fraud/test_selection.py) y [contrastar tres veredictos](../tests/fraud/test_summary.py). | Sin par no hay verificación. El Host verifica solo el par elegido. El resumen distingue duplicidad, compras distintas y evidencia insuficiente. |
+| CA-12 | Host, procesador y Server | A/S | [No hallar pares](../tests/fraud/test_scenarios.py), [aclarar entre dos](../tests/fraud/test_selection.py) y [contrastar tres veredictos](../tests/fraud/test_summary.py). | Sin par no hay verificación. El chat verifica el par elegido una sola vez en el procesador. El resumen distingue duplicidad, compras distintas y evidencia insuficiente. |
 | CA-13 | Host, CAS, Server y banco | A/S | [Aceptar, cancelar, repetir e invalidar el consentimiento](../tests/fraud/test_claim.py). [Probar con B](../tests/fraud/test_summary.py). | A obtiene un identificador único incluso al invertir el par. Sin aceptación vigente del cliente para ese par no hay escritura. B recibe solo el resumen. |
 | CA-14 | Adaptadores del Server y Host | A/S | Fallar [banco](../tests/fraud/test_transactions.py), [procesador](../tests/fraud/test_verification.py) y [modelo](../tests/fraud/test_summary.py). [Perder la respuesta del registro](../tests/fraud/test_claim.py). | Un intento por llamada fallida. No hay resultados inventados ni cambio de proveedor. El Host informa que no pudo confirmar el registro y no lo reenvía. |
-| CA-15 | Host, Gateway, OPA, Server y servicios | A/S | [Comparar permiso y denegación](../tests/fraud/test_tracing.py), seguir marcadores sintéticos y [verificar la recepción de la traza](../mcp-host/tests/ui/traces.test.mjs). | Una correlación agrupa componente, operación, duración y resultado. La denegación de OPA termina en el Gateway. Los marcadores sensibles no aparecen en trazas ni errores. |
+| CA-15 | Host, Gateway, OPA, Server y servicios | A/S | [Comparar permiso y denegación](../tests/fraud/test_tracing.py), seguir marcadores sintéticos y [verificar la recepción de la traza](../mcp-host/tests/ui/traces.test.mjs). | Una correlación agrupa componente, operación, duración y resultado. El rechazo por tamaño y la denegación de OPA terminan en el Gateway. La pérdida de titularidad se localiza en el Server. Los marcadores sensibles no aparecen en trazas ni errores. |
 | CA-16 | CAS y Gateway | A/S + M | [Probar sesiones independientes](../tests/fraud/test_inspector.py) y [repetir sin chat con Inspector](fraud/Inspector.md). | Catálogos equivalentes de cinco y cuatro. Caduca la credencial, otra permite consultar. A sin consentimiento y B sin permiso no registran reclamos. |
 | CA-17 | Host y Server | A/S + E | [Cambiar el YAML](fraud/Foundry.md) de cada proceso. Contrastar [dos destinos](../tests/fraud/test_foundry.py), [misma instalación](../tests/fraud/test_server_package.py) y [perfil conectado](../tests/fraud/test_connected.py). | Se comprueban peticiones y sentido de las respuestas, no igualdad textual. El segundo destino es local. El perfil conectado usa transporte simulado, no Azure. |
 | CA-18 | Equipo que adapta el Server | A/S | Desde otra copia limpia, [instalar](fraud/Demo-local.md), [adaptar](Adaptar-servidor.md) y [probar el paquete modificado](../tests/architecture/check_adapted.py). Repetir el [ensayo de suspensión](../tests/architecture/test_adaptation.py). | La wheel adaptada devuelve 7 para A. El Gateway bloquea a B incluso con `math:add`. La suite común funciona tras retirar fraude. Al suspender el cálculo, el Gateway bloquea también al perfil autorizado. |
 
+## Correspondencia con el PRD
+
+Los números de la primera columna siguen el orden de los 15 criterios del [PRD #1](https://github.com/miguelsff/mcp-examples-pstack/issues/1). Las filas CA de arriba desglosan los controles y sus responsables; no son números de issue.
+
+| Criterio del PRD | Evidencia local |
+| --- | --- |
+| 1. Arranque sin nube ni Docker y ambas terminales | CA-01 |
+| 2. Reinicio desde el IDE y cierre independiente | CA-02 |
+| 3. Paquete aislado y sustitución completa | CA-03, CA-04, CA-18 |
+| 4. Dependencias obligatorias según herramientas activas | CA-05 |
+| 5. Catálogos y denegación directa sin efectos | CA-07, CA-13, CA-16 |
+| 6. Suspensión por configuración | CA-08, CA-18 |
+| 7. Vencimiento, titularidad y consentimiento | CA-09, CA-10, CA-13, CA-16 |
+| 8. Texto, botón, referencias y aclaración | CA-06, CA-12 |
+| 9. Detección determinística y tres veredictos | CA-11, CA-12 |
+| 10. Confirmación, cancelación e idempotencia | CA-13 |
+| 11. Respuesta de escritura perdida sin reintento | CA-14 |
+| 12. Trazabilidad sin datos sensibles | CA-15 |
+| 13. Paridad del Inspector y pruebas sin abrirlo | CA-07, CA-16 |
+| 14. Dos destinos de prueba por configuración | CA-17; conexión real pendiente |
+| 15. Guía de uso, adaptación y verificación | CA-01, CA-02, CA-18 y [diagnóstico](Adaptar-servidor.md#diagnóstico-y-evolución) |
+
 ## Alcance de la validación local
 
 - **CA-01.** Git Bash y Windows PowerShell ejecutaron la entrada de Python con recorridos HTTP automatizados. La prueba sin conexión restringe los procesos instrumentados, no el equipo completo. Para repetir sin red física, desconecta internet después de preparar la caché.
-- **CA-02.** El adaptador de depuración de VS Code, controlado por DAP, mostró 5 → 4 → 5 herramientas. Pytest comprueba los procesos sin abrir el IDE. Falta que una persona repita la guía en el IDE y el chat. Debe registrar los tres catálogos, los PID y la supervivencia del Server.
+- **CA-02.** [Recorrido en VS Code](fraud/Depurar-servidor.md#comprobación-interactiva-del-ide): el punto de interrupción mostró 5 → 4 → 5 herramientas. El chat en Chromium conservó el número de reclamo. Solo el Server del IDE sobrevivió al cierre. Pytest repite el ciclo con un proceso externo, sin abrir el IDE.
 - **CA-06.** Pytest compara los mensajes de la API. Para repetir el clic real y la entrada de texto, usa [la prueba de Chromium](../mcp-host/README.md#personalizar-los-ejemplos) con `--scenarios`. Esta automatización del navegador usa un escenario de prueba.
-- **CA-15.** Pytest comprueba los pasos de las respuestas HTTP. Node comprueba que el cliente recibe la traza de un rechazo. Para revisar visualmente el panel, [sigue una petición y localiza un rechazo](fraud/Demo-local.md#seguir-una-petición-y-localizar-un-rechazo). La prueba de Node no valida la presentación visual.
-- **CA-16.** La CLI oficial de Inspector 2.20.0 comprobó ambos catálogos. Su interfaz de terminal automatizada comprobó el vencimiento y la renovación de A. La CLI oculta el registro de B antes del envío. Pytest sí envía la llamada directa. Falta que una persona repita la guía de terminal con ambos perfiles. Estas ejecuciones del Inspector y de DAP son adicionales a pytest.
-- **CA-18.** Las seis órdenes iniciales corresponden a la versión de fraude. La [prueba de la copia adaptada](Adaptar-servidor.md#5-instalar-y-probar-tu-copia) requiere sustituir las herramientas primero. Ejecútala por separado. No confundir el ensayo con un despliegue.
+- **CA-15.** Pytest contrasta los pasos HTTP con los simuladores y los registros. Node comprueba que el cliente recibe el rechazo. En [Chromium con `--gateway-limit`](fraud/Demo-local.md#seguir-una-petición-y-localizar-un-rechazo), el panel terminó en el límite de tamaño del Gateway sin ejecutar la detección.
+- **CA-16.** [Recorrido en MCP Inspector 2.20.0](fraud/Inspector.md#comprobación-interactiva-del-inspector): la TUI real mostró ambos catálogos, el 401 al vencer y la lectura tras reconectar. El registro oculto para B no prueba por sí solo la denegación. Pytest envía la llamada directa y comprueba que no hubo escrituras.
+- **CA-18.** Las seis órdenes iniciales corresponden a la versión de fraude. En una copia limpia se siguió la [guía de adaptación](Adaptar-servidor.md#5-instalar-y-probar-tu-copia). La prueba de la suma instalada pasó por separado. Reintroducir solo `features/context.py` provocó el rechazo antes de la instalación; al retirarlo volvió a pasar. La suite común se repitió tras la sustitución. Son comprobaciones locales, no un despliegue.
 
 ## Controles externos pendientes
 

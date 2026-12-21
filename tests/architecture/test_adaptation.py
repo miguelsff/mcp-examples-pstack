@@ -8,6 +8,24 @@ from isolated import SERVER, launch_server, prepare_server
 from wheel_install import install_calculation
 
 
+@pytest.mark.parametrize("residue", [
+    "features/context.py", "features/add/prompt.md", "shared/clients/api.py",
+])
+def test_calculation_wheel_rejects_unused_demo_files(tmp_path, residue):
+    project = tmp_path / "project"
+    package = project / "src/mcp_server"
+    module = package / residue
+    module.parent.mkdir(parents=True)
+    (package / "__init__.py").touch()
+    module.write_text("# Residuo no importado por el registro.\n", encoding="utf-8")
+    for name in ("pyproject.toml", "uv.lock"):
+        copyfile(SERVER / name, project / name)
+
+    with pytest.raises(AssertionError) as failure:
+        install_calculation(project, tmp_path)
+    assert f"mcp_server/{residue}" in str(failure.value)
+
+
 @pytest.fixture(scope="module")
 def server(tmp_path_factory, registry):
     root = tmp_path_factory.mktemp("adaptation")

@@ -170,17 +170,19 @@ El proceso instalado usa tus dos YAML del Server y escucha en un puerto libre. E
 
 Espera **un caso aprobado**. A descubre solo `add`. La suma de 2 y 5 devuelve 7. El Gateway oculta y bloquea la herramienta para B, tanto sin `math:add` como con ese permiso. La segunda credencial comprueba que OPA excluye el rol `customer_read`. La prueba suspende y restaura el acceso de A sin reiniciar el Server. Sin credenciales, la llamada devuelve HTTP 401.
 
-Si aparece un recurso de la demo, revisa la sección 4. Si el catálogo está vacío, comprueba el permiso y el ambiente `test` de la política.
+Si aparece `Recurso no previsto en la wheel de cálculo`, revisa la ruta indicada. Antes de instalar, se comprueba el contenido de la wheel, no solo las importaciones activas. En `features/` se admiten únicamente los cuatro archivos de `add/` de la sección 2. No debe quedar ningún archivo en `shared/clients/`, `shared/models/` ni `shared/llm/`. Esta comprobación de rutas corresponde a la suma de la guía: no detecta código renombrado o incrustado en otro módulo. Para otro dominio adapta la lista de archivos permitidos y revisa el contenido del paquete.
+
+**Control negativo opcional, solo en la copia.** Conserva fuera de `src/` el `features/context.py` original de fraude. Después de obtener el primer resultado correcto, vuelve a ponerlo en `mcp-server/src/mcp_server/features/context.py` sin importarlo. Repite la orden: debe detenerse antes de instalar e indicar esa ruta. Retíralo y confirma que la misma orden vuelve a pasar. No retires el `shared/context.py` común. Si el catálogo está vacío, comprueba el permiso y el ambiente `test` de la política.
 
 ## 6. Repetir la suite común
 
-Esta suite usa sus propias herramientas y sus propios YAML. No ejecuta `check_adapted.py` automáticamente: esa prueba requiere la sustitución anterior. Para repetir solo el ensayo de suspensión:
+Esta suite usa sus propias herramientas y sus propios YAML. No ejecuta `check_adapted.py` automáticamente: esa prueba requiere la sustitución anterior. Para repetir los controles de empaquetado y suspensión:
 
 ```text
 ./mcp-server/.venv/Scripts/python.exe -m pytest -q -c mcp-server/pyproject.toml tests/architecture/test_adaptation.py
 ```
 
-Espera [dos casos aprobados](../tests/architecture/test_adaptation.py). En instalaciones separadas, la suma devuelve 7 y la multiplicación de 3 por 4 devuelve 12. Al suspender cada cálculo, el cliente autorizado pierde el acceso sin reiniciar el proceso. Restaurar la publicación devuelve el acceso. Estas wheels son material de prueba. **No las distribuyas.**
+Espera [cinco casos aprobados](../tests/architecture/test_adaptation.py). Tres comprueban que se rechazan archivos no previstos: el contexto de fraude, un prompt en la carpeta de la suma y un cliente de API. Los otros dos instalan por separado la suma (2 + 5 = 7) y la multiplicación (3 × 4 = 12). Al suspender cada cálculo, el cliente autorizado pierde el acceso sin reiniciar el proceso. Restaurar la publicación devuelve el acceso. Estas wheels son material de prueba. **No las distribuyas.**
 
 Repite el comando completo de `tests/architecture` del paso 1. Las expectativas de [conftest.py](../tests/architecture/conftest.py) son literales independientes. No las derives de la política, el catálogo ni la función que verificas.
 

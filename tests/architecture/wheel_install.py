@@ -30,18 +30,20 @@ def install_wheel(project, wheel):
 
 def install_calculation(project, root):
     wheel = build_wheel(project, root)
+    # La suite común instala sus reglas en la raíz. Solo la copia de la guía usa features/.
+    addition = {
+        f"mcp_server/features/add/{name}.py"
+        for name in ("calculation", "schemas", "handler", "tool")
+    }
     excluded = (
-        "mcp_server/features/get_transactions/",
-        "mcp_server/features/detect_duplicates/",
-        "mcp_server/features/verify_payment/",
-        "mcp_server/features/summarize_case/",
-        "mcp_server/features/create_claim/",
-        "mcp_server/shared/clients/bank_client.py",
-        "mcp_server/shared/clients/payment_client.py",
-        "mcp_server/shared/models/transaction.py",
+        "mcp_server/features/",
+        "mcp_server/shared/clients/",
+        "mcp_server/shared/models/",
         "mcp_server/shared/llm/",
     )
     with ZipFile(wheel) as archive:
         for member in archive.namelist():
-            assert not member.startswith(excluded), f"El paquete conserva un recurso de la demo: {member}"
+            if member.endswith("/") or member in addition:
+                continue
+            assert not member.startswith(excluded), f"Recurso no previsto en la wheel de cálculo: {member}"
     return install_wheel(project, wheel)
