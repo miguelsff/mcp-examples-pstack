@@ -1,6 +1,6 @@
 from pydantic import HttpUrl, ValidationError, field_validator, model_validator
 
-from mcp_server.features.settings import DemoSettings
+from mcp_server.features.settings import DemoSettings, validation_detail
 from mcp_server.settings import _is_loopback
 from mcp_server.shared.llm.settings import LlmSettings
 
@@ -19,9 +19,8 @@ class SummarySettings(DemoSettings):
         try:
             return handler(value)
         except ValidationError as exc:
-            error = exc.errors(include_input=False, include_url=False)[0]
-            field = ".".join(map(str, ("llm", *error["loc"])))
-            raise ValueError(f"summarize_case: {field}: {error['msg']}") from None
+            field, reason = validation_detail("llm", exc)
+            raise ValueError(f"summarize_case: {field}: {reason}") from None
 
     def endpoints(self) -> dict[str, HttpUrl]:
         endpoints = super().endpoints()

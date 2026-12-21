@@ -336,3 +336,25 @@ def test_active_resources_are_mandatory_in_the_effective_yaml(local_yaml, file, 
 
     with pytest.raises(ValidationError, match=owner + " is required"):
         load_settings()
+
+
+@pytest.mark.parametrize("entry", [
+    "no: private-value",
+    "101: private-value",
+    "llm: !!timestamp private-value",
+])
+def test_invalid_yaml_key_or_tag_reports_file_and_reason(local_yaml, entry):
+    (local_yaml / "application-local.yaml").write_text(entry, encoding="utf-8")
+    with pytest.raises(ValueError, match="MCP Server.*application-local.yaml.*YAML") as fault:
+        load_settings()
+    assert "private-value" not in str(fault.value)
+
+
+@pytest.mark.parametrize("name, owner", [
+    ("SERVER_CLIENTS__BANK_URL", "get_transactions: clients.bank_url"),
+    ("SERVER_LLM__MOCK_URL", "summarize_case: llm.mock_url"),
+])
+def test_an_unusable_service_port_stops_the_catalog(monkeypatch, name, owner):
+    monkeypatch.setenv(name, "http://127.0.0.1:0")
+    with pytest.raises(ValidationError, match=owner + ".*port"):
+        load_settings()

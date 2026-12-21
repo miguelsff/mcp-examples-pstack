@@ -41,13 +41,15 @@ Port = Annotated[int, Field(ge=1, le=65535), BeforeValidator(_reject_boolean)]
 Seconds = Annotated[float, Field(gt=0, allow_inf_nan=False), BeforeValidator(_reject_boolean)]
 
 
-def _without_credentials(url: HttpUrl) -> HttpUrl:
+def _validate_endpoint(url: HttpUrl) -> HttpUrl:
     if any(part is not None for part in (url.username, url.password, url.query, url.fragment)):
         raise ValueError("endpoint URLs must omit credentials, query strings, and fragments")
+    if url.port == 0:
+        raise ValueError("endpoint port must be positive")
     return url
 
 
-Endpoint = Annotated[HttpUrl, AfterValidator(_without_credentials)]
+Endpoint = Annotated[HttpUrl, AfterValidator(_validate_endpoint)]
 
 
 class _Section(BaseModel):
@@ -83,15 +85,15 @@ def _yaml_source(settings_cls: type[BaseSettings], name: str) -> InitSettingsSou
     path = directory / name
     try:
         data = safe_load(path.read_text(encoding="utf-8"))
+        if data is not None and (not isinstance(data, dict) or not all(isinstance(key, str) for key in data)):
+            raise ValueError
+        return InitSettingsSource(settings_cls, data or {})
     except FileNotFoundError:
         raise ValueError(f"MCP Server: Missing settings file {name}") from None
     except OSError:
         raise ValueError(f"MCP Server: cannot read {name}") from None
-    except (YAMLError, ValueError, RecursionError):
-        raise ValueError(f"MCP Server: invalid YAML in {name}. Expected UTF-8.") from None
-    if data is not None and not isinstance(data, dict):
-        raise ValueError(f"MCP Server: {name} must contain a YAML mapping")
-    return InitSettingsSource(settings_cls, data or {})
+    except (YAMLError, ValueError, AttributeError, TypeError, RecursionError, OverflowError):
+        raise ValueError(f"MCP Server: {name} must contain a valid UTF-8 YAML mapping with text keys") from None
 
 
 def _is_loopback(host: str) -> bool:

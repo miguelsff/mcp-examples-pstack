@@ -26,6 +26,7 @@ def test_common_credentials_fail_before_publication(tmp_path, registry, key, val
 @pytest.mark.parametrize("yaml, key, reason", [
     ("security: {}\n", "security.cas_url", "required"),
     ("security: {cas_url: private-value}\n", "security.cas_url", "valid URL"),
+    ("security: {cas_url: http://127.0.0.1:0/cas}\n", "security.cas_url", "port"),
     ("security: [private-value\n", "application-test.yaml", "YAML"),
 ])
 def test_common_configuration_is_mandatory(tmp_path, registry, yaml, key, reason):

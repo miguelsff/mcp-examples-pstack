@@ -7,6 +7,12 @@ from pydantic import (
 from mcp_server.settings import Endpoint, Seconds, Settings, _reject_boolean, _Section
 
 
+def validation_detail(section: str, exc: ValidationError) -> tuple[str, str]:
+    error = exc.errors(include_input=False, include_url=False)[0]
+    field = ".".join(map(str, (section, *error["loc"])))
+    return field, error["msg"]
+
+
 class FraudSettings(_Section):
     duplicate_window_seconds: Annotated[PositiveInt, BeforeValidator(_reject_boolean)] | None = None
 
@@ -49,8 +55,7 @@ class DemoSettings(Settings):
         try:
             return handler(value)
         except ValidationError as exc:
-            error = exc.errors(include_input=False, include_url=False)[0]
-            field = ".".join(map(str, (info.field_name, *error["loc"])))
+            field, reason = validation_detail(info.field_name, exc)
             if field.startswith("fraud"):
                 resource = "window"
             elif field.startswith("clients.payment") or "bank" not in cls.required_by:
@@ -58,7 +63,7 @@ class DemoSettings(Settings):
             else:
                 resource = "bank"
             owner = cls.required_by.get(resource, "MCP Server")
-            raise ValueError(f"{owner}: {field}: {error['msg']}") from None
+            raise ValueError(f"{owner}: {field}: {reason}") from None
 
     @property
     def timeout_seconds(self) -> float:
