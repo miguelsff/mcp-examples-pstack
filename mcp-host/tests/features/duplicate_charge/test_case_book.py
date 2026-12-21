@@ -220,9 +220,8 @@ async def test_no_candidates_and_untrusted_pair(services):
     assert [tool for tool, _ in services.calls] == READS[:2] * 2
 
 
-@pytest.mark.parametrize("evidence", [Failure("upstream_unavailable"), {"verdict": "confirmed"}])
-async def test_unverified_payment_blocks_confirmation_even_if_bank_has_a_claim(services, evidence):
-    services.results["verify_payment"] = evidence
+async def test_unverified_payment_blocks_confirmation_even_if_bank_has_a_claim(services):
+    services.results["verify_payment"] = {"verdict": "inconclusive"}
     cid = await services.register()
     assert not services.book.panel(cid)["can_confirm"]
     assert services.book.panel(cid)["verdict"] == "inconclusive"
@@ -334,9 +333,15 @@ async def test_reevaluate_pending_claim_and_block_unmatched_receipt(services):
     assert services.calls[-1][0] == "reverse_transaction"
 
 
-async def test_missing_authorization_is_not_inconclusive_evidence(services):
-    services.results["verify_payment"] = Failure("dependency_unavailable")
-    with pytest.raises(Failure, match="dependency_unavailable"):
+@pytest.mark.parametrize("evidence,code", [
+    (Failure("dependency_unavailable"), "dependency_unavailable"),
+    (Failure("upstream_unavailable"), "upstream_unavailable"),
+    ({"verdict": "confirmed"}, "upstream_unavailable"),
+    ({"verdict": "distinct"}, "upstream_unavailable"),
+])
+async def test_failed_verification_stops_before_summary_or_consent(services, evidence, code):
+    services.results["verify_payment"] = evidence
+    with pytest.raises(Failure, match=code):
         await services.book.message("Dos cargos")
     assert [name for name, _ in services.calls] == READS[:3]
     assert not services.grants

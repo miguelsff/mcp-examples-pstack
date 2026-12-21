@@ -102,7 +102,7 @@ class Ledger:
         claim = self._by_pair[key]
         if claim.status == Status.PENDING:
             evidence = payments.verify(data.pair)
-            if data.verification_id and data.verification_id == evidence.verification_id:
+            if evidence is not None and data.verification_id and data.verification_id == evidence.verification_id:
                 claim.verification_id = evidence.verification_id
                 claim.status = {
                     "confirmed": Status.CONFIRMED,
@@ -116,6 +116,7 @@ class Ledger:
         evidence = payments.verify(claim.pair)
         if (
             claim.status != Status.CONFIRMED
+            or evidence is None
             or evidence.verdict != "confirmed"
             or evidence.verification_id != claim.verification_id
             or evidence.duplicate not in claim.pair.ids

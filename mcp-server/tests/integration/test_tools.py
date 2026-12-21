@@ -38,7 +38,7 @@ async def test_forbidden_and_bad_input(demo):
     assert (await demo.call(private, "reverse_transaction", {
         "claim_id": "REC-0001", "approved": True,
     }))["error"]["code"] == -32602
-    assert not any(path == "/cas/exchange" for _, path, *_ in demo.requests)
+    assert not any(path in ("/cas/context", "/cas/exchange", "/payments/verify") for _, path, *_ in demo.requests)
 
 
 async def test_read_failure(demo):
@@ -47,7 +47,9 @@ async def test_read_failure(demo):
     assert (await demo.call(headers, "get_transactions"))["result"]["isError"]
     demo.overrides["POST", "/payments/verify"] = httpx.ReadTimeout("payments")
     result = (await demo.call(headers, "verify_payment"))["result"]
-    assert result["structuredContent"] == {"verdict": "inconclusive"}
+    assert sum(path == "/payments/verify" for _, path, *_ in demo.requests) == 1
+    assert result["isError"] and "structuredContent" not in result
+    assert result["content"][0]["text"] == "upstream_unavailable"
 
 
 @pytest.mark.parametrize("name,path", [
@@ -133,20 +135,26 @@ async def test_reversal_conflict_only_queries_receipt(demo, known):
     assert [method for method, url, *_ in demo.requests if url == path] == ["POST", "GET"]
 
 
+@pytest.mark.parametrize("name,method,path", [
+    ("get_transactions", "GET", "/bank/transactions"),
+    ("verify_payment", "POST", "/payments/verify"),
+])
 @pytest.mark.parametrize("failure,classification", [
     (httpx.Response(503, json={"message": "sensitive-detail"}), "transient"),
     (httpx.ReadTimeout("sensitive-detail"), "transient"),
     (httpx.Response(200, json={"transactions": "sensitive-detail"}), "permanent"),
     (RuntimeError("sensitive-detail"), "permanent"),
 ])
-async def test_execution_errors_are_classified_without_retry_or_fallback(demo, failure, classification, caplog):
-    demo.overrides["GET", "/bank/transactions"] = failure
-    result = (await demo.call(await demo.connect(), "get_transactions"))["result"]
+async def test_execution_errors_are_classified_without_retry_or_fallback(
+    demo, name, method, path, failure, classification, caplog,
+):
+    demo.overrides[method, path] = failure
+    result = (await demo.call(await demo.connect(), name))["result"]
     assert result["isError"] and "structuredContent" not in result
     assert result["content"][0]["text"] == "upstream_unavailable"
-    assert sum(path == "/bank/transactions" for _, path, *_ in demo.requests) == 1
+    assert sum(url == path for _, url, *_ in demo.requests) == 1
     assert "sensitive-detail" not in str(result) + caplog.text
     assert any(
-        "request=" in line and "operation=get_transactions" in line
+        "request=" in line and f"operation={name}" in line
         and f"classification={classification}" in line for line in caplog.messages
     )

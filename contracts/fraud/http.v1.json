@@ -155,7 +155,7 @@
         "delegatedScopes": [
           "payments:verify"
         ],
-        "check": "Ambos cargos pertenecen a la atención.",
+        "check": "La API de contexto acredita ambos cargos del cliente antes del canje para pagos.",
         "exchangeRequired": [
           "pair"
         ]
@@ -574,7 +574,7 @@
       "mcp": {
         "toolError": true
       },
-      "message": "Dependencia de la herramienta no disponible. Una verificación de pagos sin respuesta se trata como inconclusa."
+      "message": "Dependencia de la herramienta no disponible o respuesta inválida. La verificación fallida no devuelve un veredicto."
     },
     {
       "code": "outcome_unknown",
