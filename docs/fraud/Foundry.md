@@ -2,6 +2,27 @@
 
 El Host y el Server leen sus propios YAML. El Host pide propuestas de lectura; el Server solo pide al modelo que elija una redacción para `summarize_case`. El Gateway no necesita modelo. No hace falta reinstalar ni añadir paquetes de Azure para cambiar de destino.
 
+## OpenAI en la demo
+
+Con los [cuatro entornos instalados](Demo-local.md), guarda la clave completa en `OPENAI_API_KEY` en el entorno de la terminal o en el archivo `.env` de la raíz, excluido de Git. El entorno tiene prioridad. No pegues la clave en el chat, en un argumento de terminal, en el YAML ni en [la plantilla](../../.env.example). No hacen falta el identificador del proyecto, el de seguimiento ni los datos del propietario.
+
+Desde la raíz, usa `./mcp-server/.venv/Scripts/python.exe -m dev demo` con una de estas opciones:
+
+| Opción | Chat del Host | Resumen del Server |
+| --- | --- | --- |
+| Sin opción | Simulado, con botones | Simulado |
+| `--openai server` | Simulado, con botones | OpenAI |
+| `--openai host` | OpenAI, sin botones | Simulado |
+| `--openai` | OpenAI, sin botones | OpenAI |
+
+Por ejemplo, con `--openai`, entra como `cliente-a` y escribe «Me cobraron dos veces». En el recorrido completo hay cuatro propuestas de lectura y una selección de resumen. Cada llamada puede generar cargos. El Host envía la etapa y las lecturas permitidas, no el mensaje del cliente. El Server envía el prompt y dos redacciones compatibles con la evidencia, sin movimientos ni importes. Valida la respuesta y sustituye `{importe}` en el equipo. El modelo no puede registrar un reclamo. Usa solo datos ficticios.
+
+El lanzador lee la clave al arrancar y solo la entrega a los procesos elegidos. Para cambiarla, actualiza su valor y reinicia. Sin la opción explícita, el lanzador no lee `.env`. El modo de depuración `dev` no admite esta opción. El [ADR 0015](../adr/0015-openai-en-demo-conectada.md) explica el aislamiento.
+
+**Configuración manual por proceso.** Usa `APP_PROFILE=connected`, `security.allowed_hosts: [api.openai.com]` y `llm.provider: openai`. Los YAML de [Host](../../mcp-host/config/application-connected.yaml) y [Server](../../mcp-server/config/application-connected.yaml) ya definen `llm.openai.model: gpt-5.4-mini`. Al iniciar un proceso sin el lanzador, inyecta `OPENAI_API_KEY` en su entorno. El destino se fija en [Chat Completions de OpenAI](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create/). Esta clave no reemplaza al token de Microsoft Entra.
+
+**Diagnóstico.** Una clave vacía o enmascarada impide el arranque. Una clave vencida puede pasar la validación local: si OpenAI la rechaza, la llamada falla sin cambiar al simulador. Ante `upstream_unavailable`, revisa el paso en **Trazabilidad**, la vigencia de la clave, el acceso al modelo y la cuota. Las [pruebas de conexión simulada](../../tests/fraud/test_connected.py) y [del resumen](../../tests/fraud/test_openai.py) no validan una cuenta real.
+
 ## Dos destinos locales
 
 Con `APP_PROFILE=local`, ambos componentes usan `llm.provider: mock` y `llm.mock_url: http://127.0.0.1:8300/foundry`. El Host consulta `GET /scenarios` y el Server, `POST /summary` sobre esa base. El perfil `test` solo admite el simulador.
@@ -26,7 +47,7 @@ uv run --offline --no-sync --project mcp-server python -m pytest -q -c mcp-serve
 
 Las pruebas crean un segundo servicio en un puerto efímero. Una de ellas instala la wheel del Server una vez, verifica ambos simuladores, cambia solo el Host y luego solo el Server. Comprueba las solicitudes, el sentido del resumen, la cancelación y el registro tras consentir. Otras pruebas cubren la aclaración de un par, un intento fallido y la ausencia de conmutación.
 
-## Destino conectado: validación real pendiente
+## Foundry conectado: validación real pendiente
 
 Prepara una sola vez el perfil de prueba `connected` en cada proceso que deba conectarse. No lo actives globalmente: el Gateway y los simuladores se quedan en local. Este perfil permite probar la [selección independiente por YAML](../adr/0002-seleccionar-foundry-por-yaml.md) sin habilitar tráfico externo en `local` o `test` ni simuladores en `prod`. Solo puede salir de la máquina la llamada al modelo autorizado. CAS, el banco, los demás servicios y la escucha HTTP siguen en loopback.
 

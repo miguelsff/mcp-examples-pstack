@@ -23,6 +23,18 @@ Cuando aparezca **Demo lista**, abre la URL de **Chat** y consulta las contrase�
 2. **Cliente de solo lectura.** Pulsa **Salir**, entra como `cliente-b`, elige **Tengo un cobro duplicado** y responde **S/ 35**. Esta sugerencia se envía directamente. Verás un resumen de dos compras distintas, sin opción de registro.
 3. Pulsa **Intro** o **Ctrl+C** en la terminal del lanzador para detener los procesos y eliminar las credenciales temporales.
 
+## Probar el chat y el resumen con OpenAI
+
+Después de preparar los cuatro entornos, copia [`.env.example`](.env.example) como `.env` en la raíz si aún no existe. Pega tu [clave de OpenAI](https://platform.openai.com/api-keys) completa después de `OPENAI_API_KEY=`. Guarda el archivo y ejecuta:
+
+```powershell
+./mcp-server/.venv/Scripts/python.exe -m dev demo --openai
+```
+
+Entra como `cliente-a`, escribe **Me cobraron dos veces** y pulsa **Enviar**. No habrá botones de ejemplo. En **Trazabilidad** verás las propuestas de lectura y el resumen de OpenAI. El importe se completa localmente y solo tú puedes confirmar el reclamo.
+
+Las llamadas reales pueden generar cargos. Para renovar la clave, sustituye su valor y reinicia la demo. Si ya existe `OPENAI_API_KEY` en el entorno, tiene prioridad sobre `.env`. Sin `--openai` se mantiene el simulador. Consulta [cómo conectar solo una función y qué datos se envían](docs/fraud/Foundry.md#openai-en-la-demo).
+
 ## Seguir una petición en el código
 
 | Componente y puerto local | Responsabilidad | Dónde empezar |
