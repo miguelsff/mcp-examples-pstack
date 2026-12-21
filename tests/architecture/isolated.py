@@ -35,8 +35,7 @@ def server(tmp_path_factory, registry):
         yield running
 
 
-@contextmanager
-def run_server(root, registry, *, issuer=ISSUER, service=None):
+def prepare_server(root, registry, *, issuer=ISSUER, service=None):
     package = root / "src/mcp_server"
     shutil.copytree(
         SERVER / "src/mcp_server", package,
@@ -65,6 +64,12 @@ def run_server(root, registry, *, issuer=ISSUER, service=None):
         TEST_REAL_CAS="1" if service else "0",
         OTEL_SDK_DISABLED="true", FASTMCP_CHECK_FOR_UPDATES="off",
     )
+    return key, gateway, env
+
+
+@contextmanager
+def run_server(root, registry, *, issuer=ISSUER, service=None):
+    key, gateway, env = prepare_server(root, registry, issuer=issuer, service=service)
     with subprocess.Popen([sys.executable, "-I", HERE / "serve.py"], cwd=root, env=env) as process:
         try:
             deadline = time.monotonic() + 30

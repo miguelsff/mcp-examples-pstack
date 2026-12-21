@@ -1,6 +1,6 @@
 import os
-from collections.abc import Callable
 from ipaddress import ip_address
+from json import JSONDecodeError
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Literal, Self
 
@@ -16,12 +16,13 @@ from pydantic import (
 )
 from pydantic_settings import (
     BaseSettings,
+    EnvSettingsSource,
+    InitSettingsSource,
     PydanticBaseSettingsSource,
     SettingsConfigDict,
     SettingsError,
-    YamlConfigSettingsSource,
 )
-from yaml import YAMLError
+from yaml import YAMLError, safe_load
 
 if TYPE_CHECKING:
     from .registry import Settings as CatalogSettings
@@ -75,17 +76,22 @@ class LoggingSettings(_Section):
     level: Literal["CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG", "NOTSET"] = "INFO"
 
 
-def _yaml_source(settings_cls: type[BaseSettings], name: str) -> YamlConfigSettingsSource:
+def _yaml_source(settings_cls: type[BaseSettings], name: str) -> InitSettingsSource:
     directory = Path(os.environ.get("SERVER_CONFIG_DIR", _CONFIG_DIR))
     if not directory.is_absolute():
-        raise ValueError("SERVER_CONFIG_DIR must be an absolute path")
+        raise ValueError("MCP Server: SERVER_CONFIG_DIR must be an absolute path")
     path = directory / name
-    if not path.is_file():
-        raise ValueError(f"Missing settings file {name}")
     try:
-        return YamlConfigSettingsSource(settings_cls, yaml_file=path)
-    except (YAMLError, OSError, ValueError, AttributeError, TypeError):
-        raise ValueError(f"Invalid settings file {name}. Expected a YAML mapping.") from None
+        data = safe_load(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        raise ValueError(f"MCP Server: Missing settings file {name}") from None
+    except OSError:
+        raise ValueError(f"MCP Server: cannot read {name}") from None
+    except (YAMLError, ValueError, RecursionError):
+        raise ValueError(f"MCP Server: invalid YAML in {name}. Expected UTF-8.") from None
+    if data is not None and not isinstance(data, dict):
+        raise ValueError(f"MCP Server: {name} must contain a YAML mapping")
+    return InitSettingsSource(settings_cls, data or {})
 
 
 def _is_loopback(host: str) -> bool:
@@ -97,8 +103,18 @@ def _is_loopback(host: str) -> bool:
         return False
 
 
+class _Environment(EnvSettingsSource):
+    def decode_complex_value(self, field_name, field, value):
+        try:
+            return super().decode_complex_value(field_name, field, value)
+        except JSONDecodeError:
+            # El modelo conoce la clave completa y si está activa. Nunca mostrar el valor.
+            return value
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
+        title="MCP Server",
         env_prefix="SERVER_",
         env_nested_delimiter="__",
         extra="forbid",
@@ -118,13 +134,13 @@ class Settings(BaseSettings):
         env_settings: PydanticBaseSettingsSource,
         dotenv_settings: PydanticBaseSettingsSource,
         file_secret_settings: PydanticBaseSettingsSource,
-    ) -> tuple[PydanticBaseSettingsSource | Callable[[], dict[str, str]], ...]:
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
         profile = os.environ.get("APP_PROFILE", "local")
         if profile not in ("local", "test", "connected", "prod"):
-            raise ValueError("APP_PROFILE must be local, test, connected, or prod")
+            raise ValueError("MCP Server: APP_PROFILE must be local, test, connected, or prod")
         return (
-            lambda: {"profile": profile},
-            env_settings,
+            InitSettingsSource(settings_cls, {"profile": profile}),
+            _Environment(settings_cls),
             _yaml_source(settings_cls, f"application-{profile}.yaml"),
             _yaml_source(settings_cls, "application.yaml"),
         )
@@ -159,4 +175,4 @@ def load_settings() -> "CatalogSettings":
     try:
         return CatalogSettings()
     except SettingsError:
-        raise ValueError("Invalid SERVER_ environment settings") from None
+        raise ValueError("MCP Server: invalid SERVER_ environment settings") from None

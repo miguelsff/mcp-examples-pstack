@@ -1,15 +1,9 @@
 from typing import Literal
 
 from pydantic import Field
-from pydantic.experimental.missing_sentinel import MISSING
 
-from mcp_server.shared.models.transaction import Model, Text, TransactionPair
-
-
-class ClaimRequest(Model):
-    pair: TransactionPair
-    verification_id: Text | MISSING = MISSING
-    summary: Text | MISSING = MISSING
+from mcp_server.shared.models.transaction import ClaimRequest as ClaimRequest
+from mcp_server.shared.models.transaction import Model, Text
 
 
 class Claim(Model):
