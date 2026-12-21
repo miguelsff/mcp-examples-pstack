@@ -23,14 +23,16 @@ async def test_readers_installed_sum(gateway):
     copyfile(SERVER.parent / "mcp-gateway/config/publication.yaml", gateway.publication)
     copyfile(SERVER.parent / "mocks/opa/access.yaml", gateway.policies)
     a = await gateway.connect("tools:list math:add", role="customer_claims")
-    b = await gateway.connect("tools:list", role="customer_read")
     assert [item["name"] for item in await a.tools()] == ["add"]
     arguments = {"left": 2, "right": 5}
     response = await a.call("add", arguments)
     assert not response["result"]["isError"]
     assert response["result"]["structuredContent"] == {"value": 7}
-    assert await b.tools() == []
-    await assert_call_blocked(b, "add", arguments, gateway.forwarded)
+    # Con alcance válido, solo la política de rol puede excluir a B.
+    for scopes in ("tools:list", "tools:list math:add"):
+        b = await gateway.connect(scopes, role="customer_read")
+        assert await b.tools() == []
+        await assert_call_blocked(b, "add", arguments, gateway.forwarded)
     await assert_publication_cycle(gateway, a, "add", arguments, {"value": 7})
 
     del a.headers["Authorization"]
