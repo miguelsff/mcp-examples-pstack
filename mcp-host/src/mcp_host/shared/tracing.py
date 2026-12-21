@@ -64,7 +64,7 @@ async def trace_chat(request: Request, call_next):
 
 
 @contextmanager
-def foundry_proposal():
+def model_proposal(provider: str):
     start = perf_counter()
     result = "error"
     try:
@@ -72,7 +72,7 @@ def foundry_proposal():
         result = "ok"
     finally:
         if trace := _current.get():
-            trace.record("Foundry", "proposal", round((perf_counter() - start) * 1000, 2), result)
+            trace.record(provider, "proposal", round((perf_counter() - start) * 1000, 2), result)
 
 
 def host_failure(error: Failure):

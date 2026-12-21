@@ -9,7 +9,7 @@ from pydantic import BaseModel
 
 from mcp_host.settings import FoundrySettings, _is_loopback
 from mcp_host.shared.llm.client import send
-from mcp_host.shared.tracing import foundry_proposal
+from mcp_host.shared.tracing import model_proposal
 
 
 def service_token(config: FoundrySettings) -> str | None:
@@ -61,7 +61,7 @@ class FoundryClient:
         )
         if self.token:
             request.headers["Authorization"] = f"Bearer {self.token}"
-        with foundry_proposal():
+        with model_proposal("Foundry"):
             response = await send(self.http, request, self.timeout)
             choice, = Completion.model_validate_json(response.content).choices
             return json.loads(choice.message.content)

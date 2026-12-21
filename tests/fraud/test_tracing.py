@@ -60,7 +60,12 @@ async def test_timeout_records_one_failed_service_attempt(
     assert customers.ledger.claim_count == 0
 
 
-async def test_local_model_proposals_match_the_requests_received(customers, tmp_path, monkeypatch):
+@pytest.mark.parametrize("failure", [
+    JSONResponse({"detail": "PRIVATE-MODEL-ERROR"}, status_code=503),
+    JSONResponse({"error": "PRIVATE-MODEL-ERROR"}, status_code=404),
+    JSONResponse({"message": {"content": "PRIVATE-MODEL-ERROR"}}),
+], ids=["unavailable", "model-not-found", "invalid-proposal"])
+async def test_local_model_proposals_match_the_requests_received(customers, tmp_path, monkeypatch, failure):
     monkeypatch.setenv("APP_PROFILE", "local")
     source = ROOT / "mcp-host/config"
     copyfile(source / "application.yaml", tmp_path / "application.yaml")
@@ -71,7 +76,7 @@ async def test_local_model_proposals_match_the_requests_received(customers, tmp_
     (tmp_path / local).write_text(yaml.safe_dump(config), encoding="utf-8")
     customers.overrides["/api/chat"] = [
         JSONResponse({"message": {"content": '{"action":"get_transactions"}'}}),
-        JSONResponse({"detail": "PRIVATE-MODEL-ERROR"}, status_code=503),
+        failure,
     ]
     async with chat_session(customers, monkeypatch, tmp_path) as session, session() as client:
         failed = await query(client)

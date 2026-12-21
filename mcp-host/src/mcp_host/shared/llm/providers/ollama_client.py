@@ -5,6 +5,7 @@ import httpx
 
 from mcp_host.settings import OllamaSettings
 from mcp_host.shared.llm.client import send
+from mcp_host.shared.tracing import model_proposal
 
 
 @dataclass(frozen=True)
@@ -30,5 +31,6 @@ class OllamaClient:
                 "options": {"temperature": self.temperature},
             },
         )
-        response = await send(self.http, request, self.timeout, operation=("Ollama", "proposal"))
-        return json.loads(response.json()["message"]["content"])
+        with model_proposal("Ollama"):
+            response = await send(self.http, request, self.timeout)
+            return json.loads(response.json()["message"]["content"])

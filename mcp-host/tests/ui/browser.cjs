@@ -2,7 +2,7 @@ const { chromium } = require(require.resolve('playwright-core', { paths: [__dirn
 const fs = require('node:fs')
 const path = require('node:path')
 const assert = require('node:assert/strict')
-const { origin, password, readPassword, preview, screenshots, scenarios, gatewayLimit } = JSON.parse(fs.readFileSync(0, 'utf8'))
+const { origin, password, readPassword, preview, screenshots, scenarios, testGatewayRejection } = JSON.parse(fs.readFileSync(0, 'utf8'))
 const session = '/api/session'
 const failed = []
 const outside = new Set()
@@ -257,7 +257,7 @@ async function main() {
       await page.waitForEvent('close', {timeout: 0})
       return
     }
-    if (gatewayLimit) await gatewayRejection(browser)
+    if (testGatewayRejection) await gatewayRejection(browser)
     else if (scenarios) await scenarioStarts(browser)
     else await customerDemo(browser)
     assert.equal(outside.size, 0, 'external origins')

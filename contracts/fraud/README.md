@@ -86,6 +86,11 @@ En `local` y `test`, las respuestas de mensajes y consentimiento incluyen `X-Req
 
 El primer paso mide el chat completo. Los demás se registran al concluir cada comprobación, llamada o ejecución. Sus tiempos pueden solaparse: no deben sumarse. El panel conserva los últimos 96 pasos, sin el mantenimiento de la conexión MCP. `hidden` indica una herramienta filtrada al descubrir el catálogo; `denied` señala un rechazo y `error` un fallo técnico. Los datos no se extraen de prompts, argumentos, movimientos ni detalles de excepciones. Las cabeceras de diagnóstico no otorgan permisos ni cambian el cuerpo MCP.
 
-Si se intenta aceptar una propuesta que ya no está vigente, la traza termina en `Host · proposal_stale`, aunque CAS haya validado la sesión. Si el Gateway rechaza una petición del Host autenticado antes de consultar las políticas, el último paso es `Gateway · body_limit` por exceso de tamaño o `Gateway · validate` por formato, sesión o cabecera de consentimiento inválidos. Si el Gateway autoriza una llamada pero no recibe respuesta del Server a tiempo, termina en `Gateway · forward` con error. En ese caso el panel solo confirma el intento de reenvío, no si la operación llegó a ejecutarse.
+Si se intenta aceptar una propuesta que ya no está vigente, la traza termina en `Host · proposal_stale`, aunque CAS haya validado la sesión. En las peticiones del Host autenticado, el Gateway distingue los siguientes casos:
+
+- `Gateway · body_limit`: el cuerpo excede el tamaño permitido.
+- `Gateway · validate`: se rechazó el formato HTTP, el sobre JSON-RPC, la sesión MCP o la presencia de la cabecera de consentimiento fuera de `tools/call`.
+- `Gateway · authorize`: se comprueban los parámetros y los permisos de `tools/call`. Puede denegarse antes de consultar OPA.
+- `Gateway · forward` con error: falló el reenvío, por ejemplo, por un tiempo de espera agotado. El panel solo confirma el intento, no si el Server llegó a ejecutar la operación.
 
 El proxy conserva los métodos, metadatos y flujos de Streamable HTTP. `http` en la matriz de errores corresponde a la respuesta HTTP al consumidor web o de la API interna. Para solicitudes MCP válidas, `jsonRpcCode` identifica un error de protocolo y `toolError` indica un resultado con `isError=true`. La credencial de transporte inválida y la indisponibilidad de CAS u OPA se rechazan con HTTP 401 o 503 antes de ejecutar la herramienta.

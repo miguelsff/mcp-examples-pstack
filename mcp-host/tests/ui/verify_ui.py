@@ -30,7 +30,7 @@ def main():
             "origin": origin, "password": customers[0], "readPassword": customers[1],
             "preview": args.preview,
             "scenarios": args.scenarios,
-            "gatewayLimit": args.gateway_limit,
+            "testGatewayRejection": args.gateway_limit,
             "screenshots": str(args.screenshots.resolve()) if args.screenshots else None,
         }
         result = subprocess.run(
