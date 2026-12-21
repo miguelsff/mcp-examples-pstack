@@ -201,7 +201,7 @@ Al cambiar de dominio, sustituye también contratos, escenarios y pruebas de neg
 | Falta `llm.provider` con `summarize_case` activa | Restaura proveedor y prompt o [retira el resumen](../mcp-server/README.md#cambiar-las-herramientas-activas). Con cuatro herramientas el Server no necesita modelo. El Host conserva el suyo. |
 | Hay 401 o el catálogo está vacío | Renueva la sesión si la credencial venció. Comprueba registro, publicación explícita, permiso, rol, aplicación y ambiente. No copies tokens en comandos ni informes. |
 | Una dependencia falla después del inicio | Busca el último paso en el panel. No confundas un error de ejecución con evidencia insuficiente. No repitas una escritura cuyo resultado no puedas confirmar. |
-| Falla la instalación aislada | Comprueba CPython 3.13 y la caché de uv. Repite la preparación antes de desconectarte. No sustituyas el entorno vacío por el de desarrollo. |
+| Falla la instalación aislada | Comprueba CPython 3.12 y la caché de uv. Repite la preparación antes de desconectarte. No sustituyas el entorno vacío por el de desarrollo. |
 
 Un cambio compatible conserva el nombre público. Si un campo opcional pasa a ser obligatorio, conserva la versión original durante la migración. Registra una segunda operación con sufijo `_v2`, esquema, publicación, política y pruebas propios. [La convención](adr/0012-registrar-herramientas-explicitamente.md) no crea versiones adicionales en la demo.
 

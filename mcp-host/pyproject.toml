@@ -2,7 +2,7 @@
 name = "mcp-host"
 version = "0.1.0"
 description = "Agente de atención y cliente MCP"
-requires-python = ">=3.13,<3.14"
+requires-python = ">=3.12,<3.13"
 dependencies = [
     "fastapi==0.162.0",
     "fastmcp==3.4.5",

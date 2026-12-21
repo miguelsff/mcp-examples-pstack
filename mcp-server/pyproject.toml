@@ -2,7 +2,7 @@
 name = "mcp-server"
 version = "0.1.0"
 description = "Herramientas MCP para reclamos por cobros duplicados"
-requires-python = ">=3.13,<3.14"
+requires-python = ">=3.12,<3.13"
 dependencies = [
     # MCP 1.30.0 registra ClosedResourceError al cerrar GET por DELETE con AnyIO 4.16.
     # Retirar al validar el cierre SSE del paquete con una versión compatible del SDK.

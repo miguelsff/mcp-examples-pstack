@@ -6,16 +6,15 @@
 
 ## Preparar una sola vez
 
-En Windows, abre una terminal sin otro entorno virtual activo. Las [órdenes de preparación](../../README.md#1-prepara-los-cuatro-entornos-una-vez) seleccionan CPython 3.13 mediante `py` para evitar que uv elija el Python integrado en otra aplicación. La referencia local usa uv 0.11.29 y CPython 3.13.14.
+En Windows, ejecuta las [órdenes de preparación](../../README.md#1-prepara-los-cuatro-entornos-una-vez) en Git Bash o PowerShell. uv usa el `.python-version` de cada componente y comprueba la compatibilidad en su `pyproject.toml`.
 
-Si prefieres preparar los entornos en PowerShell, sustituye la línea `export UV_PYTHON=…` por estas dos y ejecuta las mismas cuatro órdenes de `uv sync`.
+Comprueba la versión del entorno del Server desde la raíz.
 
 ```powershell
-$env:UV_PYTHON = py -3.13 -c "import sys; print(sys.executable)"
-& $env:UV_PYTHON --version
+./mcp-server/.venv/Scripts/python.exe --version
 ```
 
-Comprueba que aparece `Python 3.13.x` y que cada proyecto tiene `.venv/Scripts/python.exe`. Si falta un paquete en la caché, completa la instalación con conexión antes de probar la demo sin red. Para iniciar el entorno, vuelve a Git Bash.
+Espera `Python 3.12.x`. Si falta un paquete en la caché, completa la instalación con conexión antes de probar la demo sin red. Para iniciar el entorno, usa Git Bash.
 
 ### Claves de prueba del CAS
 

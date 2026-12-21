@@ -8,12 +8,13 @@ En **Windows**, abre **Git Bash** en la raíz del repositorio. Con la configurac
 
 ### 1. Prepara los cuatro entornos una vez
 
-Si ya tienes los cuatro entornos actualizados, pasa al [paso 2](#2-arranca-la-demo). Para crearlos necesitas CPython 3.13 con el lanzador `py` y [uv](https://docs.astral.sh/uv/). Cada proyecto instala en su propia carpeta `.venv` las versiones fijadas en `uv.lock`.
+Necesitas CPython 3.12 y [uv](https://docs.astral.sh/uv/). Cada componente fija la versión institucional de Python en su `.python-version` e instala en su `.venv` las dependencias fijadas en `uv.lock`. Si ya tienes los cuatro entornos actualizados con Python 3.12, pasa al [paso 2](#2-arranca-la-demo).
+
+Abre una terminal nueva si configuraste `UV_PYTHON` para 3.13 en la sesión actual.
 
 Con la caché de uv completa, ejecuta estas órdenes sin conexión. **Si faltan paquetes**, quita `--offline` de cada `uv sync` y ejecuta el bloque una vez con internet.
 
 ```bash
-export UV_PYTHON="$(py -3.13 -c 'import sys; print(sys.executable)' | tr -d '\r')"
 uv sync --locked --offline --project mocks
 uv sync --locked --offline --project mcp-server
 uv sync --locked --offline --project mcp-gateway

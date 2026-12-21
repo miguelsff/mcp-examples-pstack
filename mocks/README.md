@@ -17,7 +17,7 @@ Solo para un arranque independiente desde `mocks/`, configura estas variables. U
 | `FRAUD_MOCKS_PORT` | Opcional. Por defecto, `8300` en `127.0.0.1`. El puerto determina el emisor de CAS y las audiencias de las API. |
 | `FRAUD_MCP_AUDIENCE` | Opcional. Por defecto, `http://127.0.0.1:8100/tools`. |
 
-Con la caché de uv preparada y Python 3.13, ejecuta estos comandos en PowerShell.
+Con la caché de uv preparada y Python 3.12, ejecuta estos comandos en PowerShell.
 
 ```powershell
 uv sync --offline --locked
