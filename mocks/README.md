@@ -93,4 +93,4 @@ Abre tres puertos HTTP locales. No hace llamadas a APIs reales. El mock LLM refl
 
 La CLI y las funciones de cuentas, tarjetas y Chat Completions se comprobaron directamente. El flujo HTTP completo está definido en `mcp-client-example/tests/integration/test_server_compatibility.py` y requiere instalar este proyecto, servidor y cliente.
 
-Los tests unitarios de esos componentes usan fakes propios y no importan estos módulos. La evidencia y la limitación de TCP del entorno están en [VALIDACION_ADOPCION_MCP.md](../docs/VALIDACION_ADOPCION_MCP.md).
+Las API de cuentas y tarjetas comparten la [lectura de productos](example_products.py). Las [pruebas HTTP](tests/test_example_products.py) cubren los listados, los límites inclusivos de fechas y los errores por identificadores desconocidos. Para probar los tres procesos juntos, sigue la [guía del cliente](../mcp-client-example/README.md#verification).

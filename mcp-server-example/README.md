@@ -115,4 +115,4 @@ uv run --locked scripts/probe_mcp_tools.py
 
 La sonda usa MCP en memoria y proveedores por HTTP; espera nueve checks y salida 0. El wrapper de transición `uv run --locked scripts/run_mocks.py` ejecuta los mocks desde su propio proyecto.
 
-Ver [evidencia de validación](../docs/VALIDACION_ADOPCION_MCP.md): 154 tests aprobados con bucle temporal sin sockets; la integración TCP y la sonda HTTP permanecen pendientes por restricciones del entorno.
+Para probar también el consumidor, ejecuta la [integración del cliente](../mcp-client-example/README.md#verification). Usa los datos de `../mocks/data/`; no hay que copiarlos en el servidor.

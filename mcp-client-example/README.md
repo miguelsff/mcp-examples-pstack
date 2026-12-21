@@ -72,4 +72,4 @@ Para iniciar los servicios reales automáticamente y ejecutar la demo, instalar 
 uv run --locked --extra dev pytest -q -m integration
 ```
 
-El test utiliza puertos efímeros, procesos separados, espera acotada y limpieza en finally. Ver [evidencia](../docs/VALIDACION_ADOPCION_MCP.md): 32 tests aprobados con un bucle temporal sin sockets; la integración TCP real sigue pendiente en este entorno.
+La [prueba de integración](tests/integration/test_server_compatibility.py) inicia el servidor y los [mocks compartidos](../mocks/README.md) en puertos efímeros. Ejecuta el cliente contra esos procesos y los detiene al terminar.
