@@ -44,6 +44,10 @@ async function login(page) {
   await page.getByText(activity, {exact: true}).waitFor()
 }
 
+async function startAdvisorScenario(page) {
+  await page.getByRole('button', {name:'Tengo un cobro duplicado', exact:true}).click()
+}
+
 async function capture(page, name, fullPage = false) {
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), name + ' width')
   if (screenshots) {
@@ -116,7 +120,7 @@ async function expiry(browser) {
   await page.getByText(/Estoy en modo simulado/).waitFor()
   assert.equal(await page.locator('#literal').count(), 0)
   assert.equal(await page.innerText('.customer .bubble'), literal)
-  await page.getByRole('button', {name:'Tengo un cobro duplicado', exact:true}).click()
+  await startAdvisorScenario(page)
   await page.waitForSelector('#accept:enabled')
   await cannotConfirm(page)
   await page.route('**/api/chat/consent', route => route.abort(), {times:1})
@@ -132,7 +136,7 @@ async function expiry(browser) {
   await page.context().close()
   const other = await open(browser)
   await login(other)
-  await other.getByRole('button', {name:'Tengo un cobro duplicado', exact:true}).click()
+  await startAdvisorScenario(other)
   await other.waitForSelector('#accept:enabled')
   await other.context().clearCookies()
   await other.click('#refresh')
@@ -173,7 +177,7 @@ async function shortSession(browser) {
   const deadline = cookie.expires * 1000
   assert(deadline > Date.now() && deadline < Date.now() + 13000)
   await page.context().addCookies([{...cookie, expires:-1}])
-  await page.getByRole('button', {name:'Tengo un cobro duplicado', exact:true}).click()
+  await startAdvisorScenario(page)
   await state(page, 'Por registrar')
   await page.getByText('Evidencia inconclusa').waitFor()
   await page.click('#accept')
@@ -206,7 +210,7 @@ async function run(browser) {
   assert(cookie.httpOnly && cookie.sameSite === 'Strict' && cookie.name === 'channel_session')
   await capture(page, 'empty')
   await cannotConfirm(page)
-  await page.getByRole('button', {name:'Tengo un cobro duplicado', exact:true}).click()
+  await startAdvisorScenario(page)
   await state(page, 'Por registrar')
   await cannotConfirm(page)
   assert(await page.isDisabled('#message'))
@@ -328,6 +332,7 @@ async function customerSuggestionDraft(browser) {
 
 async function scenarioStarts(browser) {
   await customerSuggestionDraft(browser)
+  const expectedExamples = ['Dos cargos de prueba', 'Comprobar la compra', 'Me cobraron dos veces']
   const answers = []
   for (const method of ['text', 'button', 'draft']) {
     const page = await open(browser, method === 'text' ? 'desktop' : 'mobile')
@@ -335,14 +340,14 @@ async function scenarioStarts(browser) {
     await page.click('#sign-in')
     await page.waitForSelector('#workspace:visible')
     await page.waitForSelector('.suggestion:visible')
-    assert.deepEqual(await page.locator('.suggestion').allTextContents(),
-      ['Dos cargos de prueba', 'Comprobar la compra', 'Me cobraron dos veces'])
+    assert.deepEqual(await page.locator('.suggestion').allTextContents(), expectedExamples)
     if (method === 'text') {
+      await page.getByRole('button', {name:'Me cobraron dos veces', exact:true}).click()
+      await page.fill('#message', '')
       await page.fill('#message', '¿Cuánto saldo tengo?')
       await page.press('#message', 'Enter')
       await page.getByText(/Estoy en modo simulado/).waitFor()
-      assert.deepEqual(await page.locator('.suggestion').allTextContents(),
-        ['Dos cargos de prueba', 'Comprobar la compra', 'Me cobraron dos veces'])
+      assert.deepEqual(await page.locator('.suggestion').allTextContents(), expectedExamples)
       await page.fill('#message', 'Me cobraron dos veces')
       await page.press('#message', 'Enter')
     } else if (method === 'button') {

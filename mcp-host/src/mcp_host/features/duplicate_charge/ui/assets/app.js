@@ -381,6 +381,9 @@ chatForm.addEventListener("submit", (event) => {
   event.preventDefault();
   sendMessage(message.value);
 });
+message.addEventListener("input", () => {
+  if (session?.suggestionDraft && !message.value) session.suggestionDraft = false;
+});
 message.addEventListener("keydown", (event) => {
   if (session?.suggestionDraft) return;
   if (event.key !== "Enter" || event.shiftKey || event.isComposing || event.keyCode === 229) return;
