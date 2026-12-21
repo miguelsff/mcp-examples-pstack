@@ -1,22 +1,14 @@
 # Descubrir herramientas por MCP y configurar las políticas locales en YAML
 
-El Gateway y el simulador de OPA mantienen listas de herramientas en Python. Esto obliga a modificar varios componentes para probar una herramienta nueva en el [entorno local](0001-desplegar-solo-el-mcp-server.md).
+El Gateway y el simulador de OPA mantenían listas de herramientas en Python. Esto obligaba a modificar varios componentes para probar una herramienta nueva en el [entorno local](0001-desplegar-solo-el-mcp-server.md).
 
 El Gateway local descubre las [herramientas registradas explícitamente en el servidor](0012-registrar-herramientas-explicitamente.md) y sus esquemas mediante `tools/list`.
 
 ## Publicación en el Gateway local
 
-El Gateway simula la lista de herramientas habilitadas en APIM de la sección 2.5.6 del borrador. Su YAML permite suspender una herramienta para todos los clientes sin cambiar el servidor ni los permisos de los perfiles. Por ejemplo, para probar la suspensión de `create_claim`:
+El Gateway simula la lista de herramientas habilitadas en APIM de la sección 2.5.6 del borrador. Para suspender `create_claim` para todos los clientes, cambia solo `tools.create_claim.published` a `false` en [publication.yaml](../../mcp-gateway/config/publication.yaml). Restaura `true` al terminar. El Server y los permisos de los perfiles permanecen intactos.
 
-```yaml
-tools:
-  get_transactions:
-    published: true
-  create_claim:
-    published: false
-```
-
-Solo se habilitan las herramientas con `published: true` explícito. Para cada una, el Gateway consulta al simulador de OPA, que lee de su propio YAML los [roles, aplicaciones consumidoras y ambientes autorizados](0010-declarar-metadatos-en-python.md). El Gateway comprueba publicación y autorización tanto en `tools/list` como en cada `tools/call`. Si falta cualquiera de las dos, oculta la herramienta y bloquea su invocación directa antes de llegar al servidor.
+Solo se habilitan las herramientas con `published: true` explícito. Para cada una, el Gateway consulta al simulador de OPA, que lee de [access.yaml](../../mocks/opa/access.yaml) los [roles, aplicaciones consumidoras y ambientes autorizados](0010-declarar-metadatos-en-python.md). El Gateway comprueba publicación y autorización tanto en `tools/list` como en cada `tools/call`. Si falta cualquiera de las dos, oculta la herramienta y bloquea su invocación directa antes de llegar al servidor.
 
 ## Consecuencias
 

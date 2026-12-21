@@ -1,10 +1,10 @@
 # Adaptar la plantilla de MCP Server
 
-Usa una copia limpia en Windows. No edites el proyecto de origen. Si ya tienes el repositorio local, ejecuta estas órdenes desde su raíz en Git Bash o PowerShell. Elige un destino nuevo.
+Si ya creaste la [copia de trabajo](../README.md#1-crea-una-copia-de-trabajo) y comprobaste la plantilla, continúa en [Incorporar una herramienta](#2-incorporar-una-herramienta). Si empiezas aquí, ejecuta estas órdenes desde la raíz del proyecto original en Windows con Git Bash o PowerShell. Elige un destino nuevo.
 
 ```text
-git clone --no-local . ../ensayo-mcp
-cd ../ensayo-mcp
+git clone --no-local . ../mi-servidor-mcp
+cd ../mi-servidor-mcp
 git status --short
 ```
 
@@ -12,17 +12,16 @@ La copia contiene la revisión confirmada, sin cambios locales. Espera una salid
 
 ## 1. Comprobar el entorno
 
-1. [Instala las dependencias y recorre la demo](fraud/Demo-local.md). A puede registrar un reclamo. B solo obtiene un resumen. Consulta **Trazabilidad** antes de salir.
-2. Detén la demo. En [modo de desarrollo](fraud/Depurar-servidor.md), inicia y reinicia solo el Server desde el IDE. Cuando cierres el lanzador, detén también el Server en el IDE.
-3. Si necesitas un cliente independiente, [prueba MCP Inspector](fraud/Inspector.md). No lo necesitas para los pasos siguientes.
+1. [Instala las dependencias y prueba el arranque](../README.md#ejecutar-la-demo-sin-conexión). Para comparar los permisos de lectura y escritura, consulta las [cuentas de demo](fraud/Demo-local.md#cuentas-de-demo).
+2. Detén la demo. Si además quieres probar el [depurador](fraud/Depurar-servidor.md) o [MCP Inspector](fraud/Inspector.md), cierra sus procesos antes de continuar.
 
-Antes de modificar la copia, comprueba la sustitución automática:
+Antes de modificar la copia, comprueba la configuración de la demo y la sustitución automática con esta orden.
 
 ```text
 ./mcp-server/.venv/Scripts/python.exe -m pytest -q --tb=short -c mcp-server/pyproject.toml tests/architecture
 ```
 
-Espera `passed` sin errores ni omisiones. Pytest crea copias temporales del servidor y conserva el original. Cada catálogo de prueba contiene un solo cálculo. No necesitas iniciar ningún servicio. Los casos de sesión inician CAS en modo de seguridad. Los demás pueden usar respuestas controladas.
+Espera `passed` sin errores ni omisiones. Pytest crea copias temporales del servidor y conserva el original. Cada catálogo del ensayo de sustitución contiene un solo cálculo. No necesitas iniciar ningún servicio. Los casos de sesión inician CAS en modo de seguridad. Los demás pueden usar respuestas controladas.
 
 ## 2. Incorporar una herramienta
 
@@ -168,7 +167,7 @@ Ejecuta esta orden **solo después de la sustitución**. Ambas terminales admite
 
 El proceso instalado usa tus dos YAML del Server y escucha en un puerto libre. El Gateway usa copias de tu publicación y de tu política en el ambiente `test`. La prueba simula la validación de CAS y emite credenciales efímeras con permisos fijos. No usa las contraseñas del chat.
 
-Espera **un caso aprobado**. A descubre solo `add`. La suma de 2 y 5 devuelve 7. El Gateway oculta y bloquea la herramienta para B, tanto sin `math:add` como con ese permiso. La segunda credencial comprueba que OPA excluye el rol `customer_read`. La prueba suspende y restaura el acceso de A sin reiniciar el Server. Sin credenciales, la llamada devuelve HTTP 401.
+Espera **un caso aprobado**. A descubre solo `add`. La suma de 2 y 5 devuelve 7. El Gateway oculta y bloquea la herramienta para B, tanto sin `math:add` como con ese permiso. La segunda credencial comprueba que OPA excluye el rol `customer_read`. La prueba suspende y restaura la publicación de `add` en el Gateway sin reiniciar el Server. Sin credenciales, la llamada devuelve HTTP 401.
 
 Si aparece `Recurso no previsto en la wheel de cálculo`, revisa la ruta indicada. Antes de instalar, se comprueba el contenido de la wheel, no solo las importaciones activas. En `features/` se admiten únicamente los cuatro archivos de `add/` de la sección 2. No debe quedar ningún archivo en `shared/clients/`, `shared/models/` ni `shared/llm/`. Esta comprobación de rutas corresponde a la suma de la guía: no detecta código renombrado o incrustado en otro módulo. Para otro dominio adapta la lista de archivos permitidos y revisa el contenido del paquete.
 
@@ -176,21 +175,21 @@ Si aparece `Recurso no previsto en la wheel de cálculo`, revisa la ruta indicad
 
 ## 6. Repetir la suite común
 
-Esta suite usa sus propias herramientas y sus propios YAML. No ejecuta `check_adapted.py` automáticamente: esa prueba requiere la sustitución anterior. Para repetir los controles de empaquetado y suspensión:
+Desde la raíz de la copia adaptada, ejecuta las pruebas comunes. Excluye solo el [control del lanzador de la demo](../tests/architecture/test_demo_configuration.py). Ese archivo comprueba la configuración de proveedores de fraude y espera la sección `llm` que acabas de retirar.
 
 ```text
-./mcp-server/.venv/Scripts/python.exe -m pytest -q -c mcp-server/pyproject.toml tests/architecture/test_adaptation.py
+./mcp-server/.venv/Scripts/python.exe -m pytest -q -c mcp-server/pyproject.toml tests/architecture --ignore=tests/architecture/test_demo_configuration.py
 ```
 
-Espera [cinco casos aprobados](../tests/architecture/test_adaptation.py). Tres comprueban que se rechazan archivos no previstos: el contexto de fraude, un prompt en la carpeta de la suma y un cliente de API. Los otros dos instalan por separado la suma (2 + 5 = 7) y la multiplicación (3 × 4 = 12). Al suspender cada cálculo, el cliente autorizado pierde el acceso sin reiniciar el proceso. Restaurar la publicación devuelve el acceso. Estas wheels son material de prueba. **No las distribuyas.**
+Todos los casos deben pasar. Entre ellos hay [cinco pruebas de empaquetado y suspensión](../tests/architecture/test_adaptation.py). Tres comprueban el rechazo de archivos no previstos, como el contexto de fraude, un prompt en la carpeta de la suma y un cliente de API. Las otras dos instalan por separado la suma (2 + 5 = 7) y la multiplicación (3 × 4 = 12). Al suspender cada cálculo, el cliente autorizado pierde el acceso sin reiniciar el proceso. Restaurar la publicación devuelve el acceso. Estas wheels son material de prueba. **No las distribuyas.**
 
-Repite el comando completo de `tests/architecture` del paso 1. Las expectativas de [conftest.py](../tests/architecture/conftest.py) son literales independientes. No las derives de la política, el catálogo ni la función que verificas.
+La suite usa sus propios YAML y catálogos de cálculo. No ejecuta `check_adapted.py` automáticamente. Por eso la prueba del paso 5 se ejecuta por separado. Las expectativas de [conftest.py](../tests/architecture/conftest.py) son literales independientes. No las derives de la política, el catálogo ni la función que verificas.
 
-**Límite de la prueba:** la suite común sustituye el registro y las herramientas por los de prueba. No acredita por sí sola tu nueva regla. Para probar otro cálculo:
+**Para probar otro cálculo**
 
 1. Incorpora tu definición y sus módulos al instalador `registry` de `conftest.py`. Añade un catálogo al registro de prueba. Conserva los casos anteriores.
 2. Añade un `Case` con entradas, salidas, anotaciones, permisos, respuesta esperada y otra operación no registrada. Añade su identificador en `ids`. Ajusta los dos YAML de prueba. Las pruebas usan `customer_claims` para el cliente A y `customer_read` para el cliente B.
-3. Comprueba la regla por separado. Si usas las aserciones de ejecución, conserva el contador de llamadas en el adaptador de prueba. Repite la suite completa y añade pruebas propias del paquete real.
+3. Comprueba la regla por separado. Si usas las aserciones de ejecución, conserva el contador de llamadas en el adaptador de prueba. Repite la orden de este paso y añade pruebas propias del paquete real.
 
 Al cambiar de dominio, sustituye también contratos, escenarios y pruebas de negocio. Para distribuir el Server, sigue [la preparación de la entrega](../mcp-server/README.md#preparar-la-entrega-manual-en-powershell) con tu configuración y las credenciales de la sección 4. La [prueba de la wheel de fraude](../tests/fraud/test_server_package.py) sirve de referencia antes del cambio. No la cuentes como prueba de tu dominio.
 
@@ -198,7 +197,7 @@ Al cambiar de dominio, sustituye también contratos, escenarios y pruebas de neg
 
 | Síntoma | Qué comprobar |
 | --- | --- |
-| No inicia el Server | Busca el componente y la clave en el diagnóstico. Comprueba `APP_PROFILE`, el directorio absoluto `SERVER_CONFIG_DIR`, los dos YAML y las variables del proceso. El entorno prevalece sobre el YAML. |
+| No inicia el Server | Busca el componente y la clave en el diagnóstico. Comprueba `APP_PROFILE`, el directorio absoluto `SERVER_CONFIG_DIR`, los dos YAML y las variables del proceso. En el arranque directo, el entorno prevalece sobre el YAML. En la demo, configura proveedor y puertos en los YAML locales. |
 | Falta `llm.provider` con `summarize_case` activa | Restaura proveedor y prompt o [retira el resumen](../mcp-server/README.md#cambiar-las-herramientas-activas). Con cuatro herramientas el Server no necesita modelo. El Host conserva el suyo. |
 | Hay 401 o el catálogo está vacío | Renueva la sesión si la credencial venció. Comprueba registro, publicación explícita, permiso, rol, aplicación y ambiente. No copies tokens en comandos ni informes. |
 | Una dependencia falla después del inicio | Busca el último paso en el panel. No confundas un error de ejecución con evidencia insuficiente. No repitas una escritura cuyo resultado no puedas confirmar. |

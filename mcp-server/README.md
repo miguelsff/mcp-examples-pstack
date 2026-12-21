@@ -1,12 +1,12 @@
 # MCP Server de fraude
 
-Para otro dominio, sigue la [guía de adaptación y prueba del paquete aislado](../docs/Adaptar-servidor.md). Para probar la demo, [prepara los cuatro entornos](../docs/fraud/Demo-local.md).
+Para la [demo sin conexión](../README.md#ejecutar-la-demo-sin-conexión), prepara los cuatro entornos y ejecuta `bash demo.sh` en Git Bash desde la raíz. El lanzador inicia el Server y los demás procesos. Para otro dominio, sigue la [guía de adaptación y prueba del paquete aislado](../docs/Adaptar-servidor.md).
 
-El Server expone Streamable HTTP en `http://127.0.0.1:8200/mcp`. En la demo el cliente A puede registrar reclamos y el cliente B solo puede consultar.
+Por defecto el Server expone Streamable HTTP en `http://127.0.0.1:8200/mcp`. En la demo el cliente A puede registrar reclamos y el cliente B solo puede consultar.
 
 ## Ejecutar pruebas locales
 
-Desde `mcp-server`, con Python 3.13 y la caché indicada en la [guía local](../docs/fraud/README.md), ejecuta lo siguiente en PowerShell.
+Desde `mcp-server`, con Python 3.13 y la caché indicada en la [preparación de entornos](../README.md#1-prepara-los-cuatro-entornos-una-vez), ejecuta lo siguiente en PowerShell.
 
 ```powershell
 uv sync --offline --locked
@@ -30,7 +30,7 @@ Para repetir la [prueba del paquete](../tests/fraud/test_server_package.py) desd
 uv run --offline --no-sync --project mcp-server python -m pytest -q -c mcp-server/pyproject.toml tests/fraud/test_server_package.py
 ```
 
-La prueba construye una wheel e instala sus dependencias de ejecución en un entorno vacío fuera del repositorio. El cliente de prueba, el Gateway y los simuladores corren aparte con claves temporales y puertos locales. El proceso instalado no recibe `PYTHONPATH` ni credenciales de nube. Una llamada sin credenciales devuelve HTTP 401. Por el Gateway, `get_transactions` devuelve dos movimientos y `summarize_case` consulta Foundry simulado por HTTP. La prueba cambia los productos autorizados en el simulador y reinicia solo el Server en otro directorio vacío. Una nueva conexión MCP con la misma identidad devuelve los cuatro movimientos de la nueva asignación.
+Las pruebas construyen una wheel e instalan sus dependencias en un entorno vacío. En `prod` comprueban el arranque y el HTTP 401 ante una petición sin credenciales. El recorrido autenticado usa `local`. El cliente de prueba, el Gateway y los simuladores corren aparte con claves temporales y puertos locales. El proceso instalado no recibe `PYTHONPATH` ni credenciales de nube. Por el Gateway, `get_transactions` devuelve dos movimientos y `summarize_case` consulta Foundry simulado por HTTP. La prueba cambia los productos autorizados en el simulador y reinicia solo el Server en otro directorio vacío. Una nueva conexión MCP con la misma identidad devuelve los cuatro movimientos de la nueva asignación.
 
 ### Preparar la entrega manual en PowerShell
 
@@ -56,7 +56,7 @@ uv pip install --offline --python $python (Get-Item *.whl).FullName
 uv pip check --offline --python $python
 ```
 
-Para probar la instalación en local, configura CAS y las API en `settings/application-local.yaml` y prepara las [credenciales de prueba](#iniciar-el-servidor) en el entorno del proceso. Usa una ruta absoluta para la clave pública. Los servicios de la demo permanecen en loopback. Solo el modelo del resumen puede usar un destino externo autorizado.
+Para probar la instalación en local, configura CAS y las API en `settings/application-local.yaml` y prepara las [credenciales de prueba](#probar-el-server-por-separado) en el entorno del proceso. Usa una ruta absoluta para la clave pública. Los servicios de la demo permanecen en loopback. Solo el modelo del resumen puede usar un destino externo autorizado.
 
 ```powershell
 $env:SERVER_CONFIG_DIR = (Resolve-Path settings).Path
@@ -94,11 +94,11 @@ La [prueba del paquete instalado](../tests/fraud/test_server_package.py) arranca
 
 ## Probar el servidor sin la demo
 
-Desde la raíz del repositorio, con el entorno Python del servidor activo y la caché de uv preparada, ejecuta `python -m pytest -q -c mcp-server/pyproject.toml tests/architecture`.
+Antes de sustituir fraude, ejecuta desde la raíz `./mcp-server/.venv/Scripts/python.exe -m pytest -q -c mcp-server/pyproject.toml tests/architecture`. En la copia ya adaptada, sigue las [pruebas del paquete](../docs/Adaptar-servidor.md#5-instalar-y-probar-tu-copia) y los [controles comunes](../docs/Adaptar-servidor.md#6-repetir-la-suite-común).
 
-La suite copia el servidor a un directorio temporal. Excluye las herramientas, los clientes, los modelos de datos y los archivos de configuración de la demo. Sustituye [el registro](src/mcp_server/registry.py) por [un registro de prueba](../tests/architecture/registry.py). Arranca FastMCP en un puerto local. El cliente usa Streamable HTTP y credenciales temporales.
+El ensayo con un catálogo de cálculo copia el servidor a un directorio temporal. Excluye las herramientas, los clientes, los modelos de datos y los archivos de configuración de la demo. Sustituye [el registro](src/mcp_server/registry.py) por [un registro de prueba](../tests/architecture/registry.py). Arranca FastMCP en un puerto local. El cliente usa Streamable HTTP y credenciales temporales.
 
-Las [pruebas de sesión](../tests/architecture/test_sessions.py) usan el CAS simulado por HTTP en modo `security_only` y el cliente compartido de autorización del Host (`mcp-host/src/mcp_host/shared`). No cargan el banco ni el procesador de pagos. Las demás pruebas usan una respuesta controlada de introspección.
+Las [pruebas de sesión](../tests/architecture/test_sessions.py) usan el CAS simulado por HTTP en modo `security_only` y el cliente compartido de autorización del Host (`mcp-host/src/mcp_host/shared`). No cargan el banco ni el procesador de pagos. Las pruebas de catálogo usan una respuesta controlada de introspección.
 
 Las [pruebas directas](../tests/architecture/test_catalog.py) incluyen la suma pura y seis comprobaciones por catálogo. Un catálogo registra la suma y el otro la multiplicación, con campos y anotaciones distintos. Las [pruebas a través del Gateway](../tests/architecture/test_gateway.py) comprueban además la publicación, el filtrado por OPA y la revocación de permisos durante la sesión. El [ensayo de adaptación](../tests/architecture/test_adaptation.py) instala cada catálogo en una wheel desechable. La wheel de entrega excluye ambos cálculos.
 
@@ -120,9 +120,9 @@ Para probar el Server sin modelo, elimina la importación de `summarize_case` y 
 
 Si falta un requisito, no se publica ninguna herramienta. Por ejemplo, `summarize_case: llm.provider: Field required` indica qué clave restaurar. En cambio, si el proveedor deja de responder una vez iniciado el Server, la llamada falla con `upstream_unavailable` sin sustituir el resumen. Las [pruebas de arranque](../tests/fraud/test_startup.py) reproducen ambos casos con copias temporales.
 
-## Iniciar el servidor
+## Probar el Server por separado
 
-Arranca primero los simuladores del puerto 8300. Configura estas variables en el proceso del Server. Mantén las credenciales fuera del repositorio.
+Para el arranque independiente con el catálogo de fraude, inicia los [simuladores](../mocks/README.md#probar-el-simulador-por-separado) y configura estas variables en el proceso del Server. Mantén las credenciales fuera del repositorio.
 
 | Variable | Valor |
 | --- | --- |
@@ -131,15 +131,17 @@ Arranca primero los simuladores del puerto 8300. Configura estas variables en el
 | `FRAUD_SERVER_MOCKS_TOKEN` | Credencial aleatoria distinta, compartida con los simuladores |
 | `FRAUD_MCP_AUDIENCE` | Audiencia MCP opcional, por defecto `http://127.0.0.1:8100/tools` |
 
+Para probar el código fuente desde `mcp-server/`, ejecuta en PowerShell lo siguiente.
+
 ```powershell
 $env:PYTHONPATH = "src"
 $env:APP_PROFILE = "local"
 uv run --offline --frozen python -m mcp_server.server
 ```
 
-Conecta el cliente al Gateway en `http://127.0.0.1:8100/tools`. El Server exige la credencial del Gateway, el JWT canjeado del cliente y la atención asignada en cada solicitud. La sesión MCP queda vinculada al cliente, la sesión de CAS y la atención. El canje en CAS entrega un token distinto para cada API y permiso.
+Con el Gateway activo, conecta el cliente a su dirección predeterminada `http://127.0.0.1:8100/tools`. El Server exige la credencial del Gateway, el JWT canjeado del cliente y la atención asignada en cada solicitud. La sesión MCP queda vinculada al cliente, la sesión de CAS y la atención. El canje en CAS entrega un token distinto para cada API y permiso.
 
-El [application-local.yaml del Server](config/application-local.yaml) elige el proveedor de `summarize_case` mediante `llm.provider`. El valor inicial es `mock` y `llm.mock_url` apunta al simulador del Host (`http://127.0.0.1:8300/foundry`). También puedes elegir `ollama`, `foundry` u `openai` en `local`. En `test` solo se admite `mock`.
+El [application-local.yaml del Server](config/application-local.yaml) elige el proveedor de `summarize_case` mediante `llm.provider`. El valor inicial es `mock` y `llm.mock_url` apunta al [simulador compartido](../mocks/README.md) (`http://127.0.0.1:8300/foundry`). También puedes elegir `ollama`, `foundry` u `openai` en `local`. En `test` solo se admite `mock`.
 
 Consulta [cómo cambiar solo el destino del resumen por YAML](../docs/fraud/Foundry.md) para probar la misma instalación con Chat Completions en loopback o preparar el acceso externo autorizado.
 
@@ -148,7 +150,7 @@ El Server valida los cargos con el banco y contrasta la referencia, si existe, c
 ## Efectos de las herramientas
 
 - `get_transactions`, `detect_duplicates`, `verify_payment` y `summarize_case` consultan o analizan datos. La ventana de detección incluye los 60 segundos.
-- `verify_payment` comprueba la titularidad de ambos cargos. Si el procesador indica que falta evidencia, devuelve `inconclusive`. Si no responde o su respuesta es inválida, devuelve `isError: true` sin reintentar. Configura `clients.payment_timeout_seconds` o `SERVER_CLIENTS__PAYMENT_TIMEOUT_SECONDS` para usar un límite distinto de `clients.timeout_seconds`.
+- `verify_payment` comprueba la titularidad de ambos cargos. Si el procesador indica que falta evidencia, devuelve `inconclusive`. Si no responde o su respuesta es inválida, devuelve `isError: true` sin reintentar. Para cambiar el límite de `clients.timeout_seconds` solo en pagos, configura `clients.payment_timeout_seconds` en el YAML. En un arranque directo también puedes usar `SERVER_CLIENTS__PAYMENT_TIMEOUT_SECONDS`.
 - `create_claim` exige la referencia privada de consentimiento para el par de movimientos. El mismo cliente y par conservan el identificador aunque se invierta el orden. No se registra una devolución.
 
-El [registro](src/mcp_server/registry.py) solo contiene estas cinco operaciones. Declara en cada `tool.py` un título, descripción, permiso, esquemas, controles y una `Classification` interna. Las cinco herramientas tratan movimientos o solicitudes. La demo utiliza sensibilidad restringida (`restricted`), no la categoría ilustrativa del [ADR 0010](../docs/adr/0010-declarar-metadatos-en-python.md). Antes de aplicar estos controles en otro entorno, valida la clasificación con Arquitectura y Seguridad. El adaptador publica únicamente los campos del [contrato MCP](../contracts/fraud/tools.v1.json), sin conceder permisos a partir de anotaciones. Para comprobar las dos sesiones y suspender la escritura, consulta el [procedimiento de prueba](../contracts/fraud/README.md#catálogo-de-clientes).
+El [registro](src/mcp_server/registry.py) solo contiene estas cinco operaciones. Declara en cada `tool.py` un título, descripción, permiso, esquemas, controles y una `Classification` interna. Las cinco herramientas tratan movimientos o solicitudes. La demo utiliza sensibilidad restringida (`restricted`), como recoge el [ADR 0010](../docs/adr/0010-declarar-metadatos-en-python.md). Antes de aplicar estos controles en otro entorno, valida la clasificación con Arquitectura y Seguridad. El adaptador publica únicamente los campos del [contrato MCP](../contracts/fraud/tools.v1.json), sin conceder permisos a partir de anotaciones. Para comprobar las dos sesiones y suspender la escritura, consulta el [procedimiento de prueba](../contracts/fraud/README.md#catálogo-de-clientes).

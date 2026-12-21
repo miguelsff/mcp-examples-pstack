@@ -1,10 +1,10 @@
 # MCP Gateway
 
-El Gateway simula API Management en `http://127.0.0.1:8100/tools`. El Host envía las peticiones MCP y el Gateway las dirige únicamente a `http://127.0.0.1:8200/mcp`. CAS y OPA se ejecutan en el simulador del puerto 8300.
+El Gateway simula API Management. En la [demo sin conexión](../README.md#ejecutar-la-demo-sin-conexión), `bash demo.sh` lo inicia con los demás componentes. Por defecto recibe las peticiones MCP del Host en `http://127.0.0.1:8100/tools` y las dirige al Server en `http://127.0.0.1:8200/mcp`. CAS y OPA comparten el puerto 8300. Para [cambiar los puertos](../docs/fraud/Demo-local.md#puertos-y-destinos) edita los YAML locales.
 
 ## Publicar y autorizar una herramienta local
 
-El contrato procede de `tools/list` del servidor. Tras registrar una herramienta, añade su nombre en dos archivos independientes. Por ejemplo, para una herramienta `add` que requiere el permiso `math:add`:
+El contrato procede de `tools/list` del servidor. Tras registrar una herramienta, añade su entrada bajo `tools` en [publication.yaml](config/publication.yaml) y [access.yaml](../mocks/opa/access.yaml). Conserva las demás entradas. Por ejemplo, para una herramienta `add` que requiere el permiso `math:add`:
 
 ```yaml
 # Gateway: config/publication.yaml
@@ -18,17 +18,17 @@ tools:
   add: {scope: 'math:add', roles: [customer_claims], applications: [host], environments: [local, test]}
 ```
 
-Usa `GATEWAY_SECURITY__PUBLICATION_FILE` y `OPA_POLICY_FILE` en cada proceso para probar otros archivos. El Gateway y OPA releen sus YAML al listar e invocar. Una publicación ausente o distinta de `true`, o la falta de una autorización expresa, impiden ambas operaciones. Las anotaciones MCP no conceden permisos. La configuración de la demo conserva validaciones adicionales de argumentos y consentimiento; una herramienta de cálculo no las necesita.
+El Gateway y OPA releen sus YAML al listar e invocar. Una publicación ausente o distinta de `true`, o la falta de una autorización expresa, impiden ambas operaciones. Las anotaciones MCP no conceden permisos. La configuración de la demo conserva validaciones adicionales de argumentos y consentimiento para las operaciones que las requieren.
 
-Con las dependencias de desarrollo de `mcp-server`, ejecuta `python -m pytest tests/architecture` desde la raíz. El cálculo solo se instala en la copia aislada del servidor que crea la prueba.
+El [ensayo de adaptación](../docs/Adaptar-servidor.md#1-comprobar-el-entorno) instala el cálculo en una copia aislada del Server.
 
 ## Comprobar los catálogos de la demo
 
-Con el entorno de `mcp-server`, ejecuta desde la raíz `python -m pytest -q -c mcp-server/pyproject.toml tests/fraud/test_customer_catalog.py`. A descubre cinco operaciones y B cuatro. La [prueba de publicación y autorización](../contracts/fraud/README.md#catálogo-de-clientes) comprueba que las llamadas denegadas no lleguen al Server.
+Con los entornos preparados, ejecuta desde la raíz `./mcp-server/.venv/Scripts/python.exe -m pytest -q -c mcp-server/pyproject.toml tests/fraud/test_customer_catalog.py`. A descubre cinco operaciones y B cuatro. La [prueba de publicación y autorización](../contracts/fraud/README.md#catálogo-de-clientes) comprueba que las llamadas denegadas no lleguen al Server.
 
 ## Ejecutar las pruebas aisladas
 
-Desde esta carpeta, con Python 3.13, uv y la [caché preparada](../docs/fraud/README.md), ejecuta lo siguiente en PowerShell.
+Desde esta carpeta, con Python 3.13, uv y la [caché preparada](../README.md#1-prepara-los-cuatro-entornos-una-vez), ejecuta lo siguiente en PowerShell.
 
 ```powershell
 uv sync --offline --locked
@@ -37,9 +37,9 @@ uv run --offline --frozen python -m pytest -q
 
 Las pruebas usan claves efímeras, datos ficticios y servicios HTTP en memoria. No requieren procesos auxiliares.
 
-## Iniciar el Gateway local
+## Probar el Gateway por separado
 
-Configura estas variables en el proceso antes de iniciar. Usa un valor aleatorio distinto para cada enlace y comparte cada credencial únicamente con su contraparte.
+Solo para un arranque independiente desde `mcp-gateway/`, configura estas variables en el proceso. Usa un valor aleatorio distinto para cada enlace y comparte cada credencial únicamente con su contraparte.
 
 | Variable | Valor |
 | --- | --- |
@@ -55,11 +55,11 @@ $env:PYTHONPATH = 'src'
 uv run --offline --frozen python -m mcp_gateway.main
 ```
 
-`load_settings()` lee los YAML y aplica las variables con prefijo `GATEWAY_`. Para usar puertos de prueba, ajusta `GATEWAY_HTTP__PORT`, `GATEWAY_PROXY__SERVER_URL`, `GATEWAY_SECURITY__CAS_URL` y `GATEWAY_SECURITY__OPA_URL`. Mantén los destinos en loopback. Actualiza también la audiencia si cambia la dirección pública. El perfil `prod` exige HTTPS y una lista JSON en `GATEWAY_SECURITY__ALLOWED_HOSTS`. Esta implementación solo cubre `local` y `test`.
+En pruebas aisladas puedes seleccionar otros archivos con `GATEWAY_SECURITY__PUBLICATION_FILE` en el Gateway y `OPA_POLICY_FILE` en los simuladores. Para puertos de prueba, ajusta `GATEWAY_HTTP__PORT`, `GATEWAY_PROXY__SERVER_URL`, `GATEWAY_SECURITY__CAS_URL` y `GATEWAY_SECURITY__OPA_URL`. Mantén los destinos en loopback y actualiza la audiencia si cambia la dirección pública. El lanzador de la demo filtra estas variables.
 
 ## Usar Streamable HTTP
 
-Envía `Authorization: Bearer <JWT>`, `X-Service-Authorization` y `X-Attention-Id` en cada solicitud. Si envías `Origin`, usa el origen local del Host, `http://127.0.0.1:8000`. El Gateway acepta un mensaje JSON-RPC por POST y limita el cuerpo a 262144 bytes por defecto.
+Desde el Host, envía `Authorization: Bearer <JWT>`, `X-Service-Authorization` y `X-Attention-Id` en cada solicitud. El [Inspector](../docs/fraud/Inspector.md) usa su propia sesión sin la cabecera de servicio del Host. Si envías `Origin`, usa el origen local del Host, por defecto `http://127.0.0.1:8000`. El Gateway acepta un mensaje JSON-RPC por POST y limita el cuerpo a 262144 bytes por defecto.
 
 Inicializa el cliente en `/tools` y conserva `Mcp-Session-Id` y la versión negociada. El Gateway vincula cada sesión en memoria con el cliente autenticado, la sesión CAS y la atención. Usa un solo proceso. Al reiniciarlo, vuelve a inicializar el cliente.
 

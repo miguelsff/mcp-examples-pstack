@@ -4,7 +4,7 @@ El cliente escribe «Me cobraron dos veces». El Host utiliza [dos herramientas 
 
 ## 1. Consultar los movimientos con `get_transactions`
 
-Para acotar la prueba al día de la compra, se pueden usar estos argumentos. Ambas fechas son opcionales.
+El [escenario predeterminado](../../mocks/scenarios.yaml) llama a `get_transactions` con `{}`. En una prueba manual puedes enviar las dos fechas opcionales para limitar la consulta al día de la compra.
 
 ```json
 {
@@ -13,7 +13,7 @@ Para acotar la prueba al día de la compra, se pueden usar estos argumentos. Amb
 }
 ```
 
-El servidor consulta al banco simulado y devuelve los movimientos autorizados. En el [escenario predeterminado](../../mocks/scenarios.yaml), el Host pasa la lista a la detección.
+El servidor consulta al banco simulado y devuelve los movimientos autorizados. El Host pasa la lista a la detección.
 
 ```json
 {
@@ -58,7 +58,7 @@ El [Host](../../mcp-host/src/mcp_host/features/duplicate_charge/review.py) pasa 
 }
 ```
 
-El Host envía a `verify_payment` únicamente el par seleccionado para consultar la evidencia del procesador. Dos cargos similares pueden corresponder a compras distintas. El recorrido continúa con `summarize_case` y, si hay permiso y consentimiento, con `create_claim`.
+El Host envía a `verify_payment` únicamente el par seleccionado para consultar la evidencia del procesador. Dos cargos similares pueden corresponder a compras distintas. Tras `summarize_case`, el Host solo ofrece registrar un reclamo si el veredicto es `confirmed` y el cliente tiene permiso. Solo invoca `create_claim` si el cliente acepta la propuesta para ese par.
 
 ## Desde una prueba independiente
 

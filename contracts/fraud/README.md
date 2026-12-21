@@ -29,8 +29,8 @@ Para suspender la escritura sin reiniciar el Server, cambia solo `create_claim.p
 
 Con el entorno del Server preparado, ejecuta desde la raíz:
 
-```sh
-python -m pytest -q -c mcp-server/pyproject.toml tests/architecture tests/fraud/test_customer_catalog.py
+```text
+./mcp-server/.venv/Scripts/python.exe -m pytest -q -c mcp-server/pyproject.toml tests/architecture tests/fraud/test_customer_catalog.py
 ```
 
 La [prueba de clientes](../../tests/fraud/test_customer_catalog.py) usa copias temporales de ambos YAML. Comprueba la revocación y restauración en las mismas sesiones y observa los POST recibidos por el Server para detectar un reenvío indebido.
@@ -38,11 +38,11 @@ La [prueba de clientes](../../tests/fraud/test_customer_catalog.py) usa copias t
 ## Identidad y autorizaciones
 
 - Cada enlace interno usa su propia credencial en `X-Service-Authorization`. En la demo y el modo `dev`, el lanzador entrega un valor de prueba fijo a ambos procesos del enlace. En los arranques independientes, el entorno suministra una credencial aleatoria por enlace. El destino deriva la identidad del servicio de esa credencial. El proxy retira las cabeceras internas de la solicitud entrante y construye las salientes para el siguiente salto. Las credenciales y referencias internas se excluyen de las vistas, mensajes del modelo y registros.
-- CAS firma con RS256. La clave privada permanece en el simulador. Antes del arranque, configura la clave pública de prueba en el Gateway y el Server. Ambos fijan el algoritmo, el emisor y la audiencia mediante configuración confiable. Ignoran las URL del encabezado JWT al elegir la clave. El emisor local es `http://127.0.0.1:8300/cas`.
+- CAS firma con RS256. La clave privada permanece en el simulador. En la demo y en `dev`, el lanzador entrega la [clave pública de prueba](../../docs/fraud/Demo-local.md#claves-de-prueba-del-cas) al Gateway y al Server. En arranques independientes, configura esa clave en ambos procesos. Ambos fijan el algoritmo, el emisor y la audiencia mediante configuración confiable. Ignoran las URL del encabezado JWT al elegir la clave. El emisor local predeterminado es `http://127.0.0.1:8300/cas`.
   - Ambos comprueban el sujeto, el propósito, los permisos, `sid`, `jti`, la vigencia y la sesión activa.
   - También comprueban el rol de sesión: `customer_claims` para A y `customer_read` para B.
 - El navegador recibe `customer_id`, `csrf_token` y una cookie opaca en `POST /api/session`. El Host autentica al cliente en `POST /cas/login`. Canjea el Bearer del canal en `POST /cas/exchange/mcp` con credencial de servicio y cuerpo vacío. El JWT de canal solo sirve para el canje. OPA determina los permisos del JWT MCP. El Host conserva el JWT canjeado durante un máximo de 15 minutos.
-- Toda llamada MCP usa `Authorization: Bearer <JWT>`. El Gateway y el Server validan la audiencia `http://127.0.0.1:8100/tools`. Comprueban que `X-Attention-Id` corresponda a la sesión y a la asignación actual. El Server exige la identidad del Gateway. El identificador del transporte queda ligado al cliente, la sesión y la atención.
+- Toda llamada MCP usa `Authorization: Bearer <JWT>`. El Gateway y el Server validan la audiencia configurada, por defecto `http://127.0.0.1:8100/tools`. Comprueban que `X-Attention-Id` corresponda a la sesión y a la asignación actual. El Server exige la identidad del Gateway. El identificador del transporte queda ligado al cliente, la sesión y la atención.
 - El [Inspector local](../../docs/fraud/Inspector.md) tiene una sesión propia. `POST /cas/inspector` verifica `username` y `password` de prueba (`customer_password`) y emite una credencial MCP de hasta 120 segundos. La aplicación firmada es `inspector`. Solo en local y test el Gateway acepta esa credencial sin cabecera de servicio y obtiene la atención del token. No acepta mezclarla con una identidad de servicio. El Inspector no puede usar el consentimiento de otra sesión ni obtenerlo mediante las rutas reservadas al Host.
 - El Gateway consulta `POST /opa/decision` con `action=list` o `action=call`, la herramienta y el contexto. Debe incluir la aplicación autenticada (`application`: `host` o `inspector`). OPA la contrasta con la credencial firmada. Solo una decisión explícita `{"allow":true}` permite continuar. El Server vuelve a comprobar la credencial, la asignación y los permisos antes de operar.
 - Para cada `get_transactions`, el Server consulta la API de contexto de seguridad en `POST /cas/context`. Envía su credencial de servicio, el Bearer MCP y la atención de la sesión. El CAS simulado obtiene los productos actuales del cliente, no del JWT ni del mensaje.
@@ -74,7 +74,7 @@ Si se pierde la respuesta de `POST /bank/claims` o el banco devuelve un resultad
 1. El Host valida una propuesta vigente y la aceptación del cliente en `POST /api/chat/consent`. Recupera la atención y el par de su estado privado. Solo entonces llama a `POST /cas/consents` con su identidad de servicio, el Bearer ordinario y un cuerpo con `attention_id` y `pair`.
 2. CAS comprueba la sesión, la asignación, el permiso y ambos cargos. Registra una referencia opaca de hasta 120 segundos, vinculada al cliente, su sesión, la atención y el par aceptado. La respuesta privada contiene `consent_ref`. El Host incluye `X-Consent-Ref` únicamente al llamar a `create_claim`.
 3. El Gateway acepta esa cabecera solo de un Host autenticado. El Gateway y el Server comprueban por separado el permiso y el consentimiento. Para validar la referencia, ambos envían `X-Consent-Ref`, `attention_id` y `pair` a `POST /cas/introspect`.
-4. El Server consulta la titularidad de ambos cargos en `POST /cas/context`, sin la referencia. Solo entonces presenta la referencia a CAS al canjear el token. CAS comprueba la vinculación. Firma un token delegado para el banco con `consent_ref`. El banco contrasta la referencia firmada con el registro vigente de CAS y con el par de la solicitud. Solo después crea o actualiza el reclamo.
+4. El Server consulta la titularidad de ambos cargos en `POST /cas/context`, sin la referencia. Solo entonces presenta la referencia a CAS al canjear el token. CAS comprueba la vinculación. Firma un token delegado para el banco con `consent_ref`. El banco contrasta la referencia firmada con el registro vigente de CAS y con el par de la solicitud. Solo después registra el reclamo o devuelve el identificador existente para el mismo cliente y par.
 
 ## Contrato HTTP
 

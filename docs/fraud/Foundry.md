@@ -2,7 +2,7 @@
 
 El [Host](../../mcp-host/config/application-local.yaml) usa un modelo para proponer lecturas del chat. El [Server](../../mcp-server/config/application-local.yaml) lo usa para elegir la redacción de `summarize_case`. Cada uno lee `application.yaml` y su propio `application-local.yaml`. El Gateway no necesita modelo.
 
-Con los [cuatro entornos instalados](Demo-local.md), elige `llm.provider` solo en el componente que quieras cambiar. Mantén `APP_PROFILE=local` y reinicia ese proceso para aplicar el cambio. Si usas el lanzador, reinicia la demo.
+Tras [preparar los entornos](../../README.md#1-prepara-los-cuatro-entornos-una-vez), elige `llm.provider` en el YAML local de cada componente que quieras cambiar. Mantén `APP_PROFILE=local`. El arranque sigue siendo `bash demo.sh` desde la raíz en Git Bash. Reinicia la demo para aplicar cambios.
 
 | Proveedor | Configuración en `application-local.yaml` | Acceso necesario |
 | --- | --- | --- |
@@ -11,11 +11,11 @@ Con los [cuatro entornos instalados](Demo-local.md), elige `llm.provider` solo e
 | `openai` | `llm.openai.model` y autorización de `api.openai.com` | Clave propia del componente |
 | `foundry` | `llm.foundry.endpoint` y `llm.foundry.deployment` | En loopback, ninguno. Para Azure, HTTPS, destino autorizado y token del componente |
 
-Si tenías una copia del perfil retirado, traslada los ajustes del modelo y `security.allowed_hosts` al YAML local del mismo componente y quita el valor anterior de `APP_PROFILE`. Solo el modelo autorizado puede usar un destino externo. CAS, banco, pagos, Gateway y la escucha HTTP siguen en loopback. El perfil `test` admite solo el simulador y `prod` exige Foundry externo.
+Solo el modelo autorizado puede usar un destino externo. CAS, banco, pagos, Gateway y la escucha HTTP siguen en loopback. Si el Server no registra ninguna herramienta que necesite un modelo, omite la configuración del proveedor. Consulta el [ADR 0015](../adr/0015-openai-en-demo-conectada.md) para los perfiles y la migración del antiguo perfil `connected`.
 
 ## Credenciales de la demo
 
-El lanzador usa la misma orden con cualquier combinación de proveedores. Antes de iniciar los servicios, cada componente valida sus archivos y pide solo la credencial que corresponde a su modelo. **Con un destino externo autorizado y una credencial válida, las llamadas pueden generar cargos sin otra confirmación.** Usa datos ficticios.
+**Un proveedor externo puede generar cargos.** Usa datos ficticios. En la demo, el lanzador valida el formato de la credencial de cada consumidor antes de iniciar los servicios. El proveedor comprueba su vigencia cuando recibe una petición.
 
 | `llm.provider` | Entorno del lanzador para el chat | Entorno del lanzador para el resumen |
 | --- | --- | --- |
@@ -38,13 +38,13 @@ export SERVER_OPENAI_API_KEY
 bash demo.sh
 ```
 
-El chat conserva los botones del simulador. Para conectar también el chat, configura el YAML del Host y exporta `HOST_OPENAI_API_KEY` antes de ejecutar la misma orden. El script entrega a cada consumidor su propia clave como `OPENAI_API_KEY`. Cierra la sesión de Git Bash al terminar. Para renovar una credencial, actualiza su variable y reinicia la demo.
+Mientras el Host use `mock`, el chat conserva los botones del simulador. Para conectar también el chat, configura el YAML del Host con un modelo que admita respuestas JSON y exporta `HOST_OPENAI_API_KEY` antes de ejecutar la misma orden. El script entrega a cada consumidor su propia clave como `OPENAI_API_KEY`. Cierra la sesión de Git Bash al terminar. Para renovar una credencial, actualiza su variable y reinicia la demo.
 
-Con ambos YAML configurados para OpenAI, entra como `cliente-a` y escribe «Me cobraron dos veces». En el recorrido completo hay cuatro propuestas de lectura y una selección de resumen. El Host envía la etapa y las lecturas permitidas. El Server envía el prompt y dos redacciones compatibles con la evidencia, sin movimientos ni importes. Valida la respuesta y sustituye `{importe}` en el equipo. El modelo no puede registrar un reclamo.
-
-**Arranque manual sin el lanzador.** Prepara el mismo YAML, usa `APP_PROFILE=local` e inyecta `OPENAI_API_KEY` directamente en el entorno de ese proceso. El destino se fija en [Chat Completions de OpenAI](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create/).
+Con ambos YAML configurados para OpenAI, los botones de ejemplo desaparecen. Entra como `cliente-a` y escribe «Me cobraron dos veces». En el recorrido completo hay cuatro propuestas de lectura y una selección de resumen. El Host envía la etapa y las lecturas permitidas. El Server envía el prompt y dos redacciones compatibles con la evidencia, sin movimientos ni importes. Valida la respuesta y sustituye `{importe}` en el equipo. El modelo no puede registrar un reclamo.
 
 **Diagnóstico.** Si el destino no está autorizado o falta la credencial necesaria, la demo se detiene antes de iniciar servicios. Una credencial vencida puede pasar la validación local. Si el proveedor la rechaza, la llamada falla sin cambiar al simulador. Ante `upstream_unavailable`, revisa el paso en **Trazabilidad**, la vigencia de la credencial, el acceso al modelo y la cuota. Las [pruebas de conexión simulada](../../tests/fraud/test_local_providers.py) y [del resumen](../../tests/fraud/test_openai.py) no validan cuentas reales.
+
+Para probar un proceso por separado, el [adaptador de OpenAI](../../mcp-host/src/mcp_host/shared/llm/providers/chat_completions.py) usa `OPENAI_API_KEY` en el entorno de ese proceso. En la demo usa las variables por componente de la tabla.
 
 ## Dos destinos locales
 
@@ -119,5 +119,5 @@ No registres tokens, cabeceras, mensajes ni datos de los cargos. Las pruebas de 
 ## Volver al simulador
 
 1. Restaura `llm.provider: mock` en el YAML local de cada componente modificado. Si añadiste un bloque `llm.foundry` externo, retíralo o vuelve a comentarlo antes de vaciar `security.allowed_hosts`. El componente valida los destinos de Foundry configurados al arrancar.
-2. Restablece `security.allowed_hosts: []` y conserva `llm.mock_url`. Cierra la sesión donde introdujiste credenciales.
+2. Restablece `security.allowed_hosts: []` y comprueba que `llm.mock_url` apunte a `http://127.0.0.1:8300/foundry`. Cierra la sesión donde introdujiste credenciales.
 3. Desde la raíz en Git Bash, ejecuta `bash demo.sh`. Comprueba que el chat muestra los ejemplos y que el resumen indica el origen simulado.

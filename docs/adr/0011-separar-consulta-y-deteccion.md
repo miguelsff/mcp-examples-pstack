@@ -2,7 +2,7 @@
 
 La demo UC-FRAUD-001 conserva dos herramientas MCP con responsabilidades distintas, en línea con las categorías de consulta y análisis del apartado 2.6.3 del borrador ARQ_REF_A1.
 
-- `get_transactions` consulta al banco los movimientos autorizados del cliente. Puede usarse por sí sola para responder «¿Cuáles son mis últimos movimientos?».
+- `get_transactions` consulta al banco los movimientos autorizados del cliente. Un cliente MCP puede invocarla por separado para consultar los últimos movimientos. El chat simulado reconoce las [frases de inicio configuradas](../../mocks/scenarios.yaml).
 - `detect_duplicates` analiza los movimientos recibidos mediante reglas de Python. Con los mismos datos y la misma ventana de tiempo reproduce el resultado sin consultar al banco ni al modelo.
 
 ## Consecuencias

@@ -8,4 +8,4 @@ El MCP Server consulta la API de contexto de seguridad con la [identidad autenti
 
 La plantilla incorpora una llamada a la API para que los cambios de titularidad puedan reflejarse sin volver a emitir el JWT del cliente. La disponibilidad de esa API condiciona las operaciones que requieren validar un producto.
 
-El [entorno local de pruebas](0001-desplegar-solo-el-mcp-server.md) simula la API en memoria, con datos ficticios y sin Redis ni Docker. El simulador queda fuera del paquete desplegable del MCP Server.
+En el [entorno local de pruebas](0001-desplegar-solo-el-mcp-server.md), el CAS simulado expone la API de Seguridad de Contexto en `POST /cas/context`. El Server comprueba la titularidad antes del canje para el banco o el procesador. La asignación se mantiene en memoria, sin Redis ni Docker. Las [pruebas de consulta](../../tests/fraud/test_transactions.py) comprueban que un cambio de titularidad surta efecto en la misma sesión.

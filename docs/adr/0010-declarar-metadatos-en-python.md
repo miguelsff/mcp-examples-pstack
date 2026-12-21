@@ -16,7 +16,7 @@ El código actual ya declara el permiso requerido y la anotación `readOnlyHint`
 
 | Dato | [get_transactions](../../mcp-server/src/mcp_server/features/get_transactions/tool.py) | [create_claim](../../mcp-server/src/mcp_server/features/create_claim/tool.py) |
 | --- | --- | --- |
-| Qué hace | Consulta movimientos | Registra o actualiza un reclamo |
+| Qué hace | Consulta movimientos | Registra el reclamo o devuelve su identificador si ya existe para el mismo par |
 | Permiso declarado hoy | `transactions:read` | `claims:create` |
 | Tipo de operación | Lectura | Escritura |
 | Sensibilidad de los datos | Restringida (`restricted`) | Restringida (`restricted`) |

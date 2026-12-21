@@ -1,18 +1,18 @@
 # Verificar los lineamientos reutilizables con pytest
 
-Cada equipo debe poder comprobar los controles comunes del MCP Server al sustituir la demo de fraude por su propio caso de uso. El proyecto incluirá pruebas de arquitectura en Python con pytest que podrán ejecutarse sin scripts de PowerShell ni de Bash.
+Separamos las pruebas de los controles comunes del MCP Server de las reglas de fraude. Así un equipo puede comprobar autenticación, autorización y publicación después de cambiar el catálogo. Las expectativas se definen por separado de las políticas que se prueban.
 
-El comando previsto desde la raíz del repositorio, con las dependencias instaladas en el entorno de Python activo, es `python -m pytest tests/architecture`. Las pruebas se ejecutarán contra el [entorno local](0001-desplegar-solo-el-mcp-server.md) sin requerir internet, Docker ni credenciales de Foundry.
+Con los [entornos preparados](../../README.md#ejecutar-la-demo-sin-conexión), ejecuta esta orden desde la raíz de la plantilla original en Windows.
 
-## Qué adapta cada equipo
+```text
+./mcp-server/.venv/Scripts/python.exe -m pytest -q --tb=short -c mcp-server/pyproject.toml tests/architecture
+```
 
-Las pruebas comunes comprobarán comportamientos como rechazar un token vencido, filtrar el catálogo por permisos y denegar la invocación directa de una herramienta prohibida. Cada equipo aportará las herramientas, los argumentos de prueba y el resultado esperado para cada perfil. Las expectativas se definirán por separado de la política que se está probando.
-
-Las reglas de negocio, como la detección de un cobro duplicado, tendrán sus propias pruebas. Los resultados de pytest solo acreditan los controles y escenarios ejecutados. Los lineamientos que exijan revisión manual se identificarán por separado.
+Tras sustituir fraude por la suma, [prueba primero tu paquete](../Adaptar-servidor.md#5-instalar-y-probar-tu-copia) y [repite los controles comunes](../Adaptar-servidor.md#6-repetir-la-suite-común). El segundo comando excluye el control de configuración del lanzador porque la copia ya no tiene el proveedor de modelo de la demo.
 
 ## Prueba de reutilización de la plantilla
 
-La suite incluirá una prueba de [independencia de las dependencias de fraude](0013-inicializar-dependencias-por-herramienta.md). En un entorno aislado, pytest sustituirá el catálogo de la demo por una única herramienta determinística de cálculo, definida exclusivamente en las pruebas. El servidor utilizará su mecanismo habitual de [registro explícito](0012-registrar-herramientas-explicitamente.md).
+Las [pruebas de adaptación](../../tests/architecture/test_adaptation.py) instalan el Server en entornos aislados. Cada caso usa el [registro explícito](0012-registrar-herramientas-explicitamente.md) con un único cálculo, suma o multiplicación. Así se comprueba la [independencia de las dependencias de fraude](0013-inicializar-dependencias-por-herramienta.md).
 
 | Comprobación | Resultado esperado |
 | --- | --- |
@@ -22,4 +22,4 @@ La suite incluirá una prueba de [independencia de las dependencias de fraude](0
 | Descubrimiento | Una sesión autorizada obtiene únicamente la herramienta de cálculo en `tools/list`. |
 | Ejecución | Una llamada autorizada a `tools/call` devuelve el resultado esperado del cálculo. |
 
-La herramienta de prueba quedará fuera del catálogo de la demo y del paquete desplegable. Esta prueba deberá seguir funcionando cuando otro equipo sustituya el ejemplo de fraude.
+Los cálculos de prueba quedan fuera del catálogo de la demo y del paquete que se entrega. Cada equipo debe probar también sus reglas de negocio y su paquete real. La [matriz de cumplimiento](../Matriz-de-cumplimiento-MCP.md) distingue las pruebas locales de los controles externos.

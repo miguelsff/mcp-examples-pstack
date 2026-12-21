@@ -1,6 +1,6 @@
 # Registrar explícitamente en Python las herramientas del MCP Server
 
-Cada equipo mantendrá una única lista en Python con las herramientas que su servidor publica. El desarrollador deberá añadir la herramienta a esa lista para exponerla por MCP. Así podrá preparar y probar una herramienta en su carpeta antes de publicarla, y el equipo podrá revisar los cambios del catálogo en un solo lugar.
+El [registro del Server](../../mcp-server/src/mcp_server/registry.py) reúne las herramientas en `TOOLS`. Crear una carpeta no publica la herramienta. El equipo puede probarla antes de incorporarla y revisar en un solo lugar los cambios de catálogo.
 
 El registro determina qué herramientas ofrece el servidor al Gateway. La [publicación en el Gateway local](0006-descubrir-herramientas-y-autorizar-por-yaml.md#publicación-en-el-gateway-local) habilita cada herramienta para el entorno. OPA determina qué perfiles pueden usarla.
 

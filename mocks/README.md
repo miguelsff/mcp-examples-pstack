@@ -1,10 +1,12 @@
 # Simular el reclamo por cargo duplicado
 
-Desde `mocks`, inicia el simulador de fraude por separado. Un solo proceso atiende las [rutas privadas del contrato](../contracts/fraud/README.md) de CAS, OPA, banco, pagos y Foundry simulado. Al reiniciarlo se borran las sesiones y los reclamos.
+Desde la raíz, [ejecuta la demo](../README.md#ejecutar-la-demo-sin-conexión) con `bash demo.sh`. Un solo proceso en `127.0.0.1:8300` atiende las [rutas del contrato](../contracts/fraud/README.md) de CAS, OPA, banco, pagos y Foundry simulado. Al reiniciarlo se borran las sesiones y los reclamos.
 
-Configura las variables de entorno antes del arranque. Usa solo datos ficticios y guarda los secretos fuera del repositorio.
+Los modos demo y `dev` ya entregan las [dos contraseñas ficticias](../docs/fraud/Demo-local.md#cuentas-de-demo), el PEM de prueba y una credencial distinta por cada servicio que habla con `mocks`.
 
-Los modos demo y `dev` ya entregan las dos contraseñas ficticias y una credencial fija de prueba por cada servicio que habla con `mocks`. [Cuentas de demo](../docs/fraud/Demo-local.md#cuentas-de-demo)
+## Probar el simulador por separado
+
+Solo para un arranque independiente desde `mocks/`, configura estas variables. Usa datos ficticios y guarda los secretos fuera del repositorio.
 
 | Variable | Valor |
 | --- | --- |
@@ -22,11 +24,15 @@ uv sync --offline --locked
 uv run --offline --frozen python main.py
 ```
 
+## Sesiones y reclamos
+
 El Host inicia sesión en `POST /cas/login` y canjea el JWT del canal (`/channel`) en `POST /cas/exchange/mcp`, sin enviar identidad, audiencia ni permisos. En cada salto, CAS comprueba el servicio y el JWT. La sesión y el JWT para MCP duran hasta 15 minutos; el consentimiento para el par hasta 2 minutos y el canje a una API de negocio hasta 30 segundos, sin prolongar la sesión. Al cerrar sesión se revocan las credenciales.
 
 El banco registra un reclamo por cliente y par confirmado.
 
-Ejecuta la suite sin iniciar servidores externos. Las pruebas preparan sus propias credenciales temporales y verifican los tres veredictos con los datos de ambos clientes.
+## Pruebas
+
+Desde `mocks/`, ejecuta la suite sin iniciar servidores externos. Las pruebas preparan sus propias credenciales temporales y verifican los tres veredictos con los datos de ambos clientes.
 
 ```powershell
 uv run --offline --frozen python -m pytest tests -q
@@ -38,6 +44,6 @@ El mismo proceso de `main.py` ofrece `GET /foundry/scenarios` en el puerto de lo
 
 El MCP Server usa esa misma base para `POST /foundry/summary`. Envía `prompt` y `choices` (dos redacciones sin datos del cliente). El simulador responde con la primera opción en `summary`. No recibe credenciales, identificadores de cargos ni importes.
 
-El simulador lee [scenarios.yaml](scenarios.yaml) al arrancar. Para usar otro archivo, configura `FRAUD_SCENARIOS_FILE` en su proceso. Usa solo frases y datos ficticios públicos: este endpoint local no requiere credenciales. Cada escenario tiene un `name` único, una lista de frases `messages` sin repetir y pasos `tools` con nombre y argumentos opcionales. Las frases respetan el límite del formulario (500 unidades UTF-16). No admite condicionales ni bucles.
+El simulador lee [scenarios.yaml](scenarios.yaml) al arrancar. Para cambiar las frases de la demo, edita ese archivo y reinicia la demo. En una prueba independiente puedes indicar otro archivo con `FRAUD_SCENARIOS_FILE` en el proceso del simulador. Usa solo frases y datos ficticios públicos: este endpoint local no requiere credenciales. Cada escenario tiene un `name` único, una lista de frases `messages` sin repetir y pasos `tools` con nombre y argumentos opcionales. Las frases respetan el límite del formulario (500 unidades UTF-16). No admite condicionales ni bucles.
 
 La referencia `${get_transactions.transactions}` ocupa todo el valor del argumento. No se puede interpolar en un texto, una clave, una lista u otro objeto. El Host toma el campo del resultado de esa lectura en la ejecución actual y conserva su tipo, incluida la lista vacía. Los resultados no se vuelven a interpretar como expresiones. Cada herramienta aparece como máximo una vez en la secuencia. Una referencia ausente o incompatible detiene el recorrido antes de la siguiente llamada. Consulta las [reglas de lectura del Host](../mcp-host/README.md#personalizar-los-ejemplos).
