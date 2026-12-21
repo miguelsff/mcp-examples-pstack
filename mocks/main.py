@@ -86,8 +86,10 @@ def create_app(*, advisor: str = "A01", security_only: bool = False,
     def access(request: Request, *callers: str, scope: str | None = None, tool: str | None = None,
                channel: bool = False):
         headers = request.headers
-        cas.service(headers.get("x-service-authorization", ""), callers or ("server",))
+        caller = cas.service(headers.get("x-service-authorization", ""), callers or ("server",))
         with cas.access(headers.get("authorization", ""), scope, tool, channel=channel) as (token, session):
+            if caller == "host":
+                require(token.application == "host")
             require(headers.get("x-attention-id", token.attention_id) == token.attention_id)
             yield token, session
 
@@ -95,6 +97,12 @@ def create_app(*, advisor: str = "A01", security_only: bool = False,
     def login(request: Request, data: Login):
         cas.service(request.headers.get("x-service-authorization", ""), ("host",))
         return cas.login(data)
+
+    if not cas.advisor_regression:
+        @app.post("/cas/inspector")
+        def inspector(request: Request, data: Login):
+            require(not {"origin", "authorization", "x-service-authorization"} & set(request.headers))
+            return cas.login(data, "inspector")
 
     @app.post("/cas/exchange/mcp")
     def exchange_channel(request: Request, data: Input = Input()):

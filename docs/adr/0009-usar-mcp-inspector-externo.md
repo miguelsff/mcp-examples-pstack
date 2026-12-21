@@ -6,11 +6,11 @@ Node.js está permitido para ejecutar el inspector. El arranque de la demo y las
 
 ## Autenticación del inspector en local
 
-**Decisión aceptada. Implementación pendiente.** El inspector tendrá una identidad propia como aplicación de pruebas. A y B representan a los clientes bancarios ficticios cuyos permisos y productos se consultan. La sesión del inspector será independiente de la del Host.
+**Decisión aceptada.** El Inspector tiene identidad propia como aplicación de pruebas. A y B representan a los clientes bancarios ficticios cuyos permisos y productos se consultan. La sesión del Inspector es independiente de la del Host.
 
-Desde la raíz del proyecto, el desarrollador solicitará al CAS simulado una credencial temporal con `python -m dev.token --client A` o `python -m dev.token --client B`. La usará en MCP Inspector para conectarse al Gateway local sin abrir el chat. Al vencer, deberá solicitar otra y volver a conectarse. El comando pertenece al entorno local y queda fuera del paquete desplegable.
+Desde la raíz del proyecto, el desarrollador solicita al CAS simulado una credencial temporal con `python -m dev.token --client A` o `python -m dev.token --client B`. La utilidad pide la contraseña ficticia del cliente. No usa la credencial de servicio del Host y queda fuera del paquete desplegable. La [guía manual](../fraud/Inspector.md) muestra cómo transferir la credencial al Inspector sin publicarla en la línea de comandos.
 
-El Gateway actual exige la credencial privada del Host además del token de sesión. Queda pendiente que reconozca al inspector como cliente independiente, mantenga los controles de acceso y rechace credenciales vencidas. La credencial privada del Host permanecerá en el Host.
+En local y test, el Gateway identifica al Inspector por la aplicación firmada en la credencial. No basta una cabecera que diga ser el Inspector. El Host sigue necesitando su credencial de servicio. OPA comprueba la aplicación tanto para descubrir como para ejecutar. Al vencer la credencial, hay que solicitar otra y reconectar.
 
 ## Comprobaciones de la demo
 

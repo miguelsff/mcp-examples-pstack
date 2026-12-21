@@ -56,11 +56,12 @@ def create_app(
 
     @app.api_route(settings.http.path, methods=["POST", "GET", "DELETE"])
     async def tools(request: Request) -> Response:
-        identity = credentials.authenticate(request, str(settings.security.cas_url))
+        identity, attention = credentials.authenticate(
+            request, str(settings.security.cas_url), local=settings.profile != "prod",
+        )
         message = await read_message(request, settings.limits.max_body_bytes)
         method = message.get("method", "")
         params = message.get("params", {})
-        attention = request.headers["x-attention-id"]
         session = Session((identity.sub, identity.sid, attention), identity.exp)
         proxy: Proxy = app.state.proxy
         proxy.check_session(method, request.headers.get("mcp-session-id"), session)
@@ -74,7 +75,7 @@ def create_app(
             headers["x-consent-ref"] = request.headers["x-consent-ref"]
         policy = Policy(
             proxy.client, settings.security,
-            {**headers, "x-service-authorization": credentials.mocks}, attention, trace,
+            {**headers, "x-service-authorization": credentials.mocks}, attention, trace, identity.application,
         )
         allowed: set[str] = set()
         try:

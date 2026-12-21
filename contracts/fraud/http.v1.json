@@ -199,6 +199,20 @@
     },
     {
       "method": "POST",
+      "path": "/cas/inspector",
+      "auth": [
+        "customer_password"
+      ],
+      "required": [
+        "username",
+        "password"
+      ],
+      "callers": [
+        "inspector"
+      ]
+    },
+    {
+      "method": "POST",
       "path": "/cas/exchange/mcp",
       "auth": [
         "service",

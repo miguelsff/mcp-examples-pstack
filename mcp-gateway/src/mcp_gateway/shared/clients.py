@@ -15,6 +15,7 @@ class Policy:
     headers: dict[str, str]
     attention: str
     trace: Trace
+    application: str
 
     async def _post(self, url: str, **fields) -> dict:
         request = httpx.Request(
@@ -53,7 +54,7 @@ class Policy:
     async def allows(self, action: str, tool: str, **context) -> bool:
         with self.trace.check("OPA", action) as decision:
             result = await self._post(
-                f"{self.settings.opa_url}/decision", action=action, tool=tool, application="host", **context
+                f"{self.settings.opa_url}/decision", action=action, tool=tool, application=self.application, **context
             )
             if type(result.get("allow")) is not bool:
                 raise HTTPException(503, "dependency_unavailable")

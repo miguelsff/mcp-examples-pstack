@@ -121,14 +121,7 @@ En `dev`, el Gateway debe poder iniciarse antes que el MCP Server y conectarse c
 
 ### Pruebas manuales opcionales
 
-El [MCP Inspector oficial](../adr/0009-usar-mcp-inspector-externo.md) se ejecutará por separado. El procedimiento acordado está pendiente de implementación y prueba.
-
-1. Con Node.js disponible y acceso a los paquetes, iniciar la interfaz con `npx @modelcontextprotocol/inspector` y abrir la URL local que imprime el comando.
-2. Con el entorno local activo, solicitar una credencial temporal al CAS simulado desde la raíz del proyecto con `python -m dev.token --client A` o `python -m dev.token --client B`.
-3. Elegir Streamable HTTP y la URL del Gateway, por defecto `http://127.0.0.1:8100/tools`. Conectarse con las credenciales de prueba del inspector. La credencial privada del Host debe permanecer en el Host.
-4. En la pestaña Tools, consultar el catálogo, seleccionar `get_transactions` y ejecutar la consulta. Verificar que solo se devuelven movimientos del cliente de prueba.
-5. Repetir con el otro cliente. Con las cinco herramientas publicadas, A verá cinco y B verá cuatro. Solo A verá `create_claim` y necesitará consentimiento para registrar el reclamo.
-6. Al vencer la credencial, comprobar que se rechaza la siguiente solicitud. Repetir los pasos 2 y 3 para continuar.
+El [MCP Inspector oficial](../adr/0009-usar-mcp-inspector-externo.md) se ejecuta por separado. La [guía del Inspector](Inspector.md) explica cómo obtener una credencial temporal con `python -m dev.token --client A` o `python -m dev.token --client B`, conectarse por Streamable HTTP al Gateway y repetir la prueba tras el vencimiento sin abrir el chat. También indica cómo comprobar el contrato con pytest sin Node ni Inspector.
 
 ### Pruebas de arquitectura
 
