@@ -1,4 +1,4 @@
-import { request, nonempty, publicReply } from "./api.js";
+import { request, nonempty, publicChatError, publicReply } from "./api.js";
 import { resetChat, addMessage, setTyping } from "./chat.js";
 import { renderAdvisor, canConfirm } from "./advisor.js";
 import { tracePanel } from "./traces.js";
@@ -195,17 +195,6 @@ async function run(current, operation) {
   }
 }
 
-function consentError(error, accepted) {
-  if (error.code === "proposal_stale" || error.code === "consent_required") {
-    return "Esta propuesta ya no está vigente.";
-  }
-  if (!accepted) return "No pudimos confirmar la cancelación de la propuesta.";
-  if (error.code === "forbidden" || error.code === "dependency_unavailable") {
-    return "No pudimos validar la autorización para registrar tu reclamo.";
-  }
-  return "No pudimos confirmar si el banco registró tu reclamo.";
-}
-
 async function writeChat(current, path, body, customerText, usedProposal) {
   addMessage("customer", customerText);
   chatError.textContent = "";
@@ -223,9 +212,7 @@ async function writeChat(current, path, body, customerText, usedProposal) {
   } catch (error) {
     if (authFailure(current, error)) return;
     setTyping(false);
-    if (usedProposal && !current.advisor) {
-      chatError.textContent = consentError(error, body.accepted);
-    } else if (usedProposal) {
+    if (usedProposal && current.advisor) {
       const conflict = error.status === 409;
       await readPanel(current);
       if (!active(current)) return;
@@ -237,7 +224,7 @@ async function writeChat(current, path, body, customerText, usedProposal) {
         chatError.textContent = "No pudimos verificar la respuesta. Actualiza el panel para consultar el estado.";
       }
     } else {
-      chatError.textContent = "No pudimos revisar tu mensaje. Intenta enviarlo de nuevo.";
+      chatError.textContent = publicChatError(error, path, body);
     }
   }
 }
