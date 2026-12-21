@@ -9,6 +9,7 @@ verify_payment = tool(
     "payments:verify", Payment, Verification, handle,
     ownership_resource=lambda request: {"pair": request.pair.model_dump()},
     classification=Classification("read", "restricted", "medium"),
+    requires=("payment",),
     title="Verificar el pago",
     readOnlyHint=True, openWorldHint=True,
 )

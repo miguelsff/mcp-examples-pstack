@@ -1,7 +1,8 @@
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic.experimental.missing_sentinel import MISSING
 
 Text = Annotated[str, Field(min_length=1)]
 Currency = Annotated[str, Field(pattern=r"^[A-Z]{3}$", min_length=3, max_length=3)]
@@ -46,3 +47,18 @@ class TransactionPair(Model):
         if self.original_id == self.disputed_id:
             raise ValueError("Se requieren dos movimientos distintos")
         return self
+
+
+class ClaimRequest(Model):
+    pair: TransactionPair
+    verification_id: Text | MISSING = MISSING
+    summary: Text | MISSING = MISSING
+
+
+class Verification(Model):
+    verdict: Literal["confirmed", "distinct", "inconclusive"]
+    verification_id: Text | MISSING = MISSING
+
+
+class Transactions(Model):
+    transactions: list[Transaction]

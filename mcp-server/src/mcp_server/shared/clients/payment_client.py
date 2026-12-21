@@ -1,5 +1,4 @@
-from mcp_server.features.verify_payment.schemas import Verification
-from mcp_server.shared.models.transaction import TransactionPair
+from mcp_server.shared.models.transaction import TransactionPair, Verification
 
 from .api import API
 

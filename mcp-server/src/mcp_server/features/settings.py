@@ -1,73 +1,85 @@
-from typing import Annotated
+from typing import Annotated, ClassVar
 
-from pydantic import BeforeValidator, HttpUrl, PositiveInt, ValidationError, field_validator
+from pydantic import (
+    BeforeValidator, Field, HttpUrl, PositiveInt, ValidationError, field_validator, model_validator,
+)
 
-from mcp_server.settings import Endpoint, Seconds, Settings, _is_loopback, _reject_boolean, _Section
-from mcp_server.shared.llm.settings import LlmSettings
+from mcp_server.settings import Endpoint, Seconds, Settings, _reject_boolean, _Section
+
+
+def validation_detail(section: str, exc: ValidationError) -> tuple[str, str]:
+    error = exc.errors(include_input=False, include_url=False)[0]
+    field = ".".join(map(str, (section, *error["loc"])))
+    return field, error["msg"]
 
 
 class FraudSettings(_Section):
-    duplicate_window_seconds: Annotated[PositiveInt, BeforeValidator(_reject_boolean)]
+    duplicate_window_seconds: Annotated[PositiveInt, BeforeValidator(_reject_boolean)] | None = None
 
 
 class ClientsSettings(_Section):
-    bank_url: Endpoint
+    bank_url: Endpoint | None = None
     bank_timeout_seconds: Seconds | None = None
-    payment_url: Endpoint
+    payment_url: Endpoint | None = None
     payment_timeout_seconds: Seconds | None = None
-    timeout_seconds: Seconds
+    timeout_seconds: Seconds | None = None
 
 
 class DemoSettings(Settings):
-    fraud: FraudSettings
-    clients: ClientsSettings
-    llm: LlmSettings
+    required_by: ClassVar[dict[str, str]]
+    fraud: FraudSettings = Field(default_factory=FraudSettings)
+    clients: ClientsSettings = Field(default_factory=ClientsSettings)
 
-    @field_validator("llm", mode="wrap")
+    @model_validator(mode="before")
     @classmethod
-    def require_summary_model(cls, value, handler):
+    def active_sections(cls, data):
+        values = dict(data)
+        if "llm" not in cls.required_by:
+            values.pop("llm", None)
+        if "window" not in cls.required_by:
+            values.pop("fraud", None)
+        if not {"bank", "payment"} & cls.required_by.keys():
+            values.pop("clients", None)
+        elif isinstance(clients := values.get("clients"), dict):
+            clients = clients.copy()
+            for name in ("bank", "payment"):
+                if name not in cls.required_by:
+                    clients.pop(f"{name}_url", None)
+                    clients.pop(f"{name}_timeout_seconds", None)
+            values["clients"] = clients
+        return values
+
+    @field_validator("clients", "fraud", mode="wrap")
+    @classmethod
+    def identify_operation(cls, value, handler, info):
         try:
             return handler(value)
         except ValidationError as exc:
-            error = exc.errors(include_input=False, include_url=False)[0]
-            field = ".".join(map(str, ("llm", *error["loc"])))
-            raise ValueError(f"summarize_case: {field}: {error['msg']}") from None
+            field, reason = validation_detail(info.field_name, exc)
+            if field.startswith("fraud"):
+                resource = "window"
+            elif field.startswith("clients.payment") or "bank" not in cls.required_by:
+                resource = "payment"
+            else:
+                resource = "bank"
+            owner = cls.required_by.get(resource, "MCP Server")
+            raise ValueError(f"{owner}: {field}: {reason}") from None
 
     @property
     def timeout_seconds(self) -> float:
-        return self.clients.timeout_seconds
+        return self.clients.timeout_seconds or super().timeout_seconds
 
     def endpoints(self) -> dict[str, HttpUrl]:
-        endpoints = {
-            **super().endpoints(),
-            "clients.bank_url": self.clients.bank_url,
-            "clients.payment_url": self.clients.payment_url,
-        }
-        provider = self.llm.provider
-        allowed_providers = {
-            "local": ("mock", "ollama", "foundry"),
-            "test": ("mock",),
-            "connected": ("mock", "foundry"),
-            "prod": ("foundry",),
-        }
-        if provider not in allowed_providers[self.profile]:
-            raise ValueError(f"summarize_case: llm.provider is incompatible with the {self.profile} profile")
-        if provider == "mock" and self.llm.mock_url is None:
-            raise ValueError("summarize_case: llm.mock_url is required")
-        if self.llm.mock_url is not None:
-            endpoints["summarize_case: llm.mock_url"] = self.llm.mock_url
-        if provider == "ollama" and self.llm.ollama is None:
-            raise ValueError("summarize_case: llm.ollama requires base_url and model")
-        if provider == "foundry" and self.llm.foundry is None:
-            raise ValueError("summarize_case: llm.provider=foundry requires llm.foundry.endpoint and deployment")
-        if self.llm.ollama is not None:
-            endpoints["summarize_case: llm.ollama.base_url"] = self.llm.ollama.base_url
-        if self.llm.foundry is not None:
-            endpoint = self.llm.foundry.endpoint
-            if self.profile in ("connected", "prod") and _is_loopback(endpoint.host or ""):
-                raise ValueError("summarize_case: llm.foundry.endpoint cannot use loopback in a connected environment")
-            if self.profile == "connected":
-                self.security.require_https("summarize_case: llm.foundry.endpoint", endpoint)
-            else:
-                endpoints["summarize_case: llm.foundry.endpoint"] = endpoint
+        endpoints = super().endpoints()
+        if "window" in self.required_by and self.fraud.duplicate_window_seconds is None:
+            raise ValueError(f"{self.required_by['window']}: fraud.duplicate_window_seconds is required")
+        for name, url in (("bank", self.clients.bank_url), ("payment", self.clients.payment_url)):
+            if name in self.required_by:
+                tool = self.required_by[name]
+                field = f"{tool}: clients.{name}_url"
+                if url is None:
+                    raise ValueError(f"{field} is required")
+                if self.clients.timeout_seconds is None:
+                    raise ValueError(f"{tool}: clients.timeout_seconds is required")
+                endpoints[field] = url
         return endpoints

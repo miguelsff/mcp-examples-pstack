@@ -1,33 +1,54 @@
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import httpx
 
-from .features.context import DemoCall
+from .features.context import DemoCall, configure
 from .features.create_claim.tool import create_claim
 from .features.detect_duplicates.tool import detect_duplicates
 from .features.get_transactions.tool import get_transactions
 from .features.schema import schema
 from .features.security import load_credentials
-from .features.settings import DemoSettings as Settings
 from .features.summarize_case.tool import summarize_case
 from .features.verify_payment.tool import verify_payment
-from .shared.llm.factory import select_provider
+from .shared.context import Call
 from .shared.tool import Catalog
 
 __all__ = ["Settings", "build_catalog", "load_credentials"]
 
+TOOLS = (
+    get_transactions,
+    detect_duplicates,
+    verify_payment,
+    summarize_case,
+    create_claim,
+)
+# Un recurso compartido se diagnostica con la primera herramienta que lo necesita.
+REQUIRED_BY: dict[str, str] = {}
+for tool in TOOLS:
+    for resource in tool.requires:
+        REQUIRED_BY.setdefault(resource, tool.name)
+
+if TYPE_CHECKING or "llm" in REQUIRED_BY:
+    from .features.summarize_case.settings import SummarySettings as BaseSettings
+else:
+    from .features.settings import DemoSettings as BaseSettings
+
+
+class Settings(BaseSettings):
+    required_by = REQUIRED_BY
+
 
 def build_catalog(settings: Settings, http: httpx.AsyncClient) -> Catalog:
-    prompt = Path(__file__).parent / "features/summarize_case/prompt.md"
-    text = prompt.read_text(encoding="utf-8")
-    try:
-        provider = select_provider(settings.llm, http, text)
-    except ValueError as exc:
-        raise ValueError(f"summarize_case: {exc}") from None
-    tools = [
-        get_transactions, detect_duplicates(settings.fraud.duplicate_window_seconds),
-        verify_payment, summarize_case, create_claim,
-    ]
-    return Catalog(
-        tools, name="Fraude", context=lambda name, cas: DemoCall(name, cas, settings, provider), schema=schema,
-    )
+    provider = None
+    if "llm" in REQUIRED_BY:
+        from .features.summarize_case.tool import load_model
+
+        provider = load_model(settings.llm, http)
+    resources = {tool.name: configure(tool, settings, provider) for tool in TOOLS}
+
+    def context(name, cas):
+        if name not in resources:
+            return Call(name, cas)
+        return DemoCall(name, cas, resources[name])
+
+    return Catalog(TOOLS, name="Fraude", context=context, schema=schema)
