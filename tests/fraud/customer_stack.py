@@ -47,7 +47,7 @@ def origin(sock):
 
 
 class Customers:
-    def __init__(self, http, mocks, gateway, passwords):
+    def __init__(self, http, mocks, gateway, passwords, bank_entries):
         self.mocks = mocks
         self.gateway = gateway
         self.cas = CAS(http, mocks + "/cas", os.environ["FRAUD_HOST_MOCKS_TOKEN"])
@@ -67,7 +67,9 @@ class Customers:
         self.summary_requests = []
         self.overrides = {}
         self.delay = {}
+        self.reply_delay = {}
         self.products = {"CUS-0001": {"CARD-0001"}, "CUS-0002": {"CARD-0002"}}
+        self.ledger = Ledger(products=self.products, entries=bank_entries)
 
     async def login(self, username):
         return await self.cas.login(username, self.passwords[username])
@@ -100,7 +102,10 @@ class Customers:
             return response.pop(0) if isinstance(response, list) else response
         if path in self.delay:
             await asyncio.sleep(self.delay[path])
-        return await call_next(request)
+        response = await call_next(request)
+        if path in self.reply_delay:
+            await asyncio.sleep(self.reply_delay[path])
+        return response
 
 
 @pytest_asyncio.fixture
@@ -143,8 +148,8 @@ async def customer_services(tmp_path, monkeypatch, bank_entries=None, overrides=
             monkeypatch.setenv(name, value)
 
         async with httpx.AsyncClient(trust_env=False) as http:
-            stack = Customers(http, mocks, audience, passwords)
-            services = create_mocks(ledger=Ledger(products=stack.products, entries=bank_entries))
+            stack = Customers(http, mocks, audience, passwords, bank_entries)
+            services = create_mocks(ledger=stack.ledger)
             services.middleware("http")(stack.observe)
             async with serve(services, backend), serve(create_gateway(), gateway):
                 yield stack, server

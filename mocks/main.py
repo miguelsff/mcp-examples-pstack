@@ -228,7 +228,7 @@ def create_app(*, advisor: str = "A01", security_only: bool = False,
         with access(request, scope="bank:claims:create") as (token, session):
             require(token.pair == data.pair)
             session.check_consent(token.consent_ref, data.pair)
-            return bank.register(session.account, data)
+            return bank.register(session.account, data, confirmed_only=session.role != "advisor")
 
     @app.post("/bank/claims/{claim_id}/reversal")
     def reverse(request: Request, claim_id: str, data: Input = Input()):
