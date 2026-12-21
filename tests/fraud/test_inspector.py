@@ -133,17 +133,27 @@ async def test_opa_uses_the_signed_application_for_list_call_and_exchange(custom
 
 
 @pytest.mark.parametrize("customers", [{"FRAUD_INSPECTOR_TTL_SECONDS": "4"}], indirect=True)
-async def test_expiry_after_discovery_requires_new_credential_and_session(customers):
+@pytest.mark.parametrize("client, names, own_ids", [
+    ("A", READS | {"create_claim"}, ["MOV-1002", "MOV-1007"]),
+    ("B", READS, ["MOV-2001", "MOV-2002", "MOV-2003", "MOV-2004"]),
+])
+async def test_expiry_after_discovery_requires_new_credential_and_session(customers, client, names, own_ids):
     async with httpx.AsyncClient(trust_env=False) as http:
-        peer = await connect(http, customers, "A")
-        assert {tool["name"] for tool in await peer.tools()} == READS | {"create_claim"}
+        peer = await connect(http, customers, client)
+        assert {tool["name"] for tool in await peer.tools()} == names
         await asyncio.sleep(4)
+        # El Inspector puede intentar reabrir el flujo antes de la siguiente llamada.
+        stream = await http.get(customers.gateway, headers=peer.headers)
+        assert stream.status_code == 401 and stream.json() == {"code": "invalid_credentials"}
         failed = await peer.rpc("tools/call", name="get_transactions", arguments={})
         assert failed.status_code == 401
         assert failed.json() == {"code": "invalid_credentials"}
         assert not customers.bank_reads
-        peer.headers["Authorization"] = "Bearer " + await credential(customers, "A")
+        peer.headers["Authorization"] = "Bearer " + await credential(customers, client)
         assert (await peer.rpc("tools/list")).json()["error"]["code"] == -32003
         del peer.headers["MCP-Session-Id"]
         await peer.initialize()
-        assert {tool["name"] for tool in await peer.tools()} == READS | {"create_claim"}
+        assert {tool["name"] for tool in await peer.tools()} == names
+        result = await peer.call("get_transactions", {})
+        rows = result["result"]["structuredContent"]["transactions"]
+        assert [row["transaction_id"] for row in rows] == own_ids

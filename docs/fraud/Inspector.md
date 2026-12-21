@@ -46,8 +46,10 @@ await runTui([process.execPath, process.argv[1],
    - Pulsa **Tab**. Selecciona una herramienta con las flechas. Pulsa **Intro**.
    - En `get_transactions`, deja ambas fechas vacías. Baja hasta **Submit form**. Pulsa **Intro**.
    - Compara la respuesta con la tabla. Pulsa **Esc** para cerrar el diálogo.
-   - En `create_claim`, introduce el par indicado sin adjuntar la prueba de consentimiento.
-6. Mantén la conexión abierta más de 120 segundos desde la emisión. Repite la consulta. Debe fallar con `invalid_credentials`.
+   - En `create_claim`, introduce en el campo **pair** solo el objeto con los dos identificadores, sin envolverlo en otro `pair`. Deja vacíos los campos opcionales.
+6. Mantén la conexión abierta más de 120 segundos desde la emisión. No obtengas otra credencial todavía.
+   - Si aún puedes invocar la herramienta, repite la consulta: el Gateway debe devolver 401 (`invalid_credentials`).
+   - Si la TUI muestra **error** y **Tools (0)**, pulsa **n** para abrir **Network**. Comprueba el estado de la última petición al Gateway: el Inspector puede intentar reabrir el flujo con `GET /tools` y recibir **401 Unauthorized** antes de que puedas repetir la consulta. No basta con observar un catálogo vacío. No copies cabeceras ni capturas de Network.
    - Cierra la TUI con **Esc**. Repite el paso 4 para obtener otra credencial.
    - Repite el paso 5 para consultar de nuevo. No inicies un flujo OAuth. No guardes perfiles.
 7. Repite con `B` y la contraseña de `cliente-b`. Cierra la TUI y después la demo con **Intro** en su terminal.
@@ -57,9 +59,17 @@ await runTui([process.execPath, process.argv[1],
 | A | 5 | MOV-1002, MOV-1007 | `consent_required` |
 | B | 4 | MOV-2001 a MOV-2004 | `create_claim` no aparece |
 
-En ambos perfiles se esperan las cuatro lecturas del [contrato](../../contracts/fraud/README.md). Para A, el argumento de registro es `{"pair":{"original_id":"MOV-1002","disputed_id":"MOV-1007"}}`. Intenta también `verify_payment` con un par del otro cliente: debe dar `forbidden`.
+En ambos perfiles se esperan las cuatro lecturas del [contrato](../../contracts/fraud/README.md). Para A, escribe `{"original_id":"MOV-1002","disputed_id":"MOV-1007"}` en **pair**. Intenta también `verify_payment` con un par del otro cliente: debe dar `forbidden`. Para el par de B usa `MOV-2001` y `MOV-2002`.
 
 La [CLI oficial](https://modelcontextprotocol.io/docs/2026-07-28/tools/inspector/cli) conecta de nuevo por invocación. Al intentar el registro de B en la versión 2.20.0, la CLI informa `tool_not_found` al consultar el catálogo, antes de llamar al Gateway. Esto **no demuestra** el rechazo de una llamada directa ni la caducidad dentro de la misma conexión.
+
+## Comprobación interactiva del Inspector
+
+21 de diciembre de 2026, revisión `bd35814`, Windows, Node 24.24.0 y MCP Inspector 2.20.0. Se operó la TUI oficial en dos terminales privadas contra la demo local, sin abrir el chat. Recorrido asistido: las contraseñas ficticias se suministraron por entrada estándar a `dev.token`. No fue una repetición humana independiente.
+
+- A y B mostraron los catálogos y movimientos de la tabla. A recibió `consent_required`; B no vio la escritura. Ambos recibieron `forbidden` con un par ajeno.
+- Tras vencer las credenciales, ambas sesiones pasaron a **error**. Network mostró 401 en el nuevo GET. Al renovar y reconectar, A recuperó cinco herramientas y B cuatro. Ambos volvieron a consultar sus movimientos.
+- El rechazo directo de la escritura de B y la ausencia de registros en el banco se comprobaron con pytest, no se deducen del menú.
 
 ## Pruebas automáticas sin Inspector ni Node
 
@@ -70,6 +80,6 @@ Con el Inspector cerrado, ejecuta desde la raíz:
 ./mcp-host/.venv/Scripts/python.exe -m pytest -q -c mcp-host/pyproject.toml tests/integration/test_demo.py
 ```
 
-La primera orden compara los contratos completos del canal y de la sesión independiente. Envía `tools/call` como B y como A sin consentimiento válido. Comprueba que el banco no recibió registros. También prueba la caducidad en la sesión abierta. Solo esta prueba configura el CAS aislado para cuatro segundos.
+La primera orden compara los contratos completos del canal y de la sesión independiente. Envía `tools/call` como B y como A sin consentimiento válido. Comprueba que el banco no recibió registros. Para ambos perfiles, verifica que al vencer la credencial fallan tanto la reapertura del flujo como la llamada y que una sesión nueva recupera la lectura. Solo esta prueba configura el CAS aislado para cuatro segundos.
 
 La segunda orden inicia la demo. Recorre el chat de ambos clientes. Por último, cierra la demo.
