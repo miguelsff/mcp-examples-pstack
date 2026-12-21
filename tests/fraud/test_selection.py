@@ -15,13 +15,13 @@ MESSAGES = "/api/chat/messages"
 @pytest.fixture
 def bank_entries():
     entries = charges()
-    for color, day, ids in [
-        ("Verde", 11, ("MOV-2001", "MOV-2002")),
-        ("Azul", 12, ("MOV-2003", "MOV-2004")),
+    for color, shop, day, ids in [
+        ("Verde", "Tienda Verde 24", 11, ("MOV-2001", "MOV-2002")),
+        ("Azul", "Tienda Azul 46", 12, ("MOV-2003", "MOV-2004")),
     ]:
         for tx in ids:
             entries[tx] = replace(
-                entries[tx], merchant_id=color, merchant_name=f"Tienda {color}",
+                entries[tx], merchant_id=color, merchant_name=shop,
                 posted_at=entries[tx].posted_at.replace(day=day),
             )
     return entries
@@ -39,7 +39,7 @@ def assert_only_green_checked(customers, reply):
     assert customers.foundry_requests == [("GET", "", 0)]
 
 
-@pytest.mark.parametrize("answer", ["verde", "El 11/10/2025", "2025-10-11", "S/ 35"])
+@pytest.mark.parametrize("answer", ["verde", "Tienda Verde 24", "El 11/10/2025", "2025-10-11", "S/ 35"])
 async def test_clarify_before_checking_only_the_green_pair(chat, customers, answer):
     async with chat("cliente-b") as client:
         start = await client.post(MESSAGES, json={"text": "Me cobraron dos veces"})
@@ -61,6 +61,7 @@ async def test_ambiguous_or_conflicting_answers_keep_the_same_question(chat, cus
             "Tienda", "Roja", "S/ 36", "S/ 35 o S/ 45,50",
             "Azul, S/ 35", "S/ 35 en Tienda Roja", "Verde el 12/10/2025", "Azul 35",
             "S/ 35 el 2025-10-12", "S/ 35 o S/ 50", "MOV-2001",
+            "S/ 35 o 45", "No fue en Tienda Verde",
         ):
             reply = await client.post(MESSAGES, json={"conversation_id": cid, "text": text})
             assert reply.json() == question, text
@@ -74,8 +75,9 @@ async def test_ambiguous_or_conflicting_answers_keep_the_same_question(chat, cus
 
 async def test_one_compatible_pair_from_a_configured_description_needs_no_clarification(chat, customers):
     phrase = "Me cobraron dos veces en Tienda Verde S/ 35 el 11/10/2025"
+    conflict = "Me cobraron dos veces en Tienda 46 por S/ 35"
     customers.overrides["/foundry/scenarios"] = JSONResponse({"scenarios": [{
-        "name": "compra", "messages": [phrase], "tools": [
+        "name": "compra", "messages": [phrase, conflict], "tools": [
             {"name": "get_transactions"},
             {"name": "detect_duplicates", "arguments": {"transactions": "${get_transactions.transactions}"}},
         ],
@@ -83,3 +85,9 @@ async def test_one_compatible_pair_from_a_configured_description_needs_no_clarif
     async with chat("cliente-b") as client:
         reply = await client.post(MESSAGES, json={"text": phrase})
         assert_only_green_checked(customers, reply)
+        customers.calls.clear()
+        customers.payment_pairs.clear()
+        question = await client.post(MESSAGES, json={"text": conflict})
+        assert "comercio" in question.json()["message"]
+        assert customers.calls == ["get_transactions", "detect_duplicates"]
+        assert not customers.payment_pairs
