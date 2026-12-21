@@ -1,0 +1,108 @@
+"""Ensayo sin DNS ni sockets del cambio de YAML hacia un recurso HTTPS autorizado."""
+import json
+import os
+from shutil import copyfile
+
+import httpx
+import pytest
+import yaml
+
+from customer_stack import ROOT
+from mcp_host.features.duplicate_charge.agent import Stage, build_agent
+from mcp_host.settings import load_settings as host_settings
+from mcp_server.settings import load_settings as server_settings
+from mcp_server.shared.llm.factory import select_provider
+
+
+@pytest.fixture
+def connected(tmp_path, monkeypatch):
+    for key in tuple(os.environ):
+        if key.startswith(("HOST_", "SERVER_")):
+            monkeypatch.delenv(key)
+    monkeypatch.setenv("APP_PROFILE", "connected")
+    for component in ("host", "server"):
+        folder = tmp_path / component
+        folder.mkdir()
+        for name in ("application.yaml", "application-connected.yaml"):
+            copyfile(ROOT / f"mcp-{component}/config" / name, folder / name)
+        prefix = component.upper()
+        monkeypatch.setenv(f"{prefix}_CONFIG_DIR", str(folder))
+        monkeypatch.setenv(f"{prefix}_SECURITY__ALLOWED_HOSTS", '["model.example.test"]')
+        monkeypatch.setenv(f"{prefix}_FOUNDRY_ACCESS_TOKEN", f"test-only-{component}")
+    return tmp_path
+
+
+def change_destination(folder):
+    path = folder / "application-connected.yaml"
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    data["llm"].update(provider="foundry", foundry={
+        "endpoint": "https://model.example.test", "deployment": folder.name,
+    })
+    path.write_text(yaml.safe_dump(data), encoding="utf-8")
+
+
+@pytest.mark.parametrize("component,load", [("host", host_settings), ("server", server_settings)])
+@pytest.mark.parametrize("key,value,reason", [
+    ("SECURITY__ALLOWED_HOSTS", "[]", "security.allowed_hosts"),
+    ("LLM__FOUNDRY__ENDPOINT", "http://model.example.test", "HTTPS"),
+    ("LLM__FOUNDRY__ENDPOINT", "https://other.example.test", "security.allowed_hosts"),
+    ("LLM__FOUNDRY__ENDPOINT", "https://127.0.0.1", "loopback"),
+    ("LLM__MOCK_URL", "https://model.example.test", "llm.mock_url.*loopback"),
+    ("SECURITY__CAS_URL", "https://model.example.test", "security.cas_url.*loopback"),
+])
+def test_connected_does_not_enable_other_network_calls(connected, monkeypatch, component, load, key, value, reason):
+    change_destination(connected / component)
+    monkeypatch.setenv(f"{component.upper()}_{key}", value)
+    with pytest.raises(ValueError, match=reason):
+        load()
+
+
+def test_bad_server_destination_identifies_the_affected_tool(connected, monkeypatch):
+    change_destination(connected / "server")
+    monkeypatch.setenv("SERVER_LLM__FOUNDRY__ENDPOINT", "https://model.example.test/wrong")
+    with pytest.raises(ValueError, match="summarize_case.*llm.foundry.endpoint.*Azure"):
+        server_settings()
+
+
+@pytest.mark.asyncio
+async def test_only_yaml_switches_each_component_to_the_authorized_service(connected):
+    calls = []
+
+    def respond(request):
+        calls.append(request.url.path)
+        if request.url.host == "127.0.0.1":
+            assert "authorization" not in request.headers
+            if request.method == "GET":
+                return httpx.Response(200, json={"scenarios": [{
+                    "name": "demo", "messages": ["Inicio"], "tools": [{"name": "get_transactions"}],
+                }]})
+            return httpx.Response(200, json={"summary": "Opción A"})
+        assert request.url.host == "model.example.test"
+        model = json.loads(request.content)["model"]
+        assert request.headers["Authorization"] == f"Bearer test-only-{model}"
+        content = '{"action":"get_transactions"}' if model == "host" else "Opción B"
+        return httpx.Response(200, json={"choices": [{
+            "finish_reason": "stop", "message": {"role": "assistant", "content": content},
+        }]})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(respond), trust_env=False) as http:
+        initial_host, initial_server = host_settings(), server_settings()
+        scenarios = await build_agent(initial_host.llm, http).scenarios()
+        assert scenarios is not None and scenarios.messages == ["Inicio"]
+        choices = ("Opción A", "Opción B")
+        first = select_provider(initial_server.llm, http, "prompt")
+        assert await first.summarize(choices, request_id="first") == "Opción A"
+
+        change_destination(connected / "server")
+        assert host_settings() == initial_host
+        second = select_provider(server_settings().llm, http, "prompt")
+        assert await second.summarize(choices, request_id="second") == "Opción B"
+
+        change_destination(connected / "host")
+        agent = build_agent(host_settings().llm, http)
+        assert await agent.scenarios() is None
+        assert await agent.propose(Stage.START) == "get_transactions"
+    assert calls == [
+        "/foundry/scenarios", "/foundry/summary",
+        "/openai/v1/chat/completions", "/openai/v1/chat/completions",
+    ]

@@ -153,12 +153,27 @@ def test_offline_profile_rejects_non_loopback(monkeypatch, profile, name, value,
         load_settings()
 
 
-@pytest.mark.parametrize(("profile", "provider"), (("test", "ollama"), ("local", "foundry")))
-def test_offline_profile_rejects_incompatible_provider(monkeypatch, profile, provider):
-    monkeypatch.setenv("APP_PROFILE", profile)
+@pytest.mark.parametrize("provider", ("ollama", "foundry"))
+def test_test_profile_only_allows_simulation(monkeypatch, provider):
+    monkeypatch.setenv("APP_PROFILE", "test")
     monkeypatch.setenv("SERVER_LLM__PROVIDER", provider)
+    monkeypatch.setenv("SERVER_LLM__FOUNDRY__ENDPOINT", "http://127.0.0.1:8400")
+    monkeypatch.setenv("SERVER_LLM__FOUNDRY__DEPLOYMENT", "model")
 
-    with pytest.raises(ValidationError, match="llm.provider"):
+    with pytest.raises(ValidationError, match="llm.provider is incompatible"):
+        load_settings()
+
+
+def test_local_foundry_requires_endpoint_and_deployment(monkeypatch):
+    monkeypatch.setenv("SERVER_LLM__PROVIDER", "foundry")
+    with pytest.raises(ValidationError, match="llm.provider=foundry requires llm.foundry.endpoint and deployment"):
+        load_settings()
+
+
+def test_prod_rejects_a_loopback_model_even_if_allowlisted(prod_env, monkeypatch):
+    monkeypatch.setenv("SERVER_SECURITY__ALLOWED_HOSTS", '["fraud.example.test", "localhost"]')
+    monkeypatch.setenv("SERVER_LLM__FOUNDRY__ENDPOINT", "https://localhost")
+    with pytest.raises(ValidationError, match="llm.foundry.endpoint.*loopback"):
         load_settings()
 
 

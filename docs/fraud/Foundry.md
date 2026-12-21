@@ -21,14 +21,30 @@ Reinicia solo ese proceso. Para volver al simulador, restablece `provider: mock`
 Para comprobar ambos destinos sin preparar un segundo servicio, ejecuta desde la raíz, con las dependencias instaladas:
 
 ```sh
-uv run --offline --no-sync --project mcp-server python -m pytest -q -c mcp-server/pyproject.toml tests/fraud/test_foundry.py tests/fraud/test_server_package.py
+uv run --offline --no-sync --project mcp-server python -m pytest -q -c mcp-server/pyproject.toml tests/fraud/test_foundry.py tests/fraud/test_server_package.py tests/fraud/test_connected.py
 ```
 
 Las pruebas crean un segundo servicio en un puerto efímero. Una de ellas instala la wheel del Server una vez, verifica ambos simuladores, cambia solo el Host y luego solo el Server. Comprueba las solicitudes, el sentido del resumen, la cancelación y el registro tras consentir. Otras pruebas cubren la aclaración de un par, un intento fallido y la ausencia de conmutación.
 
 ## Destino conectado: validación real pendiente
 
-Solo en un ambiente `prod` ya preparado, configura explícitamente `provider: foundry`, el `endpoint` HTTPS de un recurso autorizado en `security.allowed_hosts` y el nombre del `deployment`. La URL puede ser la raíz del recurso o su base `/openai/v1/`. No incluyas credenciales, parámetros de consulta ni fragmentos. El adaptador usa [Chat Completions v1 de Microsoft Foundry](https://learn.microsoft.com/en-us/azure/foundry/how-to/model-inference-to-openai-migration) por HTTP.
+Prepara una sola vez el perfil de prueba `connected` en cada proceso que deba conectarse. No lo actives globalmente: el Gateway y los simuladores se quedan en local. Este perfil permite probar la [selección independiente por YAML](../adr/0002-seleccionar-foundry-por-yaml.md) sin habilitar tráfico externo en `local` o `test` ni simuladores en `prod`. Solo puede salir de la máquina la llamada al modelo autorizado. CAS, el banco, los demás servicios y la escucha HTTP siguen en loopback.
+
+1. Usa `APP_PROFILE=connected` solo en el Host o el Server elegido. Copia su `application.yaml` y su `application-connected.yaml` a un directorio externo como se indicó arriba. En la sección `security` de este último establece `allowed_hosts` con el nombre exacto del recurso autorizado, sin protocolo ni ruta. Prepara el acceso externo indicado abajo. El perfil comienza con `provider: mock`.
+2. Ejecuta primero con el simulador. Sin cambiar el perfil, el entorno ni la instalación, modifica **solo** `llm.provider`, `llm.foundry.endpoint` y `llm.foundry.deployment` en esa copia. Por ejemplo:
+
+```yaml
+llm:
+  provider: foundry
+  mock_url: http://127.0.0.1:8300/foundry
+  foundry:
+    endpoint: https://mi-recurso.openai.azure.com
+    deployment: mi-despliegue
+```
+
+3. Reinicia solo el consumidor elegido. Para volver, basta con restablecer `provider: mock` y reiniciarlo. El perfil `prod` admite únicamente `foundry`. Ni `connected` ni `prod` aceptan loopback como destino del adaptador de Azure.
+
+La URL HTTPS puede ser la raíz del recurso o su base `/openai/v1/`. No incluyas credenciales, parámetros de consulta ni fragmentos. El adaptador usa [Chat Completions v1 de Microsoft Foundry](https://learn.microsoft.com/en-us/azure/foundry/how-to/model-inference-to-openai-migration) por HTTP.
 
 La identidad de servicio se gestiona fuera del repositorio. Inyecta un token de acceso de Microsoft Entra vigente en `HOST_FOUNDRY_ACCESS_TOKEN` o `SERVER_FOUNDRY_ACCESS_TOKEN` según el proceso. El adaptador lo lee al arrancar y añade el prefijo `Bearer`. La renovación es externa: reinicia el proceso con el token actualizado. No se utiliza una sesión de usuario, el token de CAS ni una credencial de la terminal.
 

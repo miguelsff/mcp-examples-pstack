@@ -59,6 +59,12 @@ class SecuritySettings(_Section):
     cas_url: Endpoint
     allowed_hosts: tuple[NonBlank, ...] = ()
 
+    def require_https(self, field: str, url: HttpUrl) -> None:
+        if url.scheme != "https":
+            raise ValueError(f"{field} must use HTTPS")
+        if url.host is None or url.host.lower() not in {host.lower() for host in self.allowed_hosts}:
+            raise ValueError(f"{field} must use a host listed in security.allowed_hosts")
+
 
 class McpSettings(_Section):
     gateway_url: Endpoint
@@ -125,7 +131,7 @@ class Settings(BaseSettings):
         hide_input_in_errors=True,
     )
 
-    profile: Literal["local", "test", "prod"]
+    profile: Literal["local", "test", "connected", "prod"]
     http: HttpSettings
     security: SecuritySettings
     mcp: McpSettings
@@ -142,8 +148,8 @@ class Settings(BaseSettings):
         file_secret_settings: PydanticBaseSettingsSource,
     ) -> tuple[PydanticBaseSettingsSource | Callable[[], dict[str, str]], ...]:
         profile = os.environ.get("APP_PROFILE", "local")
-        if profile not in ("local", "test", "prod"):
-            raise ValueError("APP_PROFILE must be local, test, or prod")
+        if profile not in ("local", "test", "connected", "prod"):
+            raise ValueError("APP_PROFILE must be local, test, connected, or prod")
         return (
             lambda: {"profile": profile},
             env_settings,
@@ -161,13 +167,14 @@ class Settings(BaseSettings):
         allowed_providers = {
             "local": ("mock", "ollama", "foundry"),
             "test": ("mock",),
+            "connected": ("mock", "foundry"),
             "prod": ("foundry",),
         }
         if provider not in allowed_providers[self.profile]:
             raise ValueError(f"llm.provider is incompatible with the {self.profile} profile")
-        if provider == "mock":
-            if self.llm.mock_url is None:
-                raise ValueError("llm.mock_url is required")
+        if provider == "mock" and self.llm.mock_url is None:
+            raise ValueError("llm.mock_url is required")
+        if self.llm.mock_url is not None:
             endpoints["llm.mock_url"] = self.llm.mock_url
         if provider == "ollama" and self.llm.ollama is None:
             raise ValueError("llm.ollama requires base_url and model")
@@ -176,17 +183,19 @@ class Settings(BaseSettings):
         if self.llm.ollama is not None:
             endpoints["llm.ollama.base_url"] = self.llm.ollama.base_url
         if self.llm.foundry is not None:
-            endpoints["llm.foundry.endpoint"] = self.llm.foundry.endpoint
+            endpoint = self.llm.foundry.endpoint
+            if self.profile in ("connected", "prod") and _is_loopback(endpoint.host or ""):
+                raise ValueError("llm.foundry.endpoint cannot use loopback in a connected environment")
+            if self.profile == "connected":
+                self.security.require_https("llm.foundry.endpoint", endpoint)
+            else:
+                endpoints["llm.foundry.endpoint"] = endpoint
 
         if self.profile == "prod":
-            allowed_hosts = {host.lower() for host in self.security.allowed_hosts}
-            if not allowed_hosts:
+            if not self.security.allowed_hosts:
                 raise ValueError("security.allowed_hosts is required in prod")
             for field, url in endpoints.items():
-                if url.scheme != "https":
-                    raise ValueError(f"{field} must use HTTPS in prod")
-                if url.host is None or url.host.lower() not in allowed_hosts:
-                    raise ValueError(f"{field} must use a host listed in security.allowed_hosts")
+                self.security.require_https(field, url)
         else:
             if not _is_loopback(self.http.host):
                 raise ValueError("http.host must use loopback outside prod")
