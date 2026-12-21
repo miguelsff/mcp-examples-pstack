@@ -23,7 +23,8 @@ def build_catalog(settings: Settings, http: httpx.AsyncClient) -> Catalog:
     prompt = Path(__file__).parent / "features/summarize_case/prompt.md"
     provider = select_provider(settings.llm, http, prompt.read_text(encoding="utf-8"))
     tools = [
-        get_transactions, detect_duplicates, verify_payment, summarize_case,
+        get_transactions, detect_duplicates(settings.fraud.duplicate_window_seconds),
+        verify_payment, summarize_case,
         create_claim, reverse_transaction, notify_customer,
     ]
     return Catalog(

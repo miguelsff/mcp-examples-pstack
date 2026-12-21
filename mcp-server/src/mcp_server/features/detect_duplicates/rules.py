@@ -8,17 +8,17 @@ from .schemas import Candidate
 
 def find_duplicates(transactions: list[Transaction], window: int) -> list[Candidate]:
     groups = defaultdict(deque)
+    seen_ids = set()
     candidates = []
     for current in sorted(transactions, key=lambda t: t.posted_at):
         amount = Decimal(current.amount)
-        if current.status != "posted" or amount >= 0:
+        if current.status != "posted" or amount >= 0 or current.transaction_id in seen_ids:
             continue
+        seen_ids.add(current.transaction_id)
         recent = groups[current.card_id, current.merchant_id, amount, current.currency]
         while recent and (current.posted_at - recent[0].posted_at).total_seconds() > window:
             recent.popleft()
         for previous in recent:
-            if previous.transaction_id == current.transaction_id:
-                continue
             seconds = (current.posted_at - previous.posted_at).total_seconds()
             candidates.append(Candidate(
                 pair=TransactionPair(
