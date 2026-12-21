@@ -62,7 +62,8 @@ def later_charge(charge):
 
 
 def test_repeated_charge_does_not_duplicate_a_candidate(charge, later_charge):
-    candidates = find_duplicates([charge, charge, later_charge], 60)
+    replay = charge.model_copy(update={"posted_at": charge.posted_at + timedelta(seconds=16)})
+    candidates = find_duplicates([charge, charge, later_charge, replay], 60)
     assert [c.pair.model_dump() for c in candidates] == [{"original_id": "1", "disputed_id": "2"}]
 
 
@@ -76,3 +77,11 @@ def test_only_posted_debits_can_match(charge, change):
 def test_the_supplied_window_controls_detection(charge, later_charge):
     assert not find_duplicates([charge, later_charge], 7)
     assert len(find_duplicates([charge, later_charge], 8)) == 1
+
+
+def test_repeated_id_still_allows_every_distinct_pair_in_a_later_window(charge):
+    charges = [charge.model_copy(update={
+        "transaction_id": name, "posted_at": charge.posted_at + timedelta(seconds=offset),
+    }) for name, offset in (("A", 0), ("A", 61), ("B", 69), ("C", 77))]
+    pairs = [candidate.pair for candidate in find_duplicates(charges, 60)]
+    assert [(p.original_id, p.disputed_id) for p in pairs] == [("A", "B"), ("A", "C"), ("B", "C")]
