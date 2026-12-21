@@ -28,7 +28,7 @@ Con los entornos preparados, ejecuta desde la raíz `./mcp-server/.venv/Scripts/
 
 ## Ejecutar las pruebas aisladas
 
-Desde esta carpeta, con Python 3.13, uv y la [caché preparada](../README.md#1-prepara-los-cuatro-entornos-una-vez), ejecuta lo siguiente en PowerShell.
+Desde esta carpeta, con Python 3.12, uv y la [caché preparada](../README.md#1-prepara-los-cuatro-entornos-una-vez), ejecuta lo siguiente en PowerShell.
 
 ```powershell
 uv sync --offline --locked

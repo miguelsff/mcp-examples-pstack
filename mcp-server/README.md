@@ -6,7 +6,7 @@ Por defecto el Server expone Streamable HTTP en `http://127.0.0.1:8200/mcp`. En 
 
 ## Ejecutar pruebas locales
 
-Desde `mcp-server`, con Python 3.13 y la caché indicada en la [preparación de entornos](../README.md#1-prepara-los-cuatro-entornos-una-vez), ejecuta lo siguiente en PowerShell.
+Desde `mcp-server`, con Python 3.12 y la caché indicada en la [preparación de entornos](../README.md#1-prepara-los-cuatro-entornos-una-vez), ejecuta lo siguiente en PowerShell.
 
 ```powershell
 uv sync --offline --locked
@@ -17,10 +17,9 @@ Las pruebas generan claves temporales y sustituyen las dependencias HTTP con `ht
 
 ## Instalar solo el Server
 
-Desde la raíz del repositorio, en Windows con Python 3.13 y uv 0.11.29, selecciona una instalación completa de Python. Así evitas que uv elija un intérprete integrado en otra aplicación. Prepara la caché antes de desconectarte:
+Desde la raíz del repositorio, en Windows con Python 3.12 y uv 0.11.29, prepara la caché antes de desconectarte.
 
 ```powershell
-$env:UV_PYTHON = py -3.13 -c "import sys; print(sys.executable)"
 uv sync --locked --project mcp-server
 ```
 
@@ -48,8 +47,7 @@ Para instalar, basta con la wheel, `runtime.txt` y los YAML. En una máquina sin
 
 ```powershell
 Set-Location $destino
-$env:UV_PYTHON = py -3.13 -c "import sys; print(sys.executable)"
-uv venv --offline .venv
+uv venv --offline --python 3.12 .venv
 $python = ".venv/Scripts/python.exe"
 uv pip sync --offline --python $python runtime.txt
 uv pip install --offline --python $python (Get-Item *.whl).FullName

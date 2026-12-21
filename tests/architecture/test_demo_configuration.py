@@ -1,6 +1,6 @@
-"""Cada consumidor solicita solo la credencial que requiere su YAML local."""
 import os
 import sys
+import tomllib
 from shutil import copyfile
 
 import pytest
@@ -15,6 +15,17 @@ sys.path.insert(0, str(demo_config.ROOT / "mcp-host/src"))
 from mcp_host.settings import load_settings as load_host
 from mcp_server import registry
 from mcp_server.settings import load_settings as load_server
+
+
+@pytest.mark.parametrize("component", ["mcp-server", "mcp-host", "mcp-gateway", "mocks"])
+def test_python_pin_matches_lockfile(component):
+    project = demo_config.ROOT / component
+    pin = project / ".python-version"
+    assert pin.is_file(), f"Falta {component}/.python-version"
+    version = pin.read_text(encoding="utf-8").strip()
+    assert version == "3.12"
+    lockfile = tomllib.loads((project / "uv.lock").read_text(encoding="utf-8"))
+    assert lockfile["requires-python"] == f"=={version}.*"
 
 
 @pytest.fixture
