@@ -99,7 +99,8 @@ def test_payment_outage_blocks_new_credit(client, pair, monkeypatch):
     payment = client.exchange("verify_payment", "payments:verify", pair=pair)
     with monkeypatch.context() as offline:
         offline.setattr("payments.lookup", unavailable)
-        assert client.call("/payments/verify", {"pair": pair}, token=payment) == {"verdict": "inconclusive"}
+        failure = client.call("/payments/verify", {"pair": pair}, token=payment, status=503)
+        assert failure == {"code": "upstream_unavailable"}
         pending = client.register(pair, verification_id="VER-0001")
         assert pending["status"] == "pending_review"
     claim = client.register(pair, verification_id="VER-0001")
