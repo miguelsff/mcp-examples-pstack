@@ -11,7 +11,6 @@ from pydantic import (
     ConfigDict,
     Field,
     HttpUrl,
-    PositiveInt,
     StringConstraints,
     model_validator,
 )
@@ -62,35 +61,6 @@ class SecuritySettings(_Section):
     allowed_hosts: tuple[NonBlank, ...] = ()
 
 
-class FraudSettings(_Section):
-    duplicate_window_seconds: Annotated[PositiveInt, BeforeValidator(_reject_boolean)]
-
-
-class ClientsSettings(_Section):
-    bank_url: Endpoint
-    payment_url: Endpoint
-    notification_url: Endpoint
-    timeout_seconds: Seconds
-
-
-class OllamaSettings(_Section):
-    base_url: Endpoint
-    model: NonBlank
-
-
-class FoundrySettings(_Section):
-    endpoint: Endpoint
-    deployment: NonBlank
-
-
-class LlmSettings(_Section):
-    provider: Literal["mock", "ollama", "foundry"]
-    temperature: Annotated[float, Field(ge=0, allow_inf_nan=False), BeforeValidator(_reject_boolean)]
-    timeout_seconds: Seconds
-    ollama: OllamaSettings | None = None
-    foundry: FoundrySettings | None = None
-
-
 class LoggingSettings(_Section):
     level: Literal["CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG", "NOTSET"] = "INFO"
 
@@ -125,9 +95,6 @@ class Settings(BaseSettings):
     profile: Literal["local", "test", "prod"]
     http: HttpSettings
     security: SecuritySettings
-    fraud: FraudSettings
-    clients: ClientsSettings
-    llm: LlmSettings
     logging: LoggingSettings = Field(default_factory=LoggingSettings)
 
     @classmethod
@@ -149,31 +116,16 @@ class Settings(BaseSettings):
             _yaml_source(settings_cls, "application.yaml"),
         )
 
+    def endpoints(self) -> dict[str, HttpUrl]:
+        return {"security.cas_url": self.security.cas_url}
+
+    @property
+    def timeout_seconds(self) -> float:
+        return 5.0
+
     @model_validator(mode="after")
     def validate_profile(self) -> Self:
-        endpoints = {
-            "security.cas_url": self.security.cas_url,
-            "clients.bank_url": self.clients.bank_url,
-            "clients.payment_url": self.clients.payment_url,
-            "clients.notification_url": self.clients.notification_url,
-        }
-        provider = self.llm.provider
-        allowed_providers = {
-            "local": ("mock", "ollama"),
-            "test": ("mock",),
-            "prod": ("foundry",),
-        }
-        if provider not in allowed_providers[self.profile]:
-            raise ValueError(f"llm.provider is incompatible with the {self.profile} profile")
-        if provider == "ollama" and self.llm.ollama is None:
-            raise ValueError("llm.ollama requires base_url and model")
-        if provider == "foundry" and self.llm.foundry is None:
-            raise ValueError("llm.foundry requires endpoint and deployment")
-        if self.llm.ollama is not None:
-            endpoints["llm.ollama.base_url"] = self.llm.ollama.base_url
-        if self.llm.foundry is not None:
-            endpoints["llm.foundry.endpoint"] = self.llm.foundry.endpoint
-
+        endpoints = self.endpoints()
         if self.profile == "prod":
             allowed_hosts = {host.lower() for host in self.security.allowed_hosts}
             if not allowed_hosts:
@@ -192,8 +144,10 @@ class Settings(BaseSettings):
         return self
 
 
-def load_settings() -> Settings:
+def load_settings():
+    from .registry import Settings as CatalogSettings
+
     try:
-        return Settings()
+        return CatalogSettings()
     except SettingsError:
         raise ValueError("Invalid SERVER_ environment settings") from None

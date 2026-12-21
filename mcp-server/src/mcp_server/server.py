@@ -1,38 +1,26 @@
 import logging
 import os
 from contextlib import asynccontextmanager
-from pathlib import Path
 
 import httpx
 import uvicorn
 from fastmcp import FastMCP
 from starlette.middleware import Middleware
 
-from .features.create_claim.tool import create_claim
-from .features.detect_duplicates.tool import detect_duplicates
-from .features.get_transactions.tool import get_transactions
-from .features.notify_customer.tool import notify_customer
-from .features.reverse_transaction.tool import reverse_transaction
-from .features.summarize_case.tool import summarize_case
-from .features.verify_payment.tool import verify_payment
-from .settings import Settings, load_settings
-from .shared.llm.factory import select_provider
-from .shared.security.identity import Credentials
+from .adapters.fastmcp_adapter import adapt
+from .registry import Settings, build_catalog, load_credentials
+from .settings import load_settings
 from .shared.security.transport import GatewayGuard
 
 
 def create_app(settings: Settings | None = None, *, transport: httpx.AsyncBaseTransport | None = None):
     settings = settings or load_settings()
-    credentials = Credentials.load()
+    credentials = load_credentials()
     http = httpx.AsyncClient(
-        transport=transport, timeout=settings.clients.timeout_seconds, trust_env=False,
+        transport=transport, timeout=settings.timeout_seconds, trust_env=False,
     )
-    prompt = Path(__file__).parent / "features/summarize_case/prompt.md"
-    provider = select_provider(settings.llm, http, prompt.read_text(encoding="utf-8"))
-    tools = [
-        get_transactions, detect_duplicates, verify_payment, summarize_case,
-        create_claim, reverse_transaction, notify_customer,
-    ]
+    catalog = build_catalog(settings, http)
+    tools = [adapt(tool, catalog.schema) for tool in catalog.tools]
 
     @asynccontextmanager
     async def lifespan(server):
@@ -40,11 +28,11 @@ def create_app(settings: Settings | None = None, *, transport: httpx.AsyncBaseTr
             yield
 
     server = FastMCP(
-        "Fraude", tools=tools, lifespan=lifespan, mask_error_details=True,
+        "MCP Server", tools=tools, lifespan=lifespan, mask_error_details=True,
         dereference_schemas=False,
     )
     guard = Middleware(
-        GatewayGuard, settings=settings, credentials=credentials, tools=tools, http=http, llm=provider,
+        GatewayGuard, settings=settings, credentials=credentials, catalog=catalog, http=http,
     )
     return server.http_app(
         path=settings.http.path, transport="streamable-http",

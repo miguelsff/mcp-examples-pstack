@@ -1,67 +1,35 @@
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
+from dataclasses import dataclass
 
-from fastmcp.server.dependencies import get_http_request
-from fastmcp.tools import Tool, ToolResult
-from mcp.types import ToolAnnotations
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 from .context import Call
-from .security.identity import Failure
+from .security.cas import CAS
 
 
-def schema(model: type[BaseModel]) -> dict:
-    document = model.model_json_schema()
-    definitions = document.pop("$defs", {})
-    aliases = {"TransactionPair": "pair", "Transaction": "transaction"}
-
-    def clean(node: dict):
-        if "$ref" in node:
-            key = node["$ref"].split("/")[-1]
-            if key in aliases:
-                node["$ref"] = "#/$defs/" + aliases[key]
-            else:
-                node.pop("$ref")
-                node.update(definitions[key])
-        node.pop("title", None)
-        for child in node.values():
-            if isinstance(child, dict):
-                clean(child)
-
-    clean(document)
-    if shared := {aliases[k]: v for k, v in definitions.items() if k in aliases}:
-        clean(shared)
-        document["$defs"] = shared
-    document["$schema"] = "https://json-schema.org/draft/2020-12/schema"
-    return document
+@dataclass(frozen=True)
+class ToolDefinition:
+    name: str
+    description: str
+    title: str | None
+    scope: str
+    input_model: type[BaseModel]
+    output_model: type[BaseModel]
+    handler: Callable[..., Awaitable[BaseModel]]
+    annotations: dict[str, bool]
+    consent_pair: Callable[..., dict] | None
 
 
-class FraudTool(Tool):
-    scope: str = Field(exclude=True)
-    input_model: type[BaseModel] = Field(exclude=True)
-    handler: Callable[..., Awaitable[BaseModel]] = Field(exclude=True)
-
-    async def run(self, arguments: dict) -> ToolResult:
-        state = get_http_request().state
-        call: Call = state.call
-        if call.tool != self.name or not call.cas.identity.permits(self.scope):
-            state.error = "forbidden"
-            return ToolResult(content="forbidden", is_error=True)
-        try:
-            result = await self.handler(state.validated, call)
-            return ToolResult(structured_content=result.model_dump(mode="json"))
-        except Failure as error:
-            state.error = error.code
-            return ToolResult(content=error.code, is_error=True)
-
-
-def tool[I: BaseModel, O: BaseModel](
+def tool[I: BaseModel, O: BaseModel, C: Call](
     name: str, description: str, scope: str, inputs: type[I], outputs: type[O],
-    handler: Callable[[I, Call], Awaitable[O]], **annotations: bool,
-) -> FraudTool:
-    return FraudTool(
-        name=name, description=description, scope=scope,
-        parameters=schema(inputs), output_schema=schema(outputs),
-        annotations=ToolAnnotations(**annotations),
-        input_model=inputs, handler=handler,
-        auth=lambda _: get_http_request().state.call.cas.identity.permits(scope),
-    )
+    handler: Callable[[I, C], Awaitable[O]], *,
+    title: str | None = None, consent_pair: Callable[[I], dict] | None = None, **annotations: bool,
+) -> ToolDefinition:
+    return ToolDefinition(name, description, title, scope, inputs, outputs, handler, annotations, consent_pair)
+
+
+@dataclass(frozen=True)
+class Catalog:
+    tools: Sequence[ToolDefinition]
+    context: Callable[[str, CAS], Call] = Call
+    schema: Callable[[type[BaseModel]], dict] = lambda model: model.model_json_schema()

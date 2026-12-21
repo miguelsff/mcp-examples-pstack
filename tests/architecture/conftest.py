@@ -1,0 +1,106 @@
+import os
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+from secrets import token_urlsafe
+
+import httpx
+import jwt
+import pytest
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import rsa
+
+HERE = Path(__file__).resolve().parent
+SERVER = HERE.parents[1] / "mcp-server"
+ISSUER = "http://127.0.0.1:8300/cas"
+AUDIENCE = "http://127.0.0.1:8100/tools"
+
+
+@pytest.fixture(scope="module")
+def server(tmp_path_factory, request):
+    root = tmp_path_factory.mktemp("isolated")
+    package = root / "src/mcp_server"
+    shutil.copytree(
+        SERVER / "src/mcp_server", package,
+        ignore=shutil.ignore_patterns("features", "clients", "models", "llm", "registry.py", "__pycache__"),
+    )
+    shutil.copyfile(HERE / getattr(request, "param", "registry.py"), package / "registry.py")
+    for filename in ("operations.py", "calculation.py"):
+        shutil.copyfile(HERE / filename, package / filename)
+    config = root / "config"
+    config.mkdir()
+    (config / "application.yaml").write_text(
+        "http: {host: 127.0.0.1, port: 8200, path: /mcp}\n", encoding="utf-8",
+    )
+    (config / "application-test.yaml").write_text(
+        f"security: {{cas_url: '{ISSUER}'}}\n", encoding="utf-8",
+    )
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    public = root / "public.pem"
+    public.write_bytes(key.public_key().public_bytes(
+        serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo,
+    ))
+    gateway = token_urlsafe()
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("SERVER_", "FRAUD_", "MCP_"))}
+    env.update(
+        APP_PROFILE="test", MCP_PUBLIC_KEY_FILE=str(public), MCP_GATEWAY_SERVER_TOKEN=gateway,
+        MCP_SERVER_CAS_TOKEN=token_urlsafe(), MCP_AUDIENCE=AUDIENCE,
+        OTEL_SDK_DISABLED="true", FASTMCP_CHECK_FOR_UPDATES="off",
+    )
+    with subprocess.Popen([sys.executable, "-I", HERE / "serve.py"], cwd=root, env=env) as process:
+        try:
+            deadline = time.monotonic() + 30
+            port = root / "port"
+            while not port.exists() or not port.stat().st_size:
+                if process.poll() is not None or time.monotonic() > deadline:
+                    pytest.fail("The isolated MCP server did not start")
+                time.sleep(0.05)
+            yield f"http://127.0.0.1:{port.read_text()}", key, gateway
+        finally:
+            process.terminate()
+
+
+class MCPClient:
+    def __init__(self, http):
+        self.http = http
+
+    def rpc(self, method, **params):
+        body = {"jsonrpc": "2.0", "method": method, "params": params}
+        if not method.startswith("notifications/"):
+            body["id"] = 1
+        return self.http.post("/mcp", json=body)
+
+    def initialize(self):
+        response = self.rpc("initialize", protocolVersion="2025-11-25", capabilities={},
+                            clientInfo={"name": "test", "version": "1"})
+        assert response.status_code == 200, response.text
+        self.http.headers["MCP-Session-Id"] = response.headers["MCP-Session-Id"]
+        assert self.rpc("notifications/initialized").status_code == 202
+
+    def tools(self):
+        return self.rpc("tools/list").json()["result"]["tools"]
+
+    def call(self, name, arguments):
+        return self.rpc("tools/call", name=name, arguments=arguments).json()
+
+
+@pytest.fixture
+def client(server, request):
+    url, key, gateway = server
+    now = int(time.time())
+    token = jwt.encode({
+        "iat": now, "exp": now + 300, "iss": ISSUER, "aud": AUDIENCE, "sid": "session",
+        "sub": "user", "role": "advisor", "jti": token_urlsafe(), "purpose": "session",
+        "scope": request.param,
+    }, key, algorithm="RS256")
+    headers = {
+        "Authorization": "Bearer " + token, "X-Service-Authorization": gateway,
+        "X-Attention-Id": "context", "Accept": "application/json, text/event-stream",
+    }
+    with httpx.Client(base_url=url, headers=headers, trust_env=False) as http:
+        client = MCPClient(http)
+        client.initialize()
+        yield client
+        http.delete("/mcp")

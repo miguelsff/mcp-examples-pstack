@@ -1,0 +1,28 @@
+from dataclasses import dataclass
+
+from mcp_server.shared.clients.bank_client import BankClient
+from mcp_server.shared.clients.notification_client import NotificationClient
+from mcp_server.shared.clients.payment_client import PaymentClient
+from mcp_server.shared.context import Call
+from mcp_server.shared.llm.client import LLMClient
+
+from .settings import DemoSettings
+
+
+@dataclass(frozen=True)
+class DemoCall(Call):
+    settings: DemoSettings
+    llm: LLMClient
+
+    @property
+    def bank(self):
+        return BankClient(self.cas, self.tool, str(self.settings.clients.bank_url).rstrip("/"))
+
+    @property
+    def payments(self):
+        return PaymentClient(self.cas, self.tool, str(self.settings.clients.payment_url).rstrip("/"))
+
+    @property
+    def messages(self):
+        url = str(self.settings.clients.notification_url).rstrip("/")
+        return NotificationClient(self.cas, self.tool, url)

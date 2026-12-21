@@ -1,10 +1,11 @@
-from mcp_server.shared.context import Call
-from mcp_server.shared.security.identity import Confirmation, Failure
+from mcp_server.features.context import DemoCall
+from mcp_server.features.security import Confirmation
+from mcp_server.shared.security.identity import Failure
 
 from .schemas import Reversal, ReversalRequest
 
 
-async def handle(request: ReversalRequest, call: Call) -> Reversal:
+async def handle(request: ReversalRequest, call: DemoCall) -> Reversal:
     approval = call.cas.identity.claims
     if not isinstance(approval, Confirmation) or approval.claim_id != request.claim_id:
         raise Failure("forbidden")

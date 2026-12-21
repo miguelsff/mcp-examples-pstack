@@ -9,14 +9,12 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 
 from mcp_server.settings import Settings
-from mcp_server.shared.context import Call
-from mcp_server.shared.llm.client import LLMClient
-from mcp_server.shared.tool import FraudTool
+from mcp_server.shared.tool import Catalog
 
 from .cas import CAS
-from .identity import Confirmation, Credentials, Failure
+from .identity import Credentials, Failure, Session
 
-logger = logging.getLogger("fraud.server")
+logger = logging.getLogger("mcp.server")
 HTTP_ERRORS = {"invalid_credentials": 401, "dependency_unavailable": 503}
 RPC_ERRORS = {"invalid_input": -32602, "forbidden": -32003}
 
@@ -34,14 +32,13 @@ def failure(code: str, rpc_id):
 
 class GatewayGuard(BaseHTTPMiddleware):
     def __init__(self, app, *, settings: Settings, credentials: Credentials,
-                 http: httpx.AsyncClient, tools: list[FraudTool], llm: LLMClient):
+                 http: httpx.AsyncClient, catalog: Catalog):
         super().__init__(app)
-        self.settings = settings
         self.credentials = credentials
         self.issuer = str(settings.security.cas_url).rstrip("/")
-        self.tools = {tool.name: tool for tool in tools}
+        self.tools = {tool.name: tool for tool in catalog.tools}
         self.http = http
-        self.llm = llm
+        self.context = catalog.context
         self.sessions: dict[str, tuple[tuple[str, str, str], int]] = {}
 
     async def dispatch(self, request: Request, call_next):
@@ -68,10 +65,10 @@ class GatewayGuard(BaseHTTPMiddleware):
                 now = time()
                 self.sessions = {k: v for k, v in self.sessions.items() if v[1] > now}
             else:
-                binding = self.sessions.get(session_id)
+                binding = self.sessions.get(session_id) if session_id else None
                 if not binding or binding[0] != identity.binding or binding[1] <= time():
                     raise Failure("forbidden")
-            cas = CAS(self.http, self.issuer, self.credentials.mocks, identity)
+            cas = CAS(self.http, self.issuer, self.credentials.service, identity)
             pair = None
             if method == "tools/call":
                 params = rpc.get("params")
@@ -86,18 +83,20 @@ class GatewayGuard(BaseHTTPMiddleware):
                 except ValidationError:
                     raise Failure("invalid_input") from None
                 request.state.validated = args
-                if operation == "create_claim":
+                if tool.consent_pair is not None:
                     if not identity.consent:
                         raise Failure("consent_required")
-                    pair = args.pair.model_dump()
+                    pair = tool.consent_pair(args)
+                    if not pair:
+                        raise Failure("consent_required")
             elif method == "tools/list":
                 operation = method
-                if not isinstance(identity.claims, Confirmation) and not identity.permits("tools:list"):
+                if isinstance(identity.claims, Session) and not identity.permits("tools:list"):
                     raise Failure("forbidden")
-            if identity.consent is not None and operation != "create_claim":
+            if identity.consent is not None and pair is None:
                 raise Failure("forbidden")
             await cas.introspect(pair)
-            request.state.call = Call(operation, cas, self.settings, self.llm)
+            request.state.call = self.context(operation, cas)
             request.state.error = None
             # Mantener las credenciales fuera del contexto que recibe FastMCP.
             private = {b"authorization", b"x-service-authorization", b"x-consent-ref"}
@@ -109,7 +108,7 @@ class GatewayGuard(BaseHTTPMiddleware):
             if response.status_code == 200 and method == "initialize":
                 if new_id := response.headers.get("mcp-session-id"):
                     self.sessions[new_id] = identity.binding, identity.claims.exp
-            if request.method == "DELETE" and response.status_code < 300:
+            if request.method == "DELETE" and session_id and response.status_code < 300:
                 self.sessions.pop(session_id, None)
             result = request.state.error or str(response.status_code)
             if result in HTTP_ERRORS or result in RPC_ERRORS:

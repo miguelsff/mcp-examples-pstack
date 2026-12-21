@@ -1,6 +1,6 @@
 import httpx
 
-from mcp_server.settings import LlmSettings
+from mcp_server.features.settings import LlmSettings
 
 from .client import LLMClient
 from .providers.mock_client import MockClient
