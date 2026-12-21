@@ -228,6 +228,8 @@ async def test_disambiguate_without_exposing_or_inventing_ids(services, index, t
     "Me cobraron dos veces, no fue en Electro Perú",
     "Me cobraron dos veces el 12/10/2025",
     "Me cobraron dos veces en Tienda Azul",
+    "Me cobraron dos veces en 7-Eleven por S/ 899",
+    "Me cobraron dos veces en “Tienda Azul” por S/ 899",
     "Tienda Azul me cobró dos veces S/ 899",
     "Comercio: Tienda Azul",
     "Tienda Azul",

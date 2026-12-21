@@ -17,6 +17,7 @@ def _words(text: str) -> set[str]:
 
 
 def _merchant(text: str, clarifying: bool) -> set[str]:
+    text = re.sub(r"\b(?:con\s+)?tarjeta\s+terminada\s+en\s+\d{4}\b", " ", text)
     if clarifying:
         return _words(text) - {"el", "del", "de", "por", "en", "fue"}
     merchant = set()
@@ -24,7 +25,7 @@ def _merchant(text: str, clarifying: bool) -> set[str]:
         merchant.update(_words(subject[1]))
     elif text.startswith(("tienda ", "comercio ")):
         merchant.update(_words(text))
-    if place := re.search(r"\b(?:en\s+|comercio:\s*)(?!tarjeta\b)([a-záéíóúñü].*)", text):
+    if place := re.search(r"\b(?:en\s+|comercio:\s*)(?!tarjeta\b)(\S.*)", text, re.DOTALL):
         merchant.update(_words(place[1]) - {"el", "del", "por"})
     return merchant
 
