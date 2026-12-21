@@ -6,12 +6,10 @@ import pytest
 import yaml
 
 from checks import assert_call_blocked, assert_public_metadata
-from customer_stack import ROOT, customer_services, serve
+from customer_stack import PAIR_A, PAIR_B, READS, ROOT, customer_services, serve
 from customer_stack import customers as customers
 
 pytestmark = pytest.mark.asyncio
-
-READS = {"get_transactions", "detect_duplicates", "verify_payment", "summarize_case"}
 
 
 async def test_customers_discover_only_their_contracts(customers):
@@ -33,10 +31,6 @@ async def test_customers_discover_only_their_contracts(customers):
                 )
                 assert tool["inputSchema"] == spec["inputSchema"]
                 assert tool["outputSchema"] == spec["outputSchema"]
-
-
-PAIR_A = {"original_id": "MOV-1002", "disputed_id": "MOV-1007"}
-PAIR_B = {"original_id": "MOV-2001", "disputed_id": "MOV-2002"}
 
 
 async def assert_blocked(session, pair, forwarded, proof=None):

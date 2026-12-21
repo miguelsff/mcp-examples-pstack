@@ -26,6 +26,11 @@ from mcp_host.settings import McpSettings
 from mcp_host.shared.mcp_client.client import Gateway
 from mcp_host.shared.security.cas import CAS
 
+# Ejemplos de la demo, independientes de las políticas y del catálogo del Server.
+READS = frozenset({"get_transactions", "detect_duplicates", "verify_payment", "summarize_case"})
+PAIR_A = {"original_id": "MOV-1002", "disputed_id": "MOV-1007"}
+PAIR_B = {"original_id": "MOV-2001", "disputed_id": "MOV-2002"}
+
 
 @asynccontextmanager
 async def serve(app, sock):

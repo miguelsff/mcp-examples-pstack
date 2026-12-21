@@ -6,13 +6,10 @@ import sys
 import httpx
 import pytest
 
-from customer_stack import ROOT, customers as customers
+from customer_stack import PAIR_A, PAIR_B, READS, ROOT, customers as customers
 from gateway import Session
 
 pytestmark = pytest.mark.asyncio
-READS = {"get_transactions", "detect_duplicates", "verify_payment", "summarize_case"}
-PAIR_A = {"original_id": "MOV-1002", "disputed_id": "MOV-1007"}
-PAIR_B = {"original_id": "MOV-2001", "disputed_id": "MOV-2002"}
 
 
 async def issue(stack, client, stdin):
@@ -80,10 +77,25 @@ async def test_same_contracts_as_channel_but_neither_session_nor_consent_is_shar
             assert response["result"]["isError"]
             assert response["result"]["content"][0]["text"] == "consent_required"
             peer.headers["X-Consent-Ref"] = await customers.cas.consent(actor, PAIR_A)
+            before = customers.received.copy()
             denied = await peer.call("create_claim", {"pair": PAIR_A})
-            assert denied["result"]["content"][0]["text"] == "consent_required"
+            assert customers.received == before
+            assert denied["error"] == {"code": -32003, "message": "forbidden"}
         assert "/bank/claims" not in {path for path, _ in customers.received}
         assert customers.ledger.claim_count == 0
+
+
+async def test_inspector_cannot_correlate_a_call_with_a_host_trace(customers):
+    async with httpx.AsyncClient(trust_env=False) as http:
+        peer = await connect(http, customers, "A")
+        peer.headers["X-Request-Id"] = "a" * 32
+        customers.received.clear()
+        response = await peer.rpc("tools/call", name="get_transactions", arguments={})
+        assert response.json()["result"]["structuredContent"]["transactions"]
+        assert "X-Gateway-Steps" not in response.headers
+        assert "X-Server-Steps" not in response.headers
+        # El Server puede asignar un identificador propio, nunca el que propuso el Inspector.
+        assert customers.received and all(rid != peer.headers["X-Request-Id"] for _, rid in customers.received)
 
 
 async def test_opa_uses_the_signed_application_for_list_call_and_exchange(customers, tmp_path, monkeypatch):
