@@ -129,8 +129,15 @@ def create_app(*, advisor: str = "A01", security_only: bool = False,
             cas.logout(token)
             return {"active": False}
 
+    def validate_operation(data: Decision | Exchange):
+        if cas.advisor_regression:
+            return
+        if data.claim_id is not None or (isinstance(data, Decision) and "application" not in data.model_fields_set):
+            raise Failure("invalid_input", 422)
+
     @app.post("/opa/decision")
     def decide(request: Request, data: Decision):
+        validate_operation(data)
         with access(request, "gateway") as (token, session):
             ref = request.headers.get("x-consent-ref")
             try:
@@ -182,6 +189,7 @@ def create_app(*, advisor: str = "A01", security_only: bool = False,
 
     @app.post("/cas/exchange")
     def exchange(request: Request, data: Exchange):
+        validate_operation(data)
         with access(request) as (token, session):
             ref = request.headers.get("x-consent-ref")
             rule = opa.authorize(data, token, session.account, bank, ref)

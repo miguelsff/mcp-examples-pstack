@@ -207,6 +207,23 @@ async def test_catalog_and_every_authorized_call(client, services):
         assert required <= data.keys() <= required | set(decision["optional"])
 
 
+@pytest.mark.parametrize("application", ["host", "inspector"])
+async def test_authenticated_application_is_sent_for_list_and_call(client, services, application):
+    del client.headers["mcp-session-id"]
+    if application == "inspector":
+        del client.headers["x-service-authorization"]
+    client.headers["authorization"] = services.bearer(
+        application=application, role="customer_read", attention_id="ATT-01", scope="tools:list transactions:read",
+    )
+    await initialize(client)
+    await client.post("/tools", json=rpc("tools/list"))
+    await client.post("/tools", json=call())
+    assert [data for _, data in services.opa if data["tool"] == "get_transactions"] == [
+        {"attention_id": "ATT-01", "tool": "get_transactions", "action": action, "application": application}
+        for action in ("list", "call")
+    ]
+
+
 @pytest.mark.parametrize("changes", [
     {"exp": 1}, {"iat": 1}, {"aud": "wrong"}, {"aud": [MCP["audience"], "wrong"]},
     {"iss": "wrong"}, {"sub": ""}, {"sid": ""}, {"role": "admin"}, {"jti": None},

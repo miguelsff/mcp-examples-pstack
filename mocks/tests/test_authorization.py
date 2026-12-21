@@ -280,6 +280,26 @@ def test_channel_exchange_is_host_only_and_cannot_extend_a_session(client, key, 
     client.call(path, token=channel, service="host", status=401)
 
 
+def test_customer_contract_requires_application_and_rejects_advisor_fields(client, monkeypatch):
+    monkeypatch.delenv("OPA_POLICY_FILE")
+    password = token_urlsafe()
+    monkeypatch.setenv("FRAUD_CUSTOMER_A_PASSWORD", password)
+    monkeypatch.setenv("FRAUD_CUSTOMER_B_PASSWORD", token_urlsafe())
+    client.app = create_app()
+    channel = client.call("/cas/login", {"username": "cliente-a", "password": password}, service="host")
+    token = client.call("/cas/exchange/mcp", token=channel["access_token"], service="host")["access_token"]
+    operation = {"tool": "get_transactions", "attention_id": "ATT-01"}
+    path = "/opa/decision"
+    decision = {**operation, "action": "list"}
+    for fields in ({}, {"application": "other"}, {"application": "host", "claim_id": "REC-0001"}):
+        client.call(path, decision | fields, service="gateway", token=token, status=422)
+    client.call("/cas/exchange", {
+        **operation, "audience": ORIGIN + "/bank", "scope": "bank:read", "claim_id": "REC-0001",
+    }, token=token, status=422)
+    assert client.call(path, decision | {"application": "host"}, service="gateway", token=token)["allow"]
+    assert not client.call(path, decision | {"application": "inspector"}, service="gateway", token=token)["allow"]
+
+
 def test_inspector_cannot_borrow_the_hosts_consent_flow(client, pair, monkeypatch, key):
     monkeypatch.delenv("OPA_POLICY_FILE")
     a, b = token_urlsafe(), token_urlsafe()
