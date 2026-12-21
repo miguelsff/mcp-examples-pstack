@@ -7,7 +7,7 @@ import sys
 from contextlib import ExitStack, closing, contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from time import perf_counter, sleep
+from time import perf_counter
 
 import httpx
 
@@ -17,26 +17,15 @@ from isolated_stack import LOOPBACK, _reserve_port, _start, isolated_stack
 from measure_stack import report
 from verify_stack import ledger_headers, login, service_headers
 
-SESSION = "/api/advisor/session"
+SESSION = "/api/session"
 MESSAGES = "/api/chat/messages"
 CONSENT = "/api/chat/consent"
 COMPLAINT = "Me cobraron dos veces S/ 899.00 en Electro Perú. Solo hice una compra."
 
 
-def release_log(path):
-    # Windows puede mantener abierto el registro al terminar el intérprete del entorno.
-    for _ in range(40):
-        try:
-            path.unlink(missing_ok=True)
-            return
-        except PermissionError:
-            sleep(0.05)
-    path.unlink(missing_ok=True)
-
-
 @contextmanager
-def host_stack(*, opa_outage=False, lost_reply=False):
-    with isolated_stack(opa_outage=opa_outage) as (mocks, _, gateway, keys, password), ExitStack() as stack:
+def host_stack(*, opa_outage=False, lost_reply=False, customers=None):
+    with isolated_stack(opa_outage=opa_outage, customers=customers) as (mocks, _, gateway, keys, password), ExitStack() as stack:
         directory = Path(stack.enter_context(TemporaryDirectory(prefix="host-test-")))
         reservation = stack.enter_context(closing(_reserve_port()))
         port = str(reservation.getsockname()[1])
@@ -51,7 +40,6 @@ def host_stack(*, opa_outage=False, lost_reply=False):
             FRAUD_HOST_MOCKS_TOKEN=keys["HOST_MOCKS"], FRAUD_HOST_GATEWAY_TOKEN=keys["HOST_GATEWAY"],
             FASTMCP_CHECK_FOR_UPDATES="off", OTEL_SDK_DISABLED="true", NO_PROXY="*",
         )
-        stack.callback(release_log, directory / "mcp-host.log")
         args = ["-m", "mcp_host.main"]
         if lost_reply:
             marker = directory / "recovered"

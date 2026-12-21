@@ -6,7 +6,7 @@ from mcp_host.features.duplicate_charge.schemas import ClaimStatus, PublicMessag
 
 Status = ClaimStatus | Literal[
     "no_candidates", "needs_amount", "proposed", "declined", "expired", "registering",
-    "registration_unknown",
+    "registration_unknown", "summarized",
 ]
 
 
@@ -42,6 +42,8 @@ class Case:
         )
 
     def message(self) -> str:
+        if self.status == "summarized" and self.review:
+            return self.review.report.summary
         if self.status == "proposed":
             review = self.review
             cost = price(review.amount, review.charge.currency)

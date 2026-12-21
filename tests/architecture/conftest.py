@@ -1,24 +1,14 @@
-import os
 import shutil
-import subprocess
-import sys
 import time
 from dataclasses import dataclass
-from pathlib import Path
 from secrets import token_urlsafe
 
 import httpx
 import jwt
 import pytest
-from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric import rsa
 
 from gateway import gateway as gateway
-
-HERE = Path(__file__).resolve().parent
-SERVER = HERE.parents[1] / "mcp-server"
-ISSUER = "http://127.0.0.1:8300/cas"
-AUDIENCE = "http://127.0.0.1:8100/tools"
+from isolated import AUDIENCE, HERE, ISSUER, server as server
 
 
 @dataclass(frozen=True)
@@ -70,17 +60,6 @@ def case(request):
     return request.param
 
 
-@dataclass(frozen=True)
-class RunningServer:
-    url: str
-    key: rsa.RSAPrivateKey
-    gateway: str
-    events: Path
-
-    def executions(self) -> list[str]:
-        return self.events.read_text(encoding="utf-8").splitlines() if self.events.exists() else []
-
-
 @pytest.fixture(scope="module")
 def registry(case):
     def install(package):
@@ -89,49 +68,6 @@ def registry(case):
         return case.catalog
 
     return install
-
-
-@pytest.fixture(scope="module")
-def server(tmp_path_factory, registry):
-    root = tmp_path_factory.mktemp("isolated")
-    package = root / "src/mcp_server"
-    shutil.copytree(
-        SERVER / "src/mcp_server", package,
-        ignore=shutil.ignore_patterns("features", "clients", "models", "llm", "registry.py", "__pycache__"),
-    )
-    catalog = registry(package)
-    config = root / "config"
-    config.mkdir()
-    (config / "application.yaml").write_text(
-        "http: {host: 127.0.0.1, port: 8200, path: /mcp}\n", encoding="utf-8",
-    )
-    (config / "application-test.yaml").write_text(
-        f"security: {{cas_url: '{ISSUER}'}}\n", encoding="utf-8",
-    )
-    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-    public = root / "public.pem"
-    public.write_bytes(key.public_key().public_bytes(
-        serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo,
-    ))
-    gateway = token_urlsafe()
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("SERVER_", "FRAUD_", "MCP_"))}
-    env.update(
-        TEST_CATALOG=catalog, APP_PROFILE="test", MCP_PUBLIC_KEY_FILE=str(public),
-        MCP_GATEWAY_SERVER_TOKEN=gateway,
-        MCP_SERVER_CAS_TOKEN=token_urlsafe(), MCP_AUDIENCE=AUDIENCE,
-        OTEL_SDK_DISABLED="true", FASTMCP_CHECK_FOR_UPDATES="off",
-    )
-    with subprocess.Popen([sys.executable, "-I", HERE / "serve.py"], cwd=root, env=env) as process:
-        try:
-            deadline = time.monotonic() + 30
-            port = root / "port"
-            while not port.exists() or not port.stat().st_size:
-                if process.poll() is not None or time.monotonic() > deadline:
-                    pytest.fail("The isolated MCP server did not start")
-                time.sleep(0.05)
-            yield RunningServer(f"http://127.0.0.1:{port.read_text()}", key, gateway, root / "events.log")
-        finally:
-            process.terminate()
 
 
 class MCPClient:

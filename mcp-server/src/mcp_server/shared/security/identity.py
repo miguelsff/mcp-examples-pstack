@@ -23,7 +23,7 @@ class Claims(BaseModel):
     model_config = ConfigDict(strict=True, hide_input_in_errors=True)
     sub: Text
     sid: Text
-    role: Literal["advisor"]
+    role: Literal["advisor", "customer_claims", "customer_read"]
     iat: int
     exp: int
     jti: Text

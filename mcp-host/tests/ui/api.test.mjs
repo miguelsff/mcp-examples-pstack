@@ -59,5 +59,5 @@ test("distingue un conflicto de una revocación sin cuerpo", async (t) => {
     : Response.json({ code: "claim_not_reversible" }, { status: 409 }));
   await assert.rejects(request("advisor/claims/REC-0001/confirm", { method: "POST", csrf: "csrf" }),
     (error) => error instanceof ApiError && error.status === 409 && error.code === "claim_not_reversible");
-  assert.equal(await request("advisor/session", { method: "DELETE", csrf: "csrf", keepalive: true }), undefined);
+  assert.equal(await request("session", { method: "DELETE", csrf: "csrf", keepalive: true }), undefined);
 });

@@ -3,7 +3,7 @@ import sys
 from pathlib import Path
 
 TESTS = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(TESTS))
 sys.path.insert(0, str(TESTS / "architecture"))
 
-from architecture.conftest import gateway as gateway, server as server
+from gateway import gateway as gateway
+from isolated import server as server

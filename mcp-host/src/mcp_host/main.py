@@ -21,7 +21,7 @@ from mcp_host.shared.mcp_client.client import Gateway
 from mcp_host.shared.security.cas import CAS
 from mcp_host.shared.security.sessions import Session, Sessions
 
-COOKIE = "advisor_session"
+COOKIE = "channel_session"
 UI_DIRECTORY = Path(__file__).parent / "features" / "duplicate_charge" / "ui"
 ASSET_TYPES = {
     "app.js": "text/javascript",
@@ -186,15 +186,17 @@ def create_app(settings: Settings | None = None, *, sessions: Sessions | None = 
             raise Failure("not_found")
         return read_ui_file(f"assets/{filename}", media_type)
 
-    @app.post("/api/advisor/session")
+    @app.post("/api/session")
     async def login(data: Login, response: Response) -> dict:
         session = await app.state.sessions.login(data.username, data.password)
         response.set_cookie(
             COOKIE, session.key, max_age=int(session.expires_at - time.monotonic()),
             httponly=True, secure=secure, samesite="strict",
         )
+        if not session.identity.advisor:
+            return {"customer_id": session.identity.subject, "csrf_token": session.csrf}
         return {
-            "advisor_id": session.identity.advisor_id,
+            "advisor_id": session.identity.subject,
             "attention_id": session.identity.attention_id,
             "csrf_token": session.csrf,
         }
@@ -209,22 +211,29 @@ def create_app(settings: Settings | None = None, *, sessions: Sessions | None = 
         async with app.state.sessions.authorized(session) as book:
             return await book.consent(data.conversation_id, data.proposal_id, data.accepted)
 
+    async def advisor(session: Current) -> Session:
+        if not session.identity.advisor:
+            raise Failure("forbidden")
+        return session
+
+    Advisor = Annotated[Session, Depends(advisor)]
+
     @app.get("/api/advisor/cases/{conversation_id}")
-    async def panel(conversation_id: str, session: Current) -> dict:
+    async def panel(conversation_id: str, session: Advisor) -> dict:
         async with app.state.sessions.authorized(session) as book:
             return book.panel(conversation_id)
 
     @app.post("/api/advisor/claims/{claim_id}/confirm", dependencies=[Depends(empty)])
-    async def confirm(claim_id: str, session: Current) -> dict:
+    async def confirm(claim_id: str, session: Advisor) -> dict:
         async with app.state.sessions.authorized(session) as book:
             return await book.confirm(claim_id)
 
     @app.post("/api/advisor/claims/{claim_id}/defer", dependencies=[Depends(empty)])
-    async def defer(claim_id: str, session: Current) -> dict:
+    async def defer(claim_id: str, session: Advisor) -> dict:
         async with app.state.sessions.authorized(session) as book:
             return await book.defer(claim_id)
 
-    @app.delete("/api/advisor/session", status_code=204, dependencies=[Depends(empty)])
+    @app.delete("/api/session", status_code=204, dependencies=[Depends(empty)])
     async def logout(request: Request, session: Current, response: Response):
         request.state.logging_out = True
         await app.state.sessions.logout(session)

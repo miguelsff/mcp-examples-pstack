@@ -19,7 +19,7 @@ def introspect(request: httpx.Request) -> httpx.Response:
     })
 
 
-app = create_app(transport=httpx.MockTransport(introspect))
+app = create_app(transport=None if os.environ["TEST_REAL_CAS"] == "1" else httpx.MockTransport(introspect))
 with socket.socket() as sock:
     sock.bind(("127.0.0.1", 0))
     sock.listen()

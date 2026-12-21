@@ -143,6 +143,7 @@ button:focus-visible, a:focus-visible, #chat-log:focus-visible {
 .privacy, .source { padding: 3px 9px; font-size: 12px; font-weight: 550; border-radius: 6px; line-height: 1.4; background: #edf2fa; color: #526480 }
 #refresh { margin-left: auto; color: #526781 }
 #refresh .icon { width: 17px }
+#conversation:has(+ #advisor[hidden]) { grid-column: 1 / -1 }
 .jump { display: none }
 #chat-error, #advisor-error { margin: 8px 20px }
 #chat-log { flex: 1 1 0; height: 0; min-height: 240px; overflow: auto; padding: 22px 24px 14px; scrollbar-width: thin; scrollbar-color: #cbd5e6 transparent; overscroll-behavior: contain }

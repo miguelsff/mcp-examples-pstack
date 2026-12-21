@@ -54,7 +54,7 @@ class Services:
             if callable(result):
                 return await result()
             return result
-        yield SimpleNamespace(call=call)
+        yield SimpleNamespace(call=call, allows=lambda name: name in self.results)
 
     async def register(self) -> str:
         proposal = await self.book.message("Me cobraron dos veces.")
