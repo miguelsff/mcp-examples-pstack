@@ -8,6 +8,7 @@ from pathlib import Path
 from shutil import copyfile
 
 import pytest
+import yaml
 from fastapi.responses import JSONResponse
 
 from customer_stack import customers as customers
@@ -59,6 +60,28 @@ async def test_timeout_records_one_failed_service_attempt(
     assert customers.ledger.claim_count == 0
 
 
+async def test_local_model_proposals_match_the_requests_received(customers, tmp_path, monkeypatch):
+    monkeypatch.setenv("APP_PROFILE", "local")
+    source = ROOT / "mcp-host/config"
+    copyfile(source / "application.yaml", tmp_path / "application.yaml")
+    local = "application-local.yaml"
+    config = yaml.safe_load((source / local).read_text(encoding="utf-8"))
+    config["llm"]["provider"] = "ollama"
+    config["llm"]["ollama"]["base_url"] = customers.mocks
+    (tmp_path / local).write_text(yaml.safe_dump(config), encoding="utf-8")
+    customers.overrides["/api/chat"] = [
+        JSONResponse({"message": {"content": '{"action":"get_transactions"}'}}),
+        JSONResponse({"detail": "PRIVATE-MODEL-ERROR"}, status_code=503),
+    ]
+    async with chat_session(customers, monkeypatch, tmp_path) as session, session() as client:
+        failed = await query(client)
+    assert failed.status_code == 503
+    assert [path for path, _ in customers.received].count("/api/chat") == 2
+    assert [s[3] for s in steps(failed) if s[:2] == ["Ollama", "proposal"]] == ["ok", "error"]
+    assert steps(failed)[-1][:2] == ["Ollama", "proposal"]
+    assert "PRIVATE-MODEL-ERROR" not in str(steps(failed)) + failed.text
+
+
 async def test_opa_denial_ends_at_gateway_before_execution(chat, customers, tmp_path, monkeypatch):
     # Permitir descubrimiento y exigir un recurso ausente solo en la invocación.
     policy = tmp_path / "access.yaml"
@@ -90,6 +113,29 @@ async def test_opa_denial_ends_at_gateway_before_execution(chat, customers, tmp_
     assert not any(c == "Bank" for c, *_ in route)
 
 
+@pytest.mark.parametrize("customers", [{"GATEWAY_LIMITS__MAX_BODY_BYTES": "400"}], indirect=True)
+async def test_body_limit_ends_at_gateway_before_detection(chat, customers, caplog):
+    caplog.set_level(logging.INFO)
+    async with chat() as client:
+        failed = await query(client)
+    assert failed.status_code == 503 and failed.json() == {"code": "upstream_unavailable"}
+    assert customers.calls == ["get_transactions"]
+    assert not customers.payment_pairs and not customers.summary_requests
+    route = steps(failed)
+    assert not any(op == "execute detect_duplicates" for _, op, *_ in route)
+    component, operation, duration, result = route[-1]
+    assert (component, operation, result) == ("Gateway", "body_limit detect_duplicates", "denied")
+    assert duration >= 0
+    rid = failed.headers["X-Request-Id"]
+    assert any(
+        record.name.startswith("mcp_gateway")
+        and f"request={rid} component=Gateway operation=body_limit result=denied" in record.getMessage()
+        for record in caplog.records
+    )
+    for private in ("MOV-1002", "CARD-0001", "Electro Perú", "Me cobraron dos veces"):
+        assert private not in str(route) + caplog.text + failed.text
+
+
 async def test_each_authorized_read_has_an_observed_service_call(chat, customers):
     async with chat() as client:
         customers.requests.clear()
@@ -102,7 +148,7 @@ async def test_each_authorized_read_has_an_observed_service_call(chat, customers
     operations = [(component, op) for component, op, *_ in route]
     assert operations.count(("Foundry", "scenarios")) == len(customers.foundry_requests) == 1
     assert operations.count(("Foundry", "summary")) == len(customers.summary_requests) == 1
-    assert operations.count(("Payments", "verify")) == len(customers.payment_pairs) > 0
+    assert operations.count(("Payments", "verify")) == len(customers.payment_pairs) == 1
     assert ("Gateway", "tools/list") in operations
     assert ("Server", "tools/list") in operations
     start = operations.index(("Gateway", "authorize get_transactions"))

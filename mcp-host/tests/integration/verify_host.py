@@ -14,8 +14,8 @@ MESSAGES = "/api/chat/messages"
 
 
 @contextmanager
-def host_stack(*, customers, scenarios=None):
-    with isolated_stack(customers=customers, scenarios=scenarios) as (
+def host_stack(*, customers, scenarios=None, gateway_body_limit=None):
+    with isolated_stack(customers=customers, scenarios=scenarios, gateway_body_limit=gateway_body_limit) as (
         mocks, gateway, keys,
     ), ExitStack() as stack:
         directory = Path(stack.enter_context(TemporaryDirectory(prefix="host-test-")))

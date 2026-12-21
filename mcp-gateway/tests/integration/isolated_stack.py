@@ -92,7 +92,7 @@ def _start(stack, directory, app, args, reservation, env):
 
 
 @contextmanager
-def isolated_stack(*, customers, scenarios=None):
+def isolated_stack(*, customers, scenarios=None, gateway_body_limit=None):
     with tempfile.TemporaryDirectory(prefix="mcp-test-") as tmp, ExitStack() as stack:
         directory = Path(tmp)
         private_key, public_key = _write_test_keys(directory)
@@ -136,9 +136,12 @@ def isolated_stack(*, customers, scenarios=None):
             SERVER_CLIENTS__BANK_URL=mocks + "/bank", SERVER_CLIENTS__PAYMENT_URL=mocks + "/payments",
             SERVER_LLM__MOCK_URL=mocks + "/foundry",
         ))
-        _start(stack, directory, "mcp-gateway", ["-m", "mcp_gateway.main"], sockets[2], environment(
+        gateway_env = environment(
             "HOST_GATEWAY", "GATEWAY_SERVER", "GATEWAY_MOCKS", FRAUD_PUBLIC_KEY_FILE=public_key,
             GATEWAY_HTTP__PORT=gateway_port, GATEWAY_SECURITY__CAS_URL=mocks + "/cas",
             GATEWAY_SECURITY__OPA_URL=mocks + "/opa", GATEWAY_PROXY__SERVER_URL=server,
-        ))
+        )
+        if gateway_body_limit is not None:
+            gateway_env["GATEWAY_LIMITS__MAX_BODY_BYTES"] = str(gateway_body_limit)
+        _start(stack, directory, "mcp-gateway", ["-m", "mcp_gateway.main"], sockets[2], gateway_env)
         yield mocks, gateway, tokens

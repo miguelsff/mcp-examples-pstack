@@ -59,20 +59,26 @@ def create_app(
         identity, attention = credentials.authenticate(
             request, str(settings.security.cas_url), local=settings.profile != "prod",
         )
-        message = await read_message(request, settings.limits.max_body_bytes)
-        method = message.get("method", "")
-        params = message.get("params", {})
-        session = Session((identity.sub, identity.sid, attention), identity.exp)
-        proxy: Proxy = app.state.proxy
-        proxy.check_session(method, request.headers.get("mcp-session-id"), session)
-        headers = {"authorization": request.headers["authorization"], "x-attention-id": attention}
         from_host = identity.application == "host"
         trace = Trace.from_host(request, local=settings.profile != "prod") if from_host else Trace("")
+        start = perf_counter()
+        try:
+            message = await read_message(request, settings.limits.max_body_bytes)
+            method = message.get("method", "")
+            session = Session((identity.sub, identity.sid, attention), identity.exp)
+            proxy: Proxy = app.state.proxy
+            proxy.check_session(method, request.headers.get("mcp-session-id"), session)
+            if "x-consent-ref" in request.headers and (not from_host or method != "tools/call"):
+                raise HTTPException(403, "forbidden")
+        except HTTPException as error:
+            operation = "body_limit" if error.status_code == 413 else "validate"
+            trace.record("Gateway", operation, start, "denied")
+            return trace.publish(await reject(request, error))
+        params = message.get("params", {})
+        headers = {"authorization": request.headers["authorization"], "x-attention-id": attention}
         if trace.request_id:
             headers["X-Request-Id"] = trace.request_id
         if "x-consent-ref" in request.headers:
-            if not from_host or method != "tools/call":
-                raise HTTPException(403, "forbidden")
             headers["x-consent-ref"] = request.headers["x-consent-ref"]
         policy = Policy(
             proxy.client, settings.security,

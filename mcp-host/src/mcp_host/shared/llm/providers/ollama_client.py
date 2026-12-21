@@ -30,5 +30,5 @@ class OllamaClient:
                 "options": {"temperature": self.temperature},
             },
         )
-        response = await send(self.http, request, self.timeout)
+        response = await send(self.http, request, self.timeout, operation=("Ollama", "proposal"))
         return json.loads(response.json()["message"]["content"])

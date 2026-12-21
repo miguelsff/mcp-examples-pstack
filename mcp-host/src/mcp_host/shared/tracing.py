@@ -31,7 +31,7 @@ class Trace:
 _current: ContextVar[Trace | None] = ContextVar("chat_trace", default=None)
 _CHAT = {"/api/chat/messages": "messages", "/api/chat/consent": "consent"}
 _OPERATIONS = {
-    "Gateway": {"authorize", "tools/list", "forward"},
+    "Gateway": {"validate", "body_limit", "authorize", "tools/list", "forward"},
     "OPA": {"list", "call"},
     "CAS": {"introspect", "context", "exchange"},
     "Foundry": {"summary"},

@@ -15,6 +15,7 @@ def main():
     parser.add_argument("--screenshots", type=Path, help="Carpeta de capturas fuera del repositorio")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--scenarios", action="store_true", help="Probar el inicio por texto y por botón")
+    mode.add_argument("--gateway-limit", action="store_true", help="Ver un rechazo por tamaño en el panel")
     mode.add_argument("--preview", action="store_true", help="Abrir la demo hasta cerrar Chromium")
     args = parser.parse_args()
     env = {k: v for k, v in os.environ.items() if not k.startswith("FRAUD_")}
@@ -23,11 +24,13 @@ def main():
     entry = Path(__file__).with_name("browser.cjs")
     customers = (token_urlsafe(), token_urlsafe())
     scenarios = Path(__file__).with_name("scenarios.yaml") if args.scenarios else None
-    with host_stack(customers=customers, scenarios=scenarios) as origin:
+    limit = 400 if args.gateway_limit else None
+    with host_stack(customers=customers, scenarios=scenarios, gateway_body_limit=limit) as origin:
         options = {
             "origin": origin, "password": customers[0], "readPassword": customers[1],
             "preview": args.preview,
             "scenarios": args.scenarios,
+            "gatewayLimit": args.gateway_limit,
             "screenshots": str(args.screenshots.resolve()) if args.screenshots else None,
         }
         result = subprocess.run(

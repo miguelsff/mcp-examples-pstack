@@ -325,6 +325,19 @@ async def test_invalid_payloads_and_unknown_methods(client, services):
     assert not services.calls
 
 
+@pytest.mark.parametrize("headers", [
+    {"mcp-session-id": "OTHER-SESSION"}, {"x-consent-ref": "PRIVATE-CONSENT"},
+])
+async def test_host_can_locate_a_rejection_before_policy_without_its_details(client, services, headers):
+    response = await client.post("/tools", json=rpc("tools/list"), headers={
+        "X-Request-Id": "d" * 32, **headers,
+    })
+    assert response.json()["error"]["code"] == -32003
+    assert not services.calls and not services.opa
+    step, = json.loads(response.headers["X-Gateway-Steps"])
+    assert step[:2] == ["Gateway", "validate"] and step[2] >= 0 and step[3] == "denied"
+
+
 async def test_notifications_ping_and_termination(client, services):
     for method, params in (("initialized", {}), ("cancelled", {"requestId": "rpc-7"})):
         body = {"jsonrpc": "2.0", "method": f"notifications/{method}", "params": params}

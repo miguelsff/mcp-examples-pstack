@@ -2,7 +2,7 @@ const { chromium } = require(require.resolve('playwright-core', { paths: [__dirn
 const fs = require('node:fs')
 const path = require('node:path')
 const assert = require('node:assert/strict')
-const { origin, password, readPassword, preview, screenshots, scenarios } = JSON.parse(fs.readFileSync(0, 'utf8'))
+const { origin, password, readPassword, preview, screenshots, scenarios, gatewayLimit } = JSON.parse(fs.readFileSync(0, 'utf8'))
 const session = '/api/session'
 const failed = []
 const outside = new Set()
@@ -230,6 +230,23 @@ async function lostCustomerReply(browser) {
   console.log('PASS no automatic retry after a lost customer reply')
 }
 
+async function gatewayRejection(browser) {
+  const page = await open(browser)
+  await fill(page)
+  await page.click('#sign-in')
+  await page.getByRole('button', {name: 'Tengo un cobro duplicado', exact: true}).click()
+  await page.waitForSelector('#chat-error:visible')
+  assert.equal(await page.innerText('#trace-end'),
+    'Último paso: Gateway · Límite de tamaño de la petición · detect_duplicates · Denegado')
+  assert.match(await page.innerText('#trace-id'), /^[a-f0-9]{32}$/)
+  const steps = await page.innerText('#trace-steps')
+  assert.match(steps, /Ejecución · get_transactions/)
+  assert.doesNotMatch(steps, /Ejecución · detect_duplicates|MOV-1002|Electro Perú/)
+  await privacy(page)
+  await logout(page)
+  console.log('PASS real Gateway body limit ends the trace before detection')
+}
+
 async function main() {
   const browser = await chromium.launch({headless: !preview})
   try {
@@ -240,7 +257,8 @@ async function main() {
       await page.waitForEvent('close', {timeout: 0})
       return
     }
-    if (scenarios) await scenarioStarts(browser)
+    if (gatewayLimit) await gatewayRejection(browser)
+    else if (scenarios) await scenarioStarts(browser)
     else await customerDemo(browser)
     assert.equal(outside.size, 0, 'external origins')
     assert.deepEqual(failed, [])

@@ -68,6 +68,14 @@ El rechazo anterior ocurre en el Host. Para comprobar un rechazo en el Gateway, 
 
 La prueba permite descubrir la consulta, pero OPA deniega la llamada. La traza termina en el Gateway antes de ejecutar la herramienta. Revisa los pasos, no las credenciales ni los movimientos.
 
+Para comprobar en [Chromium](../../mcp-host/README.md#verificar-el-chat-de-clientes) un rechazo anterior a OPA, ejecuta:
+
+```text
+./mcp-host/.venv/Scripts/python.exe mcp-host/tests/ui/verify_ui.py --gateway-limit
+```
+
+Esta prueba configura un límite de 400 bytes solo en su Gateway. La consulta de movimientos funciona, pero el Gateway rechaza la petición de detección con HTTP 413. El chat informa de la indisponibilidad y el panel termina en **Gateway · Límite de tamaño de la petición · detect_duplicates · Denegado**. El Server no ejecuta la detección.
+
 ## Verificar el recorrido con pytest
 
 Con los cuatro entornos preparados:

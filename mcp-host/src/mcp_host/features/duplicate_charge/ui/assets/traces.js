@@ -6,6 +6,7 @@ const actions = {
   list: "Visibilidad", call: "Permiso de llamada", consents: "Registrar consentimiento",
   scenarios: "Escenarios", summary: "Resumen", catalog: "Catálogo de la sesión", validate: "Validación",
   proposal: "Propuesta de lectura",
+  body_limit: "Límite de tamaño de la petición",
   proposal_stale: "Propuesta vencida o no vigente", forward: "Reenvío al servidor",
 };
 
