@@ -11,7 +11,7 @@ def detect_duplicates(window: int) -> ToolDefinition:
         "detect_duplicates",
         "Compara los movimientos recibidos y explica las posibles coincidencias, sin verificar el pago.",
         "transactions:read", Movements, Candidates, partial(handle, window=window),
-        classification=Classification("read", "confidential", "medium"),
+        classification=Classification("read", "restricted", "medium"),
         title="Comparar cargos",
         readOnlyHint=True, openWorldHint=False,
     )

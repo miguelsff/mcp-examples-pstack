@@ -8,7 +8,7 @@ summarize_case = tool(
     "Resume los hechos con un modelo e indica el origen del texto. Puede consultar al procesador de pagos externo.",
     "cases:summarize", Case, Summary, handle,
     ownership_resource=lambda req: {"pair": req.pair.model_dump()},
-    classification=Classification("read", "confidential", "medium"),
+    classification=Classification("read", "restricted", "medium"),
     title="Resumir el caso",
     readOnlyHint=True, openWorldHint=True,
 )

@@ -1,13 +1,14 @@
 """Punto de entrada exclusivo de las regresiones que usan una sesión de asesor."""
 from dataclasses import replace
+from functools import partial
 from typing import Literal
 from unittest.mock import patch
 
 from pydantic import Field
 
 from mcp_server import registry, server
-from mcp_server.features.create_claim.schemas import ClaimRequest
 from mcp_server.features.context import DemoCall
+from mcp_server.features.create_claim.handler import handle
 from mcp_server.shared.models.transaction import Model, Text
 
 from .context import AdvisorCall
@@ -21,13 +22,6 @@ class AdvisorClaim(Model):
     status: Literal["pending_review", "resolved_no_duplicate", "awaiting_confirmation", "reversed"]
 
 
-async def register(request: ClaimRequest, call: AdvisorCall):
-    return await call.bank.request(
-        "POST", "/claims", "bank:claims:create", AdvisorClaim,
-        resource={"pair": request.pair.model_dump()}, body=request.model_dump(),
-    )
-
-
 def build_catalog(settings, http):
     demo = registry.build_catalog(settings, http)
 
@@ -37,7 +31,8 @@ def build_catalog(settings, http):
         return AdvisorCall(name, cas, call.settings, call.llm)
 
     tools = [
-        replace(tool, handler=register, output_model=AdvisorClaim) if tool.name == "create_claim" else tool
+        replace(tool, handler=partial(handle, response=AdvisorClaim), output_model=AdvisorClaim)
+        if tool.name == "create_claim" else tool
         for tool in demo.tools
     ]
     return replace(demo, tools=[*tools, reverse_transaction, notify_customer], context=context)

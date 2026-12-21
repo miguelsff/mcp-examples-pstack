@@ -14,7 +14,7 @@ class Classification:
     """Información interna del equipo, no es una anotación MCP ni una política de acceso."""
 
     operation: Literal["read", "write"]
-    sensitivity: Literal["public", "internal", "confidential"]
+    sensitivity: Literal["public", "internal", "confidential", "restricted"]
     criticality: Literal["low", "medium", "high"]
 
 

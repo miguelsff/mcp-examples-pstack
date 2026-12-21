@@ -1,4 +1,4 @@
-import os
+from urllib.parse import urljoin
 
 from mcp_server.features.context import DemoCall
 
@@ -14,5 +14,5 @@ class AdvisorCall(DemoCall):
 
     @property
     def messages(self):
-        url = os.getenv("TEST_MESSAGES_URL", "http://127.0.0.1:8300/messages")
+        url = urljoin(self.bank.url, "/messages")
         return NotificationClient(self.cas, self.tool, url)

@@ -219,6 +219,9 @@ def test_customer_http_matrix_does_not_delegate_advisor_operations():
     assert len(HTTP["web"]) == 7
     assert not any("/advisor/" in route["path"] for route in HTTP["web"])
     assert "confirmation" not in HTTP["mcp"]
+    for route in HTTP["services"]:
+        if route["path"] in ("/cas/exchange", "/opa/decision"):
+            assert route["optional"] == ["pair"]
     permissions = HTTP["mcp"]["permissions"]
     assert all(rule["purpose"] == "session" for rule in permissions.values())
     delegated = {scope for rule in permissions.values() for scope in rule["delegatedScopes"]}
@@ -269,6 +272,8 @@ def test_advisor_http_matrix_preserves_private_consent_and_confirmation():
     assert permissions["reverse_transaction"]["purpose"] == "confirmation"
     assert permissions["reverse_transaction"]["scope"] == "transactions:reverse"
 
+    for path in ("/cas/exchange", "/opa/decision"):
+        assert set(services["POST", path]["optional"]) == {"pair", "claim_id"}
     assert services["POST", "/bank/claims/{claim_id}/reversal"]["scope"] == "bank:reverse"
     assert services["GET", "/bank/claims/{claim_id}/reversal"]["scope"] == "bank:claims:read"
     permitted_scopes = {scope for rule in permissions.values() for scope in rule["delegatedScopes"]}

@@ -135,9 +135,7 @@ def isolated_stack(*, opa_outage=False, customers=None, scenarios=None):
             credentials["OPA_POLICY_FILE"] = str(tests / "advisor/access.yaml")
             gateway_options["GATEWAY_SECURITY__PUBLICATION_FILE"] = str(tests / "advisor/publication.yaml")
             entrypoint = "advisor.server"
-            server_options = {
-                "PYTHONPATH": os.pathsep.join(("src", str(tests))), "TEST_MESSAGES_URL": mocks + "/messages",
-            }
+            server_options["PYTHONPATH"] = os.pathsep.join(("src", str(tests)))
         if scenarios is not None:
             credentials["FRAUD_SCENARIOS_FILE"] = str(scenarios)
         _start(stack, directory, "mocks", ["main.py"], sockets[0], environment(

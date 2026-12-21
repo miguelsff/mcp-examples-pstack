@@ -30,6 +30,9 @@ def http():
     extra = read(HERE / "http.json")
     for key in ("services", "web", "errors"):
         data[key].extend(extra[key])
+    for route in data["services"]:
+        if route["path"] in ("/cas/exchange", "/opa/decision"):
+            route["optional"].append("claim_id")
     data["mcp"]["permissions"].update(extra["mcp"]["permissions"])
     data["mcp"]["confirmation"] = extra["mcp"]["confirmation"]
     return data

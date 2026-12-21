@@ -1,6 +1,6 @@
-from mcp_server.features.create_claim.schemas import Claim, ClaimRequest
+from mcp_server.features.create_claim.schemas import ClaimRequest
 from mcp_server.features.get_transactions.schemas import Transactions
-from mcp_server.shared.models.transaction import TransactionPair
+from mcp_server.shared.models.transaction import Model, TransactionPair
 
 from .api import API
 
@@ -12,8 +12,8 @@ class BankClient(API):
             resource={"pair": pair.model_dump()} if pair else {},
         )
 
-    async def claim(self, request: ClaimRequest):
+    async def claim[T: Model](self, request: ClaimRequest, response: type[T]) -> T:
         return await self.request(
-            "POST", "/claims", "bank:claims:create", Claim,
+            "POST", "/claims", "bank:claims:create", response,
             resource={"pair": request.pair.model_dump()}, body=request.model_dump(),
         )

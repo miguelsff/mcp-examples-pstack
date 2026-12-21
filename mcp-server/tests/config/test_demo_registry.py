@@ -23,9 +23,9 @@ async def test_registered_customer_operations(monkeypatch):
                     tool.ownership_resource is not None, tool.consent_resource is not None)
         for tool in catalog.tools
     } == {
-        "get_transactions": ("read", "confidential", "medium", "transactions:read", True, False),
-        "detect_duplicates": ("read", "confidential", "medium", "transactions:read", False, False),
-        "verify_payment": ("read", "confidential", "medium", "payments:verify", True, False),
-        "summarize_case": ("read", "confidential", "medium", "cases:summarize", True, False),
-        "create_claim": ("write", "confidential", "high", "claims:create", True, True),
+        "get_transactions": ("read", "restricted", "medium", "transactions:read", True, False),
+        "detect_duplicates": ("read", "restricted", "medium", "transactions:read", False, False),
+        "verify_payment": ("read", "restricted", "medium", "payments:verify", True, False),
+        "summarize_case": ("read", "restricted", "medium", "cases:summarize", True, False),
+        "create_claim": ("write", "restricted", "high", "claims:create", True, True),
     }

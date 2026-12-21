@@ -8,7 +8,7 @@ verify_payment = tool(
     "Contrasta dos cargos con la evidencia del procesador de pagos externo.",
     "payments:verify", Payment, Verification, handle,
     ownership_resource=lambda request: {"pair": request.pair.model_dump()},
-    classification=Classification("read", "confidential", "medium"),
+    classification=Classification("read", "restricted", "medium"),
     title="Verificar el pago",
     readOnlyHint=True, openWorldHint=True,
 )

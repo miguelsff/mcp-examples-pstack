@@ -54,6 +54,23 @@ async def test_forbidden_and_bad_input(demo):
     assert not any(path in ("/cas/context", "/cas/exchange", "/payments/verify") for _, path, *_ in demo.requests)
 
 
+@pytest.mark.parametrize("demo", ["advisor"], indirect=True)
+async def test_advisor_notifications_cannot_leave_the_bank_simulator(demo, monkeypatch):
+    monkeypatch.setenv("TEST_MESSAGES_URL", "https://unlisted.example.test/messages")
+    result = await demo.call(await demo.connect(), "notify_customer")
+    assert result["result"]["structuredContent"] == demo.outputs["notify_customer"]
+
+
+@pytest.mark.parametrize("demo", ["customer", "advisor"], indirect=True)
+async def test_lost_claim_reply_never_retries_or_assumes_rejection(demo):
+    demo.overrides["POST", "/bank/claims"] = httpx.ReadTimeout("lost response")
+    headers = await demo.connect()
+    result = (await demo.call(headers | {"X-Consent-Ref": "consent"}, "create_claim"))["result"]
+    assert result["isError"] and "structuredContent" not in result
+    assert result["content"][0]["text"] == "outcome_unknown"
+    assert sum(path == "/bank/claims" for _, path, *_ in demo.requests) == 1
+
+
 async def test_bank_and_payment_failures_in_the_same_session(demo):
     headers = await demo.connect()
     demo.overrides["GET", "/bank/transactions"] = httpx.Response(503)
