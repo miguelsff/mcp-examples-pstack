@@ -12,14 +12,11 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, field_validator
 
 import opa
-import payments
-from bank import Ledger, Transaction
 from cas import Approval, Authority
 from cas.models import (
     ASSIGNMENTS, Confirmation, Consent, Decision, Exchange, Failure, Input,
     Introspection, Login, Registration, Text, Verification, require,
 )
-from messages import Messages, Notification
 
 
 class Dates(BaseModel):
@@ -62,12 +59,10 @@ def port() -> int:
     return value
 
 
-def create_app(*, advisor: str = "A01") -> FastAPI:
+def create_app(*, advisor: str = "A01", security_only: bool = False) -> FastAPI:
     if os.getenv("APP_PROFILE", "local") not in ("local", "test"):
         raise RuntimeError("Los simuladores solo admiten local y test")
     cas = Authority(ASSIGNMENTS[advisor], port())
-    bank = Ledger()
-    messages = Messages()
     app = FastAPI(
         openapi_url=None, redirect_slashes=False, dependencies=[Depends(validate_request)]
     )
@@ -119,6 +114,29 @@ def create_app(*, advisor: str = "A01") -> FastAPI:
             cas.logout(token)
             return {"active": False}
 
+    @app.post("/opa/decision")
+    def decide(request: Request, data: Decision):
+        with access(request, "gateway") as (token, session):
+            ref = request.headers.get("x-consent-ref")
+            try:
+                opa.authorize(data, token, session.account, bank, ref)
+                if data.action == "call" and data.tool == "create_claim":
+                    session.check_consent(ref, data.pair)
+            except Failure:
+                return {"allow": False}
+            return {"allow": True}
+
+    if security_only:
+        bank = None
+        return app
+
+    import payments
+    from bank import Ledger, Transaction
+    from messages import Messages, Notification
+
+    bank = Ledger()
+    messages = Messages()
+
     @app.post("/cas/consents")
     def consent(request: Request, data: Consent):
         with access(request, "host") as (token, session):
@@ -140,18 +158,6 @@ def create_app(*, advisor: str = "A01") -> FastAPI:
             return cas.issue(
                 session, token.sid, "transactions:reverse", "confirmation", expires, approval_ref=ref, **binding
             )
-
-    @app.post("/opa/decision")
-    def decide(request: Request, data: Decision):
-        with access(request, "gateway") as (token, session):
-            ref = request.headers.get("x-consent-ref")
-            try:
-                opa.authorize(data, token, session.account, bank, ref)
-                if data.action == "call" and data.tool == "create_claim":
-                    session.check_consent(ref, data.pair)
-            except Failure:
-                return {"allow": False}
-            return {"allow": True}
 
     @app.post("/cas/exchange")
     def exchange(request: Request, data: Exchange):

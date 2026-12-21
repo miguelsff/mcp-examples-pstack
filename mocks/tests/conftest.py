@@ -33,6 +33,8 @@ def configured(monkeypatch, tmp_path, key):
     monkeypatch.setenv("APP_PROFILE", "test")
     monkeypatch.setenv("FRAUD_PRIVATE_KEY_FILE", str(pem))
     monkeypatch.setenv("FRAUD_ADVISOR_PASSWORD", token_urlsafe())
+    monkeypatch.delenv("FRAUD_CUSTOMER_A_PASSWORD", raising=False)
+    monkeypatch.delenv("FRAUD_CUSTOMER_B_PASSWORD", raising=False)
     monkeypatch.delenv("FRAUD_MCP_AUDIENCE", raising=False)
     monkeypatch.delenv("FRAUD_MOCKS_PORT", raising=False)
     for service in ("HOST", "GATEWAY", "SERVER"):

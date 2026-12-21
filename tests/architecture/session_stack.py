@@ -12,7 +12,7 @@ from cryptography.hazmat.primitives import serialization
 
 from fastapi.responses import JSONResponse
 from gateway import Gateway
-from conftest import run_server
+from isolated import run_server
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "mcp-host/src"))
@@ -82,7 +82,7 @@ async def stack(authority):
         monkeypatch.setenv(key, value)
     monkeypatch.delenv("FRAUD_ADVISOR_PASSWORD", raising=False)
     app = create_app()
-    services = create_mocks()
+    services = create_mocks(security_only=True)
     mocks = uvicorn.Server(uvicorn.Config(services, log_level="error", ws="none"))
     http = httpx.AsyncClient(trust_env=False)
     client = Channel(gateway, CAS(http, origin + "/cas", host), passwords)

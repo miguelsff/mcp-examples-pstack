@@ -141,9 +141,11 @@ class Authority:
 
     def login(self, data: Login) -> dict:
         profile = self._profiles.get(data.username)
-        if not profile or not compare_digest(profile[2], data.password.encode()):
+        if not profile:
             raise invalid()
-        account, role, _ = profile
+        account, role, password = profile
+        if not compare_digest(password, data.password.encode()):
+            raise invalid()
         sid = token_urlsafe()
         expires = int(time()) + 900
         scopes = frozenset({"tools:list"} | {
