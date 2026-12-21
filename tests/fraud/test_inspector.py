@@ -46,18 +46,23 @@ async def test_no_credential_or_debug_output_on_failed_login(customers, stdin):
     assert b"incorrecta" not in err and b"Traceback" not in err
 
 
-@pytest.mark.parametrize("client, expected, foreign", [
-    ("B", ["MOV-2001", "MOV-2002", "MOV-2003", "MOV-2004"], PAIR_A),
-    ("A", ["MOV-1002", "MOV-1007"], PAIR_B),
-])
-async def test_inspector_reads_only_own_data_without_chat(customers, client, expected, foreign):
+async def assert_own_movements(peer, client):
+    expected = {
+        "A": ["MOV-1002", "MOV-1007"],
+        "B": ["MOV-2001", "MOV-2002", "MOV-2003", "MOV-2004"],
+    }
+    response = await peer.call("get_transactions", {})
+    rows = response["result"]["structuredContent"]["transactions"]
+    assert [row["transaction_id"] for row in rows] == expected[client]
+
+
+@pytest.mark.parametrize("client, foreign", [("B", PAIR_A), ("A", PAIR_B)])
+async def test_inspector_reads_only_own_data_without_chat(customers, client, foreign):
     async with httpx.AsyncClient(trust_env=False) as http:
         peer = await connect(http, customers, client)
         names = READS if client == "B" else READS | {"create_claim"}
         assert {tool["name"] for tool in await peer.tools()} == names
-        response = await peer.call("get_transactions", {})
-        rows = response["result"]["structuredContent"]["transactions"]
-        assert [row["transaction_id"] for row in rows] == expected
+        await assert_own_movements(peer, client)
         denied = await peer.call("verify_payment", {"pair": foreign})
         assert denied["error"] == {"code": -32003, "message": "forbidden"}
         assert not customers.payment_pairs
@@ -133,11 +138,8 @@ async def test_opa_uses_the_signed_application_for_list_call_and_exchange(custom
 
 
 @pytest.mark.parametrize("customers", [{"FRAUD_INSPECTOR_TTL_SECONDS": "4"}], indirect=True)
-@pytest.mark.parametrize("client, names, own_ids", [
-    ("A", READS | {"create_claim"}, ["MOV-1002", "MOV-1007"]),
-    ("B", READS, ["MOV-2001", "MOV-2002", "MOV-2003", "MOV-2004"]),
-])
-async def test_expiry_after_discovery_requires_new_credential_and_session(customers, client, names, own_ids):
+@pytest.mark.parametrize("client, names", [("A", READS | {"create_claim"}), ("B", READS)])
+async def test_expiry_after_discovery_requires_new_credential_and_session(customers, client, names):
     async with httpx.AsyncClient(trust_env=False) as http:
         peer = await connect(http, customers, client)
         assert {tool["name"] for tool in await peer.tools()} == names
@@ -154,6 +156,4 @@ async def test_expiry_after_discovery_requires_new_credential_and_session(custom
         del peer.headers["MCP-Session-Id"]
         await peer.initialize()
         assert {tool["name"] for tool in await peer.tools()} == names
-        result = await peer.call("get_transactions", {})
-        rows = result["result"]["structuredContent"]["transactions"]
-        assert [row["transaction_id"] for row in rows] == own_ids
+        await assert_own_movements(peer, client)

@@ -8,6 +8,11 @@ from isolated import SERVER, launch_server, prepare_server
 from wheel_install import install_calculation
 
 
+def copy_build_files(project):
+    for name in ("pyproject.toml", "uv.lock"):
+        copyfile(SERVER / name, project / name)
+
+
 @pytest.mark.parametrize("residue", [
     "features/context.py", "features/add/prompt.md", "shared/clients/api.py",
 ])
@@ -18,8 +23,7 @@ def test_calculation_wheel_rejects_unused_demo_files(tmp_path, residue):
     module.parent.mkdir(parents=True)
     (package / "__init__.py").touch()
     module.write_text("# Residuo no importado por el registro.\n", encoding="utf-8")
-    for name in ("pyproject.toml", "uv.lock"):
-        copyfile(SERVER / name, project / name)
+    copy_build_files(project)
 
     with pytest.raises(AssertionError) as failure:
         install_calculation(project, tmp_path)
@@ -31,8 +35,7 @@ def server(tmp_path_factory, registry):
     root = tmp_path_factory.mktemp("adaptation")
     project = root / "project"
     key, gateway_token, env = prepare_server(project, registry)
-    for name in ("pyproject.toml", "uv.lock"):
-        copyfile(SERVER / name, project / name)
+    copy_build_files(project)
 
     python = install_calculation(project, root)
 
