@@ -2,6 +2,8 @@
 
 En Windows, abre Git Bash o Windows PowerShell en la raíz del repositorio. La demo usa Python 3.13 y cuatro entornos separados. No necesita Docker, un modelo descargado, credenciales de nube ni MCP Inspector.
 
+Para iniciar y detener solo el MCP Server desde tu IDE, [usa el modo de desarrollo](Depurar-servidor.md).
+
 ## Preparar una sola vez
 
 Con [uv](https://docs.astral.sh/uv/) y Python 3.13 instalados, ejecuta estas líneas en cualquiera de las dos terminales. Esta es la única fase que puede descargar paquetes. Si la caché ya está completa, añade `--offline` a cada línea.

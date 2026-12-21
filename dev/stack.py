@@ -75,15 +75,7 @@ def configure(directory: Path, ports: dict[str, int]) -> dict[str, dict[str, str
     return environments
 
 
-def start(stack: ExitStack, name: str, env: dict[str, str]) -> subprocess.Popen:
-    project = ROOT / name
-    python = project / ".venv" / "Scripts" / "python.exe"
-    if not python.is_file():
-        raise RuntimeError(f"Prepara {name} con uv sync --locked --project {name}")
-    entry = {
-        "mocks": "main", "mcp-server": "mcp_server.server",
-        "mcp-gateway": "mcp_gateway.main", "mcp-host": "mcp_host.main",
-    }
+def local_environment() -> dict[str, str]:
     base = {
         key: value for key, value in os.environ.items()
         if key.upper() in {"SYSTEMROOT", "WINDIR", "PATH", "TEMP", "TMP", "USERPROFILE",
@@ -93,8 +85,20 @@ def start(stack: ExitStack, name: str, env: dict[str, str]) -> subprocess.Popen:
         APP_PROFILE="local", PYTHONPATH="src", PYTHONUTF8="1", NO_PROXY="*",
         FASTMCP_ENABLE_RICH_LOGGING="false", FASTMCP_CHECK_FOR_UPDATES="off", OTEL_SDK_DISABLED="true",
     )
+    return base
+
+
+def start(stack: ExitStack, name: str, env: dict[str, str]) -> subprocess.Popen:
+    project = ROOT / name
+    python = project / ".venv" / "Scripts" / "python.exe"
+    if not python.is_file():
+        raise RuntimeError(f"Prepara {name} con uv sync --locked --project {name}")
+    entry = {
+        "mocks": "main", "mcp-server": "mcp_server.server",
+        "mcp-gateway": "mcp_gateway.main", "mcp-host": "mcp_host.main",
+    }
     process = subprocess.Popen(
-        [python, "-m", entry[name]], cwd=project, env=base | env,
+        [python, "-m", entry[name]], cwd=project, env=local_environment() | env,
         stdin=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW,
     )
     stack.callback(stop, process)
@@ -118,7 +122,7 @@ def check(processes: dict[str, subprocess.Popen]) -> None:
 
 
 def launch(
-    stack: ExitStack, directory: Path, dynamic: bool,
+    stack: ExitStack, directory: Path, dynamic: bool, *, server_config: Path | None = None,
 ) -> tuple[dict[str, subprocess.Popen], dict[str, int]]:
     reservations = {name: stack.enter_context(socket.socket()) for name in PORTS}
     for name, reservation in reservations.items():
@@ -134,9 +138,13 @@ def launch(
     services = {}
     for name, env in configure(directory, ports).items():
         reservations[name].close()
-        services[name] = start(stack, name, env)
+        if name == "mcp-server" and server_config:
+            server_config.write_text(json.dumps(env), encoding="utf-8")
+        else:
+            services[name] = start(stack, name, env)
     deadline = time.monotonic() + 45
-    for name, port in ports.items():
+    for name in services:
+        port = ports[name]
         while True:
             check(services)
             with socket.socket() as probe:

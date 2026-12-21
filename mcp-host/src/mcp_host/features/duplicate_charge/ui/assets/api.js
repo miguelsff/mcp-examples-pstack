@@ -10,6 +10,22 @@ export class ApiError extends Error {
   }
 }
 
+export function publicChatError(error, path, body) {
+  if (path === "chat/messages") {
+    return error.status === 503
+      ? "El servicio no está disponible. Vuelve a enviar tu mensaje más tarde."
+      : "No pudimos revisar tu mensaje. Intenta enviarlo de nuevo.";
+  }
+  if (error.code === "proposal_stale" || error.code === "consent_required") {
+    return "Esta propuesta ya no está vigente.";
+  }
+  if (!body.accepted) return "No pudimos confirmar la cancelación de la propuesta.";
+  if (error.code === "forbidden" || error.code === "dependency_unavailable") {
+    return "No pudimos validar la autorización para registrar tu reclamo.";
+  }
+  return "No pudimos confirmar si el banco registró tu reclamo.";
+}
+
 function readTrace(headers) {
   const id = headers.get("X-Request-Id");
   if (!id || !/^[a-f0-9]{32}$/.test(id)) return;

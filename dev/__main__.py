@@ -20,7 +20,7 @@ def wait_for_enter(stopped: Event) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Entorno local de pruebas")
-    parser.add_argument("mode", choices=("demo",))
+    parser.add_argument("mode", choices=("demo", "dev"))
     parser.add_argument("--dynamic-ports", action="store_true", help="Pedir cuatro puertos libres")
     args = parser.parse_args()
     stopped = Event()
@@ -31,13 +31,19 @@ def main() -> None:
 
     with TemporaryDirectory(prefix="mcp-local-") as tmp, ExitStack() as stack:
         directory = Path(tmp)
-        services, ports = launch(stack, directory, args.dynamic_ports)
+        server_config = directory / "server.json" if args.mode == "dev" else None
+        services, ports = launch(stack, directory, args.dynamic_ports, server_config=server_config)
         print(f"Cuentas: {directory / 'clientes.json'}")
         print(f"CAS: http://{LOOPBACK}:{ports['mocks']}/cas")
         print(f"Server: http://{LOOPBACK}:{ports['mcp-server']}/mcp")
         print(f"Gateway: http://{LOOPBACK}:{ports['mcp-gateway']}/tools")
         print(f"Chat: http://{LOOPBACK}:{ports['mcp-host']}/")
-        print("Demo lista. Pulsa Intro o Ctrl+C para cerrar.", flush=True)
+        if server_config:
+            print(f"IDE: {server_config}")
+            print("Entorno listo. Inicia el servidor desde el IDE con el módulo dev.server y la ruta de IDE.")
+        else:
+            print("Demo lista.")
+        print("Pulsa Intro o Ctrl+C para cerrar.", flush=True)
         Thread(target=wait_for_enter, args=(stopped,), daemon=True).start()
         while not stopped.wait(.25):
             check(services)
