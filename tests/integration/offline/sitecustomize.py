@@ -8,6 +8,15 @@ from pathlib import Path
 def install(directory):
     journal = Path(directory) / f"{os.getpid()}.net"
 
+    direct = os.environ.get("DEMO_TEST_DIRECT") == "1"
+    for name in os.environ:
+        if name.endswith(("OPENAI_API_KEY", "FOUNDRY_ACCESS_TOKEN")):
+            with (Path(directory) / "key-recipients.txt").open("a", encoding="ascii") as log:
+                print(Path.cwd().name, name, file=log)
+        if direct and name in ("FRAUD_PRIVATE_KEY_FILE", "FRAUD_PUBLIC_KEY_FILE"):
+            with (Path(directory) / "pem-consumers.txt").open("a", encoding="ascii") as log:
+                print(Path.cwd().name, name, Path(os.environ[name]).name, file=log)
+
     def record(line):
         with journal.open("a", encoding="ascii") as stream:
             print(line, file=stream)
@@ -24,9 +33,10 @@ def install(directory):
     def audit(event, args):
         if event == "subprocess.Popen" and args[3] is not None:
             env = args[3]
-            if "OPENAI_API_KEY" in env:
-                with (Path(directory) / "key-recipients.txt").open("a", encoding="ascii") as log:
-                    print(Path(args[2]).name, file=log)
+            for name in env:
+                if name.endswith(("OPENAI_API_KEY", "FOUNDRY_ACCESS_TOKEN")):
+                    with (Path(directory) / "key-recipients.txt").open("a", encoding="ascii") as log:
+                        print(Path(args[2]).name, name, file=log)
             env["DEMO_TEST_AUDIT"] = directory
             env["PYTHONPATH"] = os.pathsep.join((str(Path(__file__).parent), env.get("PYTHONPATH", "")))
         elif event in ("socket.getaddrinfo", "socket.gethostbyname", "socket.gethostbyaddr"):

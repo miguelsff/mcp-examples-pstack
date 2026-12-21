@@ -8,8 +8,8 @@ from fastmcp import FastMCP
 from starlette.middleware import Middleware
 
 from .adapters.fastmcp_adapter import adapt
-from .registry import Settings, build_catalog, load_credentials
-from .settings import load_settings
+from .registry import build_catalog, load_credentials
+from .settings import Settings, load_settings
 from .shared.security.transport import GatewayGuard
 
 

@@ -1,10 +1,12 @@
-"""OpenAI en memoria; solo los servicios de la demo usan sockets de loopback."""
+"""El resumen usa OpenAI en memoria y el chat conserva el simulador local."""
 import json
+from shutil import copyfile
 
 import httpx
 import pytest
+import yaml
 
-from customer_stack import chat_session, customer_services, serve
+from customer_stack import ROOT, chat_session, customer_services, serve
 from mcp_server.server import create_app
 
 
@@ -16,14 +18,21 @@ def completion(content):
 
 @pytest.mark.asyncio
 async def test_openai_summary_keeps_chat_simulated_and_amount_local(tmp_path, monkeypatch):
+    source = ROOT / "mcp-server/config"
+    copyfile(source / "application.yaml", tmp_path / "application.yaml")
+    profile = tmp_path / "application-local.yaml"
+    data = yaml.safe_load((source / profile.name).read_text(encoding="utf-8"))
+    data["llm"]["provider"] = "openai"
+    data["security"]["allowed_hosts"] = ["api.openai.com"]
+    profile.write_text(yaml.safe_dump(data), encoding="utf-8")
+
     requests = []
     async with (
         customer_services(tmp_path, monkeypatch) as (services, reservation),
         httpx.AsyncClient(trust_env=False) as local,
     ):
-        monkeypatch.setenv("APP_PROFILE", "connected")
-        monkeypatch.setenv("SERVER_LLM__PROVIDER", "openai")
-        monkeypatch.setenv("SERVER_SECURITY__ALLOWED_HOSTS", '["api.openai.com"]')
+        monkeypatch.setenv("APP_PROFILE", "local")
+        monkeypatch.setenv("SERVER_CONFIG_DIR", str(tmp_path))
         monkeypatch.setenv("OPENAI_API_KEY", "test-only-summary")
 
         async def respond(request):
@@ -34,8 +43,7 @@ async def test_openai_summary_keeps_chat_simulated_and_amount_local(tmp_path, mo
             return completion("Una sola compra generó dos cargos de {importe}.")
 
         async with serve(create_app(transport=httpx.MockTransport(respond)), reservation):
-            # En la demo real el Host y OPA se ejecutan en procesos independientes.
-            monkeypatch.setenv("APP_PROFILE", "test")
+            monkeypatch.delenv("OPENAI_API_KEY")
             async with chat_session(services, monkeypatch) as chat, chat() as client:
                 response = await client.post("/api/chat/messages", json={"text": "Me cobraron dos veces"})
 

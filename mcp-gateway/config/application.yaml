@@ -5,5 +5,3 @@ proxy:
   timeout_seconds: 12
 limits:
   max_body_bytes: 262144
-logging:
-  level: INFO

@@ -4,7 +4,7 @@ El agente y el cliente FastMCP se ejecutan en la misma aplicación FastAPI. La i
 
 ## Abrir el chat del Host
 
-Con [los simuladores](../mocks/README.md), el Server, el Gateway y el Host en ejecución, abre [el chat](http://127.0.0.1:8000/). Ingresa como `cliente-a` o `cliente-b` con la contraseña configurada en CAS. Usa perfiles de navegador separados para probar ambos simultáneamente.
+Con [los simuladores](../mocks/README.md), el Server, el Gateway y el Host en ejecución, abre [el chat](http://127.0.0.1:8000/). Ingresa como `cliente-a` o `cliente-b` con la contraseña configurada en CAS. Usa perfiles de navegador separados para probar ambos simultáneamente. Con `bash demo.sh`, usa las [cuentas de demo](../docs/fraud/Demo-local.md#cuentas-de-demo).
 
 1. A puede pulsar **Me cobraron dos veces** para preparar un borrador. Puede editar el texto y pulsar **Enviar** para iniciar el escenario. Las otras dos sugerencias siguen enviando su frase directamente. Ante una propuesta de reclamo puede aceptar o cancelar.
 2. B puede pulsar «Tengo un cobro duplicado». Responde «Comercio Demo» o «11/10/2025». Como los dos pares coinciden con esos datos, el chat vuelve a preguntar. Responde «S/ 35» o «S/ 45,50» para recibir el resumen de esa compra sin propuesta de registro.
@@ -72,7 +72,7 @@ $env:PYTHONPATH = "src"
 .\.venv\Scripts\python.exe -m mcp_host.main
 ```
 
-La dirección local es `http://127.0.0.1:8000`. Para la demo simulada comprueba que `llm.provider` sea `mock` en los YAML locales del [Host](config/application-local.yaml) y del [Server](../mcp-server/config/application-local.yaml). El perfil local permite elegir Ollama si ya está instalado o [probar el protocolo de Foundry en otro destino local](../docs/fraud/Foundry.md). La demo local no conecta con Azure.
+La dirección local es `http://127.0.0.1:8000`. Para la demo simulada comprueba que `llm.provider` sea `mock` en los YAML locales del [Host](config/application-local.yaml) y del [Server](../mcp-server/config/application-local.yaml). Para cambiar solo el chat, elige `ollama`, `foundry` u `openai` en el `application-local.yaml` del Host. La [guía del modelo](../docs/fraud/Foundry.md) explica cómo autorizar un destino externo y entregar la credencial al proceso.
 
 ## Dónde cambiar el comportamiento
 

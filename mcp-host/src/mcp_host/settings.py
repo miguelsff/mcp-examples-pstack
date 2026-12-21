@@ -1,7 +1,7 @@
 import os
 from ipaddress import ip_address
 from pathlib import Path
-from typing import Annotated, ClassVar, Literal, Self
+from typing import Annotated, ClassVar, Literal, Self, final, get_args
 
 from pydantic import (
     AfterValidator,
@@ -32,6 +32,7 @@ def _reject_boolean(value: object) -> object:
     return value
 
 
+Profile = Literal["local", "test", "prod"]
 NonBlank = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 Port = Annotated[int, Field(ge=1, le=65535), BeforeValidator(_reject_boolean)]
 Seconds = Annotated[float, Field(gt=0, allow_inf_nan=False), BeforeValidator(_reject_boolean)]
@@ -67,6 +68,12 @@ class SecuritySettings(_Section):
         if url.host is None or url.host.lower() not in {host.lower() for host in self.allowed_hosts}:
             raise ValueError(f"{field} must use a host listed in security.allowed_hosts")
 
+    def check_service(self, profile: Profile, field: str, url: HttpUrl) -> None:
+        if profile == "prod":
+            self.require_https(field, url)
+        elif not _is_loopback(url.host or ""):
+            raise ValueError(f"{field} must use loopback outside prod")
+
 
 class McpSettings(_Section):
     gateway_url: Endpoint
@@ -99,10 +106,39 @@ class LlmSettings(_Section):
     provider: Literal["mock", "ollama", "foundry", "openai"]
     timeout_seconds: Seconds = 5.0
     mock_url: Endpoint | None = None
-    temperature: Annotated[float, Field(ge=0, allow_inf_nan=False), BeforeValidator(_reject_boolean)]
+    temperature: Annotated[float, Field(ge=0, allow_inf_nan=False), BeforeValidator(_reject_boolean)] = 0.2
     ollama: OllamaSettings | None = None
     foundry: FoundrySettings | None = None
     openai: OpenAISettings | None = None
+
+    def validate_provider(self, profile: Profile, security: SecuritySettings) -> None:
+        required = {"test": "mock", "prod": "foundry"}.get(profile)
+        if required and self.provider != required:
+            raise ValueError(f"llm.provider is incompatible with the {profile} profile")
+        if self.provider == "mock" and self.mock_url is None:
+            raise ValueError("llm.mock_url is required")
+        if self.provider == "ollama" and self.ollama is None:
+            raise ValueError("llm.ollama requires base_url and model")
+        if self.provider == "foundry" and self.foundry is None:
+            raise ValueError("llm.provider=foundry requires llm.foundry.endpoint and deployment")
+        if self.provider == "openai":
+            if self.openai is None:
+                raise ValueError("llm.openai.model is required")
+            security.require_https("llm.openai", self.openai.endpoint)
+
+        if self.mock_url is not None:
+            security.check_service(profile, "llm.mock_url", self.mock_url)
+        if self.ollama is not None:
+            security.check_service(profile, "llm.ollama.base_url", self.ollama.base_url)
+        if self.foundry is not None:
+            url = self.foundry.endpoint
+            loopback = _is_loopback(url.host or "")
+            if profile == "prod" and loopback:
+                raise ValueError("llm.foundry.endpoint cannot use loopback in prod")
+            if profile == "local" and not loopback:
+                security.require_https("llm.foundry.endpoint", url)
+            else:
+                security.check_service(profile, "llm.foundry.endpoint", url)
 
 
 class LoggingSettings(_Section):
@@ -131,6 +167,7 @@ def _is_loopback(host: str) -> bool:
         return False
 
 
+@final
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_prefix="HOST_",
@@ -139,7 +176,7 @@ class Settings(BaseSettings):
         hide_input_in_errors=True,
     )
 
-    profile: Literal["local", "test", "connected", "prod"]
+    profile: Profile
     http: HttpSettings
     security: SecuritySettings
     mcp: McpSettings
@@ -147,74 +184,44 @@ class Settings(BaseSettings):
     logging: LoggingSettings = Field(default_factory=LoggingSettings)
 
     @classmethod
-    def settings_customise_sources(
-        cls,
-        settings_cls: type[BaseSettings],
-        init_settings: PydanticBaseSettingsSource,
-        env_settings: PydanticBaseSettingsSource,
-        dotenv_settings: PydanticBaseSettingsSource,
-        file_secret_settings: PydanticBaseSettingsSource,
-    ) -> tuple[PydanticBaseSettingsSource, ...]:
+    def settings_customise_sources(cls, settings_cls, env_settings, **_) -> tuple[PydanticBaseSettingsSource, ...]:
         profile = os.environ.get("APP_PROFILE", "local")
-        if profile not in ("local", "test", "connected", "prod"):
-            raise ValueError("APP_PROFILE must be local, test, connected, or prod")
+        if profile not in get_args(Profile):
+            raise ValueError("APP_PROFILE must be local, test, or prod")
+        return cls._sources(profile, env_settings)
+
+    @classmethod
+    def _sources(cls, profile: Profile, *overrides: PydanticBaseSettingsSource) -> tuple[PydanticBaseSettingsSource, ...]:
         return (
-            InitSettingsSource(settings_cls, {"profile": profile}),
-            env_settings,
-            _yaml_source(settings_cls, f"application-{profile}.yaml"),
-            _yaml_source(settings_cls, "application.yaml"),
+            InitSettingsSource(cls, {"profile": profile}),
+            *overrides,
+            _yaml_source(cls, f"application-{profile}.yaml"),
+            _yaml_source(cls, "application.yaml"),
         )
 
     @model_validator(mode="after")
     def validate_profile(self) -> Self:
-        endpoints = {
-            "mcp.gateway_url": self.mcp.gateway_url,
-            "security.cas_url": self.security.cas_url,
-        }
-        provider = self.llm.provider
-        allowed_providers = {
-            "local": ("mock", "ollama", "foundry"),
-            "test": ("mock",),
-            "connected": ("mock", "foundry", "openai"),
-            "prod": ("foundry",),
-        }
-        if provider not in allowed_providers[self.profile]:
-            raise ValueError(f"llm.provider is incompatible with the {self.profile} profile")
-        if provider == "mock" and self.llm.mock_url is None:
-            raise ValueError("llm.mock_url is required")
-        if self.llm.mock_url is not None:
-            endpoints["llm.mock_url"] = self.llm.mock_url
-        if provider == "ollama" and self.llm.ollama is None:
-            raise ValueError("llm.ollama requires base_url and model")
-        if provider == "foundry" and self.llm.foundry is None:
-            raise ValueError("llm.provider=foundry requires llm.foundry.endpoint and deployment")
-        if provider == "openai":
-            if self.llm.openai is None:
-                raise ValueError("llm.openai.model is required")
-            self.security.require_https("llm.openai", self.llm.openai.endpoint)
-        if self.llm.ollama is not None:
-            endpoints["llm.ollama.base_url"] = self.llm.ollama.base_url
-        if self.llm.foundry is not None:
-            endpoint = self.llm.foundry.endpoint
-            if self.profile in ("connected", "prod") and _is_loopback(endpoint.host or ""):
-                raise ValueError("llm.foundry.endpoint cannot use loopback in a connected environment")
-            if self.profile == "connected":
-                self.security.require_https("llm.foundry.endpoint", endpoint)
-            else:
-                endpoints["llm.foundry.endpoint"] = endpoint
-
-        if self.profile == "prod":
-            if not self.security.allowed_hosts:
-                raise ValueError("security.allowed_hosts is required in prod")
-            for field, url in endpoints.items():
-                self.security.require_https(field, url)
-        else:
-            if not _is_loopback(self.http.host):
-                raise ValueError("http.host must use loopback outside prod")
-            for field, url in endpoints.items():
-                if url.host is None or not _is_loopback(url.host):
-                    raise ValueError(f"{field} must use loopback outside prod")
+        if self.profile == "prod" and not self.security.allowed_hosts:
+            raise ValueError("security.allowed_hosts is required in prod")
+        if self.profile != "prod" and not _is_loopback(self.http.host):
+            raise ValueError("http.host must use loopback outside prod")
+        self.security.check_service(self.profile, "security.cas_url", self.security.cas_url)
+        self.security.check_service(self.profile, "mcp.gateway_url", self.mcp.gateway_url)
+        self.llm.validate_provider(self.profile, self.security)
         return self
+
+
+def load_local_settings() -> Settings:
+    return Settings(_build_sources=(Settings._sources("local"), {}))
+
+
+def local_model_credential() -> str | None:
+    llm = load_local_settings().llm
+    if llm.provider == "openai":
+        return "HOST_OPENAI_API_KEY"
+    if llm.provider == "foundry" and llm.foundry and not _is_loopback(llm.foundry.endpoint.host or ""):
+        return "HOST_FOUNDRY_ACCESS_TOKEN"
+    return None
 
 
 def load_settings() -> Settings:

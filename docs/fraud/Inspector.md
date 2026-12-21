@@ -1,6 +1,6 @@
 # Probar la demo con MCP Inspector
 
-El [Inspector oficial](https://modelcontextprotocol.io/docs/tools/inspector) es opcional. En esta prueba se conecta por **Streamable HTTP al Gateway**, no al Server ni al chat. Hace falta la contraseña ficticia del cliente del arranque actual, nunca la credencial de servicio del Host.
+El [Inspector oficial](https://modelcontextprotocol.io/docs/tools/inspector) es opcional. En esta prueba se conecta por **Streamable HTTP al Gateway**, no al Server ni al chat. El CAS simulado usa las mismas cuentas de prueba que el chat. [Cuentas de demo](Demo-local.md#cuentas-de-demo)
 
 ## Verificación manual con la interfaz de terminal
 
@@ -37,10 +37,10 @@ await runTui([process.execPath, process.argv[1],
   "--header", "Authorization: Bearer " + result.stdout.trim()]);
 ```
 
-3. En PowerShell, desde la raíz del repositorio, ejecuta `./mcp-server/.venv/Scripts/python.exe -m dev demo`. Espera **Demo lista** sin abrir el chat. Localiza **Cuentas**, **CAS** y **Gateway**.
+3. En Git Bash, desde la raíz del repositorio, ejecuta `bash demo.sh`. Espera **Demo lista** sin abrir el chat. Localiza **CAS** y **Gateway**.
 4. Abre otra terminal privada en la misma raíz. Sustituye la ruta del ejemplo por la de tu archivo.
-   - Ejecuta `node C:/ruta/privada/abrir.mjs A`. Si usaste `--dynamic-ports`, añade los puertos anunciados en este orden: CAS y Gateway.
-   - Busca en **Cuentas** la contraseña de `cliente-a`. Escríbela cuando la utilidad la solicite. No la incluyas en la orden.
+   - Ejecuta `node C:/ruta/privada/abrir.mjs A`. Si cambiaste el puerto del Gateway en su YAML, pásalo como tercer argumento después de `8300`. Este ejemplo usa el host `127.0.0.1` y la ruta `/tools`.
+   - Escribe `demo-a` cuando la utilidad solicite la contraseña de `cliente-a`.
    - El fragmento ejecuta `python -m dev.token --client A` con el intérprete del proyecto. Captura la única línea de salida. **Esa salida es una credencial**, incluso si ejecutas la utilidad por separado.
 5. Pulsa **c** para conectar. Pulsa **t** para abrir **Tools**.
    - Pulsa **Tab**. Selecciona una herramienta con las flechas. Pulsa **Intro**.
@@ -52,7 +52,7 @@ await runTui([process.execPath, process.argv[1],
    - Si la TUI muestra **error** y **Tools (0)**, pulsa **n** para abrir **Network**. Comprueba el estado de la última petición al Gateway: el Inspector puede intentar reabrir el flujo con `GET /tools` y recibir **401 Unauthorized** antes de que puedas repetir la consulta. No basta con observar un catálogo vacío. No copies cabeceras ni capturas de Network.
    - Cierra la TUI con **Esc**. Repite el paso 4 para obtener otra credencial.
    - Repite el paso 5 para consultar de nuevo. No inicies un flujo OAuth. No guardes perfiles.
-7. Repite con `B` y la contraseña de `cliente-b`. Cierra la TUI y después la demo con **Intro** en su terminal.
+7. Repite con `B` y `demo-b`. Cierra la TUI y después la demo con **Intro** en su terminal.
 
 | Perfil | Tools | Movimientos de `get_transactions` | Registro |
 | --- | --- | --- | --- |

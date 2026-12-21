@@ -4,9 +4,11 @@ import json
 import os
 from pathlib import Path
 
-from .stack import local_environment
+from .demo_config import local_environment
+from .model_access import model_environment
 
 REQUIRED = {"FRAUD_PUBLIC_KEY_FILE", "FRAUD_SERVER_MOCKS_TOKEN", "FRAUD_GATEWAY_SERVER_TOKEN"}
+OPTIONAL = {"SERVER_CONFIG_DIR"}
 
 
 def read_config(path: Path) -> dict[str, str]:
@@ -16,22 +18,25 @@ def read_config(path: Path) -> dict[str, str]:
     for key, value in config.items():
         if not isinstance(value, str) or not value or "\0" in value:
             raise ValueError
-        if not key.isidentifier():
-            raise ValueError
-        if key not in REQUIRED and key != "FRAUD_MCP_AUDIENCE" and not key.startswith("SERVER_"):
+        if key not in REQUIRED and key not in OPTIONAL:
             raise ValueError
     return config
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("config", type=Path, help="Ruta IDE anunciada por python -m dev dev")
+    parser.add_argument("config", type=Path, help="Ruta IDE anunciada por bash demo.sh dev")
     args = parser.parse_args()
     try:
         config = read_config(args.config)
     except (OSError, ValueError):
-        parser.error("Inicia python -m dev dev y usa la ruta IDE de ese arranque.")
-    environment = local_environment() | config
+        parser.error("Inicia bash demo.sh dev y usa la ruta IDE de ese arranque.")
+    os.environ.pop("SERVER_CONFIG_DIR", None)
+    os.environ.update(config)
+    try:
+        environment = local_environment() | config | model_environment("server")
+    except RuntimeError as error:
+        parser.error(str(error))
     os.environ.clear()
     os.environ.update(environment)
 

@@ -37,7 +37,7 @@ La [prueba de clientes](../../tests/fraud/test_customer_catalog.py) usa copias t
 
 ## Identidad y autorizaciones
 
-- Cada enlace interno usa una credencial aleatoria propia en `X-Service-Authorization`, cargada mediante configuración local. El destino deriva la identidad del servicio de esa credencial. El proxy retira las cabeceras internas de la solicitud entrante y construye las salientes para el siguiente salto. Las credenciales y referencias internas se excluyen de las vistas, mensajes del modelo y registros.
+- Cada enlace interno usa su propia credencial en `X-Service-Authorization`. En la demo y el modo `dev`, el lanzador entrega un valor de prueba fijo a ambos procesos del enlace. En los arranques independientes, el entorno suministra una credencial aleatoria por enlace. El destino deriva la identidad del servicio de esa credencial. El proxy retira las cabeceras internas de la solicitud entrante y construye las salientes para el siguiente salto. Las credenciales y referencias internas se excluyen de las vistas, mensajes del modelo y registros.
 - CAS firma con RS256. La clave privada permanece en el simulador. Antes del arranque, configura la clave pública de prueba en el Gateway y el Server. Ambos fijan el algoritmo, el emisor y la audiencia mediante configuración confiable. Ignoran las URL del encabezado JWT al elegir la clave. El emisor local es `http://127.0.0.1:8300/cas`.
   - Ambos comprueban el sujeto, el propósito, los permisos, `sid`, `jti`, la vigencia y la sesión activa.
   - También comprueban el rol de sesión: `customer_claims` para A y `customer_read` para B.

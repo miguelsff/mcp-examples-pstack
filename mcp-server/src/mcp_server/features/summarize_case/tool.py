@@ -2,8 +2,8 @@ from pathlib import Path
 
 import httpx
 
+from mcp_server.settings import LlmSettings
 from mcp_server.shared.llm.client import LLMClient
-from mcp_server.shared.llm.settings import LlmSettings
 from mcp_server.shared.tool import Classification, tool
 
 from .handler import handle

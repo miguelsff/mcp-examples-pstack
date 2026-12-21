@@ -1,7 +1,7 @@
 import os
 from ipaddress import ip_address
 from pathlib import Path
-from typing import Annotated, Literal, Self
+from typing import Annotated, Literal, Self, final, get_args
 
 from pydantic import (
     AfterValidator,
@@ -33,18 +33,21 @@ def _reject_boolean(value: object) -> object:
     return value
 
 
+Profile = Literal["local", "test", "prod"]
 NonBlank = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 Port = Annotated[int, Field(ge=1, le=65535), BeforeValidator(_reject_boolean)]
 Seconds = Annotated[float, Field(gt=0, allow_inf_nan=False), BeforeValidator(_reject_boolean)]
 
 
-def _without_credentials(url: HttpUrl) -> HttpUrl:
+def _validate_endpoint(url: HttpUrl) -> HttpUrl:
     if any(part is not None for part in (url.username, url.password, url.query, url.fragment)):
         raise ValueError("endpoint URLs must omit credentials, query strings, and fragments")
+    if url.port == 0:
+        raise ValueError("endpoint port must be positive")
     return url
 
 
-Endpoint = Annotated[HttpUrl, AfterValidator(_without_credentials)]
+Endpoint = Annotated[HttpUrl, AfterValidator(_validate_endpoint)]
 
 
 class _Section(BaseModel):
@@ -96,6 +99,7 @@ def _is_loopback(host: str) -> bool:
         return False
 
 
+@final
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_prefix="GATEWAY_",
@@ -104,7 +108,7 @@ class Settings(BaseSettings):
         hide_input_in_errors=True,
     )
 
-    profile: Literal["local", "test", "prod"]
+    profile: Profile
     http: HttpSettings
     security: SecuritySettings
     proxy: ProxySettings
@@ -112,22 +116,19 @@ class Settings(BaseSettings):
     logging: LoggingSettings = Field(default_factory=LoggingSettings)
 
     @classmethod
-    def settings_customise_sources(
-        cls,
-        settings_cls: type[BaseSettings],
-        init_settings: PydanticBaseSettingsSource,
-        env_settings: PydanticBaseSettingsSource,
-        dotenv_settings: PydanticBaseSettingsSource,
-        file_secret_settings: PydanticBaseSettingsSource,
-    ) -> tuple[PydanticBaseSettingsSource, ...]:
+    def settings_customise_sources(cls, settings_cls, env_settings, **_) -> tuple[PydanticBaseSettingsSource, ...]:
         profile = os.environ.get("APP_PROFILE", "local")
-        if profile not in ("local", "test", "prod"):
+        if profile not in get_args(Profile):
             raise ValueError("APP_PROFILE must be local, test, or prod")
+        return cls._sources(profile, env_settings)
+
+    @classmethod
+    def _sources(cls, profile: Profile, *overrides: PydanticBaseSettingsSource) -> tuple[PydanticBaseSettingsSource, ...]:
         return (
-            InitSettingsSource(settings_cls, {"profile": profile}),
-            env_settings,
-            _yaml_source(settings_cls, f"application-{profile}.yaml"),
-            _yaml_source(settings_cls, "application.yaml"),
+            InitSettingsSource(cls, {"profile": profile}),
+            *overrides,
+            _yaml_source(cls, f"application-{profile}.yaml"),
+            _yaml_source(cls, "application.yaml"),
         )
 
     @model_validator(mode="after")
@@ -154,6 +155,10 @@ class Settings(BaseSettings):
                 if url.host is None or not _is_loopback(url.host):
                     raise ValueError(f"{field} must use loopback outside prod")
         return self
+
+
+def load_local_settings() -> Settings:
+    return Settings(_build_sources=(Settings._sources("local"), {}))
 
 
 def load_settings() -> Settings:

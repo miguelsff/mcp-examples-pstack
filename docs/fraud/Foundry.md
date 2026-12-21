@@ -1,46 +1,56 @@
 # Cambiar el modelo del chat o del resumen
 
-El Host y el Server leen sus propios YAML. El Host pide propuestas de lectura; el Server solo pide al modelo que elija una redacción para `summarize_case`. El Gateway no necesita modelo. No hace falta reinstalar ni añadir paquetes de Azure para cambiar de destino.
+El [Host](../../mcp-host/config/application-local.yaml) usa un modelo para proponer lecturas del chat. El [Server](../../mcp-server/config/application-local.yaml) lo usa para elegir la redacción de `summarize_case`. Cada uno lee `application.yaml` y su propio `application-local.yaml`. El Gateway no necesita modelo.
+
+Con los [cuatro entornos instalados](Demo-local.md), elige `llm.provider` solo en el componente que quieras cambiar. Mantén `APP_PROFILE=local` y reinicia ese proceso para aplicar el cambio. Si usas el lanzador, reinicia la demo.
+
+| Proveedor | Configuración en `application-local.yaml` | Acceso necesario |
+| --- | --- | --- |
+| `mock` | `llm.mock_url` apunta al simulador de la demo | Ninguno. Es la opción inicial |
+| `ollama` | `llm.ollama.base_url` y `llm.ollama.model` | Servicio y modelo instalados en tu equipo |
+| `openai` | `llm.openai.model` y autorización de `api.openai.com` | Clave propia del componente |
+| `foundry` | `llm.foundry.endpoint` y `llm.foundry.deployment` | En loopback, ninguno. Para Azure, HTTPS, destino autorizado y token del componente |
+
+Si tenías una copia del perfil retirado, traslada los ajustes del modelo y `security.allowed_hosts` al YAML local del mismo componente y quita el valor anterior de `APP_PROFILE`. Solo el modelo autorizado puede usar un destino externo. CAS, banco, pagos, Gateway y la escucha HTTP siguen en loopback. El perfil `test` admite solo el simulador y `prod` exige Foundry externo.
+
+## Credenciales de la demo
+
+El lanzador usa la misma orden con cualquier combinación de proveedores. Antes de iniciar los servicios, cada componente valida sus archivos y pide solo la credencial que corresponde a su modelo. **Con un destino externo autorizado y una credencial válida, las llamadas pueden generar cargos sin otra confirmación.** Usa datos ficticios.
+
+| `llm.provider` | Entorno del lanzador para el chat | Entorno del lanzador para el resumen |
+| --- | --- | --- |
+| `mock`, `ollama` o `foundry` en loopback | Ninguna | Ninguna |
+| `openai` | `HOST_OPENAI_API_KEY` | `SERVER_OPENAI_API_KEY` |
+| `foundry` en Azure | `HOST_FOUNDRY_ACCESS_TOKEN` | `SERVER_FOUNDRY_ACCESS_TOKEN` |
+
+Puedes trabajar con copias externas. Copia `application.yaml` y `application-local.yaml` a un directorio distinto por componente. Define la ruta absoluta en `HOST_CONFIG_DIR` o `SERVER_CONFIG_DIR`. Tanto la validación previa como el proceso iniciado usan esa misma ubicación.
+
+Introduce las credenciales mediante el entorno de la terminal. El lanzador ignora el archivo `.env`, la clave global `OPENAI_API_KEY` y las variables que cambiarían el modelo o los destinos autorizados. El Gateway y los simuladores quedan sin credenciales externas. En [modo de depuración](Depurar-servidor.md), el Server obtiene su credencial del entorno del IDE al arrancar. Consulta el [ADR 0015](../adr/0015-openai-en-demo-conectada.md).
 
 ## OpenAI en la demo
 
-Con los [cuatro entornos instalados](Demo-local.md), prepara solo el componente que quieras conectar. El [Host](../../mcp-host/config/application-connected.yaml) controla el chat y el [Server](../../mcp-server/config/application-connected.yaml) controla el resumen. Sus archivos `application-connected.yaml` empiezan con el simulador y sin destinos externos autorizados.
+Para conectar solo el resumen, deja el Host con `mock`. En el `application-local.yaml` del Server, cambia `llm.provider` a `openai` y `security.allowed_hosts` a `[api.openai.com]`. Conserva `llm.openai.model` o elige otro modelo permitido. Desde la raíz, usa Git Bash con entrada oculta.
 
-1. Si prefieres no editar el repositorio, copia `application.yaml` y `application-connected.yaml` de cada componente elegido a un directorio distinto. Define su ruta absoluta en `HOST_CONFIG_DIR` o `SERVER_CONFIG_DIR`, respectivamente.
-2. En cada `application-connected.yaml` elegido, cambia `llm.provider` a `openai` y `security.allowed_hosts` a `[api.openai.com]`. Conserva `llm.openai.model` o elige un modelo permitido. La opción de terminal no cambia esos valores. Si dejas `mock`, seguirás usando el simulador. Si eliges `openai` sin autorizar el destino, el componente rechazará el arranque.
-3. Entrega las credenciales mediante el entorno de la terminal. El lanzador ignora el archivo `.env` y la variable global `OPENAI_API_KEY`. No pegues las claves en el chat, los argumentos ni el YAML.
-
-Desde la raíz, ejecuta `./mcp-server/.venv/Scripts/python.exe -m dev demo` con la opción correspondiente:
-
-| Opción | Procesos con perfil `connected` | Variables que exige el lanzador |
-| --- | --- | --- |
-| Sin opción | Ninguno | Ninguna |
-| `--openai server` | Server | `SERVER_OPENAI_API_KEY` |
-| `--openai host` | Host | `HOST_OPENAI_API_KEY` |
-| `--openai` o `--openai both` | Host y Server | Ambas |
-
-Por ejemplo, para conectar solo el resumen, prepara el YAML del Server y usa una sesión de PowerShell con entrada enmascarada:
-
-```powershell
-$env:SERVER_OPENAI_API_KEY = Read-Host "Clave del resumen" -MaskInput
-./mcp-server/.venv/Scripts/python.exe -m dev demo --openai server
+```bash
+read -rsp "Clave del resumen: " SERVER_OPENAI_API_KEY
+printf '\n'
+export SERVER_OPENAI_API_KEY
+bash demo.sh
 ```
 
-El chat local conservará los botones del simulador. Cierra esa sesión de PowerShell al terminar. Para renovar una clave, actualiza la variable correspondiente y reinicia la demo.
+El chat conserva los botones del simulador. Para conectar también el chat, configura el YAML del Host y exporta `HOST_OPENAI_API_KEY` antes de ejecutar la misma orden. El script entrega a cada consumidor su propia clave como `OPENAI_API_KEY`. Cierra la sesión de Git Bash al terminar. Para renovar una credencial, actualiza su variable y reinicia la demo.
 
-Con ambos YAML configurados para OpenAI y `--openai`, entra como `cliente-a` y escribe «Me cobraron dos veces». En el recorrido completo hay cuatro propuestas de lectura y una selección de resumen. Cada llamada puede generar cargos. El Host envía la etapa y las lecturas permitidas, no el mensaje del cliente. El Server envía el prompt y dos redacciones compatibles con la evidencia, sin movimientos ni importes. Valida la respuesta y sustituye `{importe}` en el equipo. El modelo no puede registrar un reclamo. Usa solo datos ficticios.
+Con ambos YAML configurados para OpenAI, entra como `cliente-a` y escribe «Me cobraron dos veces». En el recorrido completo hay cuatro propuestas de lectura y una selección de resumen. El Host envía la etapa y las lecturas permitidas. El Server envía el prompt y dos redacciones compatibles con la evidencia, sin movimientos ni importes. Valida la respuesta y sustituye `{importe}` en el equipo. El modelo no puede registrar un reclamo.
 
-Cada proceso elegido recibe únicamente su clave bajo el nombre `OPENAI_API_KEY`. El modo de depuración `dev` no admite esta opción. El [ADR 0015](../adr/0015-openai-en-demo-conectada.md) explica el aislamiento.
+**Arranque manual sin el lanzador.** Prepara el mismo YAML, usa `APP_PROFILE=local` e inyecta `OPENAI_API_KEY` directamente en el entorno de ese proceso. El destino se fija en [Chat Completions de OpenAI](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create/).
 
-**Sin el lanzador.** Prepara el mismo YAML, usa `APP_PROFILE=connected` e inyecta `OPENAI_API_KEY` directamente en el entorno de ese proceso. El destino se fija en [Chat Completions de OpenAI](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create/). Esta clave no reemplaza al token de Microsoft Entra.
-
-**Diagnóstico.** Una clave vacía o enmascarada impide el arranque. Una clave vencida puede pasar la validación local: si OpenAI la rechaza, la llamada falla sin cambiar al simulador. Ante `upstream_unavailable`, revisa el paso en **Trazabilidad**, la vigencia de la clave, el acceso al modelo y la cuota. Las [pruebas de conexión simulada](../../tests/fraud/test_connected.py) y [del resumen](../../tests/fraud/test_openai.py) no validan una cuenta real.
+**Diagnóstico.** Si el destino no está autorizado o falta la credencial necesaria, la demo se detiene antes de iniciar servicios. Una credencial vencida puede pasar la validación local. Si el proveedor la rechaza, la llamada falla sin cambiar al simulador. Ante `upstream_unavailable`, revisa el paso en **Trazabilidad**, la vigencia de la credencial, el acceso al modelo y la cuota. Las [pruebas de conexión simulada](../../tests/fraud/test_local_providers.py) y [del resumen](../../tests/fraud/test_openai.py) no validan cuentas reales.
 
 ## Dos destinos locales
 
-Con `APP_PROFILE=local`, ambos componentes usan `llm.provider: mock` y `llm.mock_url: http://127.0.0.1:8300/foundry`. El Host consulta `GET /scenarios` y el Server, `POST /summary` sobre esa base. El perfil `test` solo admite el simulador.
+Con la configuración inicial, ambos componentes usan `llm.provider: mock` y `llm.mock_url: http://127.0.0.1:8300/foundry`. El Host consulta `GET /scenarios` y el Server, `POST /summary` sobre esa base.
 
-Para probar el protocolo de Azure sin salir de la máquina, usa un segundo servicio local compatible con Chat Completions. En el `application-local.yaml` del componente elegido, cambia estas claves dentro de la sección `llm` existente. El puerto y el despliegue son ilustrativos:
+Para probar el protocolo de Azure sin salir de la máquina, usa un segundo servicio local compatible con Chat Completions. En el `application-local.yaml` del componente elegido, actualiza la sección `llm` existente con el puerto y el despliegue de ese servicio. Por ejemplo, un servicio en el puerto 8400 podría usar esta configuración.
 
 ```yaml
 llm:
@@ -50,22 +60,21 @@ llm:
     deployment: prueba-resumen
 ```
 
-Reinicia solo ese proceso. Para volver al simulador, restablece `provider: mock`. Si inicias un componente manualmente, puedes indicar un directorio absoluto externo con `HOST_CONFIG_DIR` o `SERVER_CONFIG_DIR`: copia allí `application.yaml` y el YAML del perfil. En el arranque manual, retira las variables de entorno que sobrescriban el proveedor o los destinos autorizados. En local solo se permiten direcciones de loopback y no se envía ninguna credencial al modelo.
+Con Foundry en loopback, el adaptador omite la credencial aunque el proceso tenga un token. Si inicias el componente manualmente, retira las variables de entorno que sobrescriban el proveedor o los destinos autorizados.
 
-Para comprobar ambos destinos sin preparar un segundo servicio, ejecuta desde la raíz, con las dependencias instaladas:
+Las siguientes pruebas comprueban ambos destinos desde la raíz sin preparar un segundo servicio.
 
 ```sh
-uv run --offline --no-sync --project mcp-server python -m pytest -q -c mcp-server/pyproject.toml tests/fraud/test_foundry.py tests/fraud/test_server_package.py tests/fraud/test_connected.py
+uv run --offline --no-sync --project mcp-server python -m pytest -q -c mcp-server/pyproject.toml tests/fraud/test_foundry.py tests/fraud/test_server_package.py tests/fraud/test_local_providers.py
 ```
 
 Las pruebas crean un segundo servicio en un puerto efímero. Una de ellas instala la wheel del Server una vez, verifica ambos simuladores, cambia solo el Host y luego solo el Server. Comprueba las solicitudes, el sentido del resumen, la cancelación y el registro tras consentir. Otras pruebas cubren la aclaración de un par, un intento fallido y la ausencia de conmutación.
 
-## Foundry conectado: validación real pendiente
+## Foundry en Azure
 
-Prepara una sola vez el perfil de prueba `connected` en cada proceso que deba conectarse. No lo actives globalmente: el Gateway y los simuladores se quedan en local. Este perfil permite probar la [selección independiente por YAML](../adr/0002-seleccionar-foundry-por-yaml.md) sin habilitar tráfico externo en `local` o `test` ni simuladores en `prod`. Solo puede salir de la máquina la llamada al modelo autorizado. CAS, el banco, los demás servicios y la escucha HTTP siguen en loopback.
+Puedes combinar Azure en el Host con OpenAI en el Server. En ese caso, prepara el YAML del Host como se indica abajo y el del Server según el [ejemplo de OpenAI](#openai-en-la-demo).
 
-1. Usa `APP_PROFILE=connected` solo en el Host o el Server elegido. Copia su `application.yaml` y su `application-connected.yaml` a un directorio externo como se indicó arriba. En la sección `security` de este último establece `allowed_hosts` con el nombre exacto del recurso autorizado, sin protocolo ni ruta. Prepara el acceso externo indicado abajo. El perfil comienza con `provider: mock`.
-2. Ejecuta primero con el simulador. Sin cambiar el perfil, el entorno ni la instalación, modifica **solo** `llm.provider`, `llm.foundry.endpoint` y `llm.foundry.deployment` en esa copia. Por ejemplo:
+En `application-local.yaml`, modifica las secciones existentes. Sustituye el recurso y el despliegue del ejemplo por los autorizados. En `security.allowed_hosts` va el nombre exacto del recurso, sin protocolo ni ruta.
 
 ```yaml
 llm:
@@ -74,22 +83,41 @@ llm:
   foundry:
     endpoint: https://mi-recurso.openai.azure.com
     deployment: mi-despliegue
+security:
+  allowed_hosts: [mi-recurso.openai.azure.com]
 ```
 
-3. Reinicia solo el consumidor elegido. Para volver, basta con restablecer `provider: mock` y reiniciarlo. El perfil `prod` admite únicamente `foundry`. Ni `connected` ni `prod` aceptan loopback como destino del adaptador de Azure.
+El componente rechaza destinos externos que no usen HTTPS o que falten en la lista de destinos autorizados. La configuración de ejemplo debe conservar las demás claves, entre ellas `security.cas_url`.
 
 La URL HTTPS puede ser la raíz del recurso o su base `/openai/v1/`. No incluyas credenciales, parámetros de consulta ni fragmentos. El adaptador usa [Chat Completions v1 de Microsoft Foundry](https://learn.microsoft.com/en-us/azure/foundry/how-to/model-inference-to-openai-migration) por HTTP.
 
-La identidad de servicio se gestiona fuera del repositorio. Inyecta un token de acceso de Microsoft Entra vigente en `HOST_FOUNDRY_ACCESS_TOKEN` o `SERVER_FOUNDRY_ACCESS_TOKEN` según el proceso. El adaptador lo lee al arrancar y añade el prefijo `Bearer`. La renovación es externa: reinicia el proceso con el token actualizado. No se utiliza una sesión de usuario, el token de CAS ni una credencial de la terminal.
+La identidad de servicio se gestiona fuera del repositorio. El adaptador añade el prefijo `Bearer` al token de Microsoft Entra del componente. Para el ejemplo mixto, con OpenAI en el Server y Azure en el Host, inicia la demo desde la raíz.
+
+```bash
+read -rsp "Token de Microsoft Entra del chat: " HOST_FOUNDRY_ACCESS_TOKEN
+printf '\n'
+read -rsp "Clave del resumen: " SERVER_OPENAI_API_KEY
+printf '\n'
+export HOST_FOUNDRY_ACCESS_TOKEN SERVER_OPENAI_API_KEY
+bash demo.sh
+```
+
+Para usar Azure también en el Server, configura su recurso y despliegue en su propio YAML y proporciona `SERVER_FOUNDRY_ACCESS_TOKEN`. Cada vez que renueves el token, reinicia el proceso correspondiente.
 
 - El Host requiere un despliegue con [modo JSON](https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/json-mode). Envía la etapa y las lecturas admisibles, no el texto del cliente ni sus movimientos. El Host valida la propuesta, selecciona el par y controla el consentimiento. No hay botones del simulador.
 - El Server envía el prompt y dos alternativas compatibles con la evidencia. Inserta el importe localmente tras validar la opción. El chat indica el origen del resumen.
 - Cada llamada tiene un solo intento y un límite `llm.timeout_seconds` (5 s por defecto). Un error HTTP, un plazo vencido o una respuesta incompleta o inválida detienen la operación. No se siguen redirecciones ni se consulta otro proveedor.
 
-Cuando tengas acceso aprobado, repite el recorrido con datos sintéticos. Registra por separado:
+La validación real sigue pendiente. Cuando tengas acceso aprobado, repite el recorrido con datos sintéticos y registra por separado los siguientes datos.
 
 - La versión instalada, el componente y la fecha.
 - Si el resumen coincide con el veredicto.
 - Si el sistema respetó el consentimiento.
 
 No registres tokens, cabeceras, mensajes ni datos de los cargos. Las pruebas de loopback y los transportes en memoria no acreditan conectividad ni permisos reales.
+
+## Volver al simulador
+
+1. Restaura `llm.provider: mock` en el YAML local de cada componente modificado. Si añadiste un bloque `llm.foundry` externo, retíralo o vuelve a comentarlo antes de vaciar `security.allowed_hosts`. El componente valida los destinos de Foundry configurados al arrancar.
+2. Restablece `security.allowed_hosts: []` y conserva `llm.mock_url`. Cierra la sesión donde introdujiste credenciales.
+3. Desde la raíz en Git Bash, ejecuta `bash demo.sh`. Comprueba que el chat muestra los ejemplos y que el resumen indica el origen simulado.

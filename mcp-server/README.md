@@ -56,7 +56,7 @@ uv pip install --offline --python $python (Get-Item *.whl).FullName
 uv pip check --offline --python $python
 ```
 
-Prepara las [credenciales del Server](#iniciar-el-servidor) por separado en el proceso. Usa una ruta absoluta para la clave pública. Configura CAS y las API en `settings/application-local.yaml` o mediante `SERVER_SECURITY__CAS_URL`, `SERVER_CLIENTS__BANK_URL`, `SERVER_CLIENTS__PAYMENT_URL` y `SERVER_LLM__MOCK_URL`. En este perfil todos los destinos deben ser de loopback. La wheel incluye el cliente HTTP del modelo, no el simulador ni sus datos.
+Para probar la instalación en local, configura CAS y las API en `settings/application-local.yaml` y prepara las [credenciales de prueba](#iniciar-el-servidor) en el entorno del proceso. Usa una ruta absoluta para la clave pública. Los servicios de la demo permanecen en loopback. Solo el modelo del resumen puede usar un destino externo autorizado.
 
 ```powershell
 $env:SERVER_CONFIG_DIR = (Resolve-Path settings).Path
@@ -65,6 +65,32 @@ $env:APP_PROFILE = "local"
 ```
 
 Conecta el cliente al Gateway configurado para este Server. Esta prueba acredita instalación y consulta locales, no disponibilidad de un proveedor real ni despliegue corporativo.
+
+## Arrancar el Server desplegado
+
+Instala la wheel y sus dependencias. Suministra `application.yaml` y `application-prod.yaml` en un directorio de configuración del ambiente. El servicio inicia directamente el módulo `mcp_server.server`. El [ADR 0001](../docs/adr/0001-desplegar-solo-el-mcp-server.md) limita `demo.sh`, el Host local, los simuladores y sus claves de prueba al entorno local.
+
+Completa el YAML de producción con `http.host`, el CAS y los destinos HTTPS autorizados en `security.allowed_hosts`. Configura las API y el modelo que requieran las herramientas activas. Por ejemplo, el catálogo de fraude necesita las URL de banco y pagos, y `summarize_case` usa el recurso y el despliegue de Foundry elegidos en `llm.foundry`. El puerto y la ruta HTTP pueden conservar sus valores de `application.yaml` o definirse para el ambiente.
+
+El entorno de despliegue suministra la identidad del Server por separado.
+
+| Variable | Valor suministrado por el entorno |
+| --- | --- |
+| `FRAUD_PUBLIC_KEY_FILE` | Ruta absoluta de la clave pública del CAS del ambiente |
+| `FRAUD_GATEWAY_SERVER_TOKEN` | Credencial que identifica al Gateway ante el Server |
+| `FRAUD_SERVER_MOCKS_TOKEN` | Credencial que identifica al Server ante el CAS. El nombre se conserva en este ejemplo |
+| `FRAUD_MCP_AUDIENCE` | Audiencia esperada de los tokens del Gateway del ambiente |
+| `SERVER_FOUNDRY_ACCESS_TOKEN` | Token de Microsoft Entra cuando el catálogo activo usa Foundry |
+
+Una vez provistos esos valores, selecciona el perfil y el directorio que contiene los YAML. Este ejemplo usa la instalación en Windows.
+
+```powershell
+$env:APP_PROFILE = "prod"
+$env:SERVER_CONFIG_DIR = (Resolve-Path settings).Path
+./.venv/Scripts/python.exe -I -m mcp_server.server
+```
+
+La [prueba del paquete instalado](../tests/fraud/test_server_package.py) arranca el perfil `prod` en un directorio fuera del repositorio. Usa destinos y credenciales de prueba para comprobar la configuración de inicio y el rechazo de solicitudes sin credenciales. La conectividad y autorización con servicios corporativos se verifican en ese ambiente.
 
 ## Probar el servidor sin la demo
 
@@ -113,7 +139,7 @@ uv run --offline --frozen python -m mcp_server.server
 
 Conecta el cliente al Gateway en `http://127.0.0.1:8100/tools`. El Server exige la credencial del Gateway, el JWT canjeado del cliente y la atención asignada en cada solicitud. La sesión MCP queda vinculada al cliente, la sesión de CAS y la atención. El canje en CAS entrega un token distinto para cada API y permiso.
 
-Los perfiles `local` y `test` usan `mock` de forma predeterminada. `llm.mock_url` apunta al mismo servicio que usa el Host (`http://127.0.0.1:8300/foundry`). Para probar Ollama en `local`, selecciona `llm.provider: ollama` en el [YAML del Server](config/application-local.yaml). La conexión con Foundry real no participa en la demo.
+El [application-local.yaml del Server](config/application-local.yaml) elige el proveedor de `summarize_case` mediante `llm.provider`. El valor inicial es `mock` y `llm.mock_url` apunta al simulador del Host (`http://127.0.0.1:8300/foundry`). También puedes elegir `ollama`, `foundry` u `openai` en `local`. En `test` solo se admite `mock`.
 
 Consulta [cómo cambiar solo el destino del resumen por YAML](../docs/fraud/Foundry.md) para probar la misma instalación con Chat Completions en loopback o preparar el acceso externo autorizado.
 

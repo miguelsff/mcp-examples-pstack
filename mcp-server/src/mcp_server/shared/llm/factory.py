@@ -1,7 +1,8 @@
 import httpx
 
+from mcp_server.settings import LlmSettings
+
 from .client import LLMClient
-from .settings import LlmSettings
 
 
 def select_provider(settings: LlmSettings, http: httpx.AsyncClient, prompt: str) -> LLMClient:

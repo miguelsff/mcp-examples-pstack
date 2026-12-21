@@ -43,7 +43,8 @@ def test_default_profile_uses_own_yaml_and_ignores_dotenv(monkeypatch, tmp_path)
 
     settings = load_settings()
 
-    assert isinstance(settings, Settings)
+    assert Settings is settings_module.Settings
+    assert type(settings) is Settings
     assert settings.profile == "local"
     assert settings.http.host == "127.0.0.1"
     assert settings.http.port == 8100
@@ -80,10 +81,6 @@ def test_prefixed_environment_merges_typed_overrides(monkeypatch):
 def test_settings_precedence_and_list_replacement(monkeypatch, local_yaml):
     base = local_yaml / "application.yaml"
     profile = local_yaml / "application-local.yaml"
-    base.write_text(
-        base.read_text(encoding="utf-8").partition("logging:")[0],
-        encoding="utf-8",
-    )
     profile_data = profile.read_text(encoding="utf-8").rstrip("\n") + "\n"
     assert load_settings().logging.level == "INFO"
 
@@ -167,6 +164,13 @@ def test_prod_rejects_invalid_configuration(prod_env, monkeypatch, name, value, 
     monkeypatch.setenv(name, value)
 
     with pytest.raises(ValidationError, match=message):
+        load_settings()
+
+
+@pytest.mark.parametrize("field", ["SECURITY__CAS_URL", "SECURITY__OPA_URL", "PROXY__SERVER_URL"])
+def test_gateway_rejects_zero_destination_port(monkeypatch, field):
+    monkeypatch.setenv(f"GATEWAY_{field}", "http://127.0.0.1:0")
+    with pytest.raises(ValidationError, match="port"):
         load_settings()
 
 

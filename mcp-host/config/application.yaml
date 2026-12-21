@@ -3,7 +3,3 @@ http:
 mcp:
   timeout_seconds: 15
   scenario_reads: [get_transactions, detect_duplicates]
-llm:
-  temperature: 0.2
-logging:
-  level: INFO

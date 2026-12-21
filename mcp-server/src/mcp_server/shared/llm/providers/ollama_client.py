@@ -3,7 +3,7 @@ from typing import ClassVar, Literal
 
 import httpx
 
-from ..settings import OllamaSettings
+from mcp_server.settings import OllamaSettings
 
 
 @dataclass(frozen=True)

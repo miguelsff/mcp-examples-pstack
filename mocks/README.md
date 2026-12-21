@@ -4,11 +4,13 @@ Desde `mocks`, inicia el simulador de fraude por separado. Un solo proceso atien
 
 Configura las variables de entorno antes del arranque. Usa solo datos ficticios y guarda los secretos fuera del repositorio.
 
+Los modos demo y `dev` ya entregan las dos contraseñas ficticias y una credencial fija de prueba por cada servicio que habla con `mocks`. [Cuentas de demo](../docs/fraud/Demo-local.md#cuentas-de-demo)
+
 | Variable | Valor |
 | --- | --- |
 | `FRAUD_PRIVATE_KEY_FILE` | Ruta del archivo PEM de la clave privada RSA de prueba sin cifrar, de al menos 2048 bits. El Gateway y el Server usan solo su clave pública. |
 | `FRAUD_CUSTOMER_A_PASSWORD`, `FRAUD_CUSTOMER_B_PASSWORD` | Contraseñas distintas de `cliente-a` (rol `customer_claims`) y `cliente-b` (rol `customer_read`). |
-| `FRAUD_HOST_MOCKS_TOKEN`, `FRAUD_GATEWAY_MOCKS_TOKEN`, `FRAUD_SERVER_MOCKS_TOKEN` | Una credencial aleatoria distinta por servicio. Cada cliente envía la suya en `X-Service-Authorization`. |
+| `FRAUD_HOST_MOCKS_TOKEN`, `FRAUD_GATEWAY_MOCKS_TOKEN`, `FRAUD_SERVER_MOCKS_TOKEN` | Una credencial distinta por servicio. Provee valores aleatorios al iniciar `mocks` por separado. Cada cliente envía la suya en `X-Service-Authorization`. |
 | `APP_PROFILE` | Opcional. Admite `local` y `test`. |
 | `FRAUD_MOCKS_PORT` | Opcional. Por defecto, `8300` en `127.0.0.1`. El puerto determina el emisor de CAS y las audiencias de las API. |
 | `FRAUD_MCP_AUDIENCE` | Opcional. Por defecto, `http://127.0.0.1:8100/tools`. |

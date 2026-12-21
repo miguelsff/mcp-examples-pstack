@@ -6,7 +6,4 @@ fraud:
 clients:
   timeout_seconds: 5
 llm:
-  temperature: 0.2
   timeout_seconds: 5
-logging:
-  level: INFO

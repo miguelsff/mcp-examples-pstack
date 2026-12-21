@@ -3,12 +3,11 @@ from dataclasses import dataclass
 from functools import partial
 from typing import TYPE_CHECKING
 
+from mcp_server.settings import Settings
 from mcp_server.shared.context import Call
 from mcp_server.shared.models.transaction import Claim, ClaimRequest, TransactionPair, Transactions, Verification
 from mcp_server.shared.security.cas import CAS
 from mcp_server.shared.tool import ToolDefinition
-
-from .settings import DemoSettings
 
 if TYPE_CHECKING:
     from mcp_server.shared.clients.bank_client import BankClient
@@ -26,7 +25,7 @@ class Resources:
     llm: "LLMClient | None"
 
 
-def configure(tool: ToolDefinition, settings: DemoSettings, llm: "LLMClient | None") -> Resources:
+def configure(tool: ToolDefinition, settings: Settings, llm: "LLMClient | None") -> Resources:
     unknown = set(tool.requires) - {"bank", "payment", "window", "llm"}
     if unknown:
         raise ValueError(f"{tool.name}: unknown resource in requires: {', '.join(sorted(unknown))}")

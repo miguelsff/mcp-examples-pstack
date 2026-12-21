@@ -6,7 +6,7 @@ Este repositorio muestra cómo construir y probar un servidor [Model Context Pro
 
 ## Ejecutar la demo local
 
-En Windows, abre PowerShell en la raíz del repositorio. Necesitas CPython 3.13 con el lanzador `py` y [uv](https://docs.astral.sh/uv/). La instalación inicial puede descargar dependencias. Después puedes ejecutar la demo sin internet, Docker ni credenciales de nube.
+En Windows, prepara los cuatro entornos con CPython 3.13 y [uv](https://docs.astral.sh/uv/). La instalación inicial puede descargar dependencias. El [par PEM de prueba](docs/fraud/Demo-local.md#claves-de-prueba-del-cas) ya está incluido.
 
 ```powershell
 $env:UV_PYTHON = py -3.13 -c "import sys; print(sys.executable)"
@@ -14,30 +14,44 @@ uv sync --locked --project mocks
 uv sync --locked --project mcp-server
 uv sync --locked --project mcp-gateway
 uv sync --locked --project mcp-host
-./mcp-server/.venv/Scripts/python.exe -m dev demo
 ```
 
-Cuando aparezca **Demo lista**, abre la URL de **Chat** y consulta las contraseñas temporales en el archivo de **Cuentas**. Si un puerto está ocupado, añade `--dynamic-ports` al último comando. Para Git Bash o una instalación sin red, consulta la [guía local](docs/fraud/Demo-local.md).
+Desde Git Bash, en la raíz del repositorio, ejecuta la demo.
+
+```bash
+bash demo.sh
+```
+
+Cuando aparezca **Demo lista**, abre la URL de **Chat** e ingresa con una cuenta de demo. El script comprueba los puertos configurados y, si alguno está ocupado, indica el servicio y detiene el arranque. La demo con los simuladores funciona sin internet, Docker ni credenciales de nube. [Cuentas de demo](docs/fraud/Demo-local.md#cuentas-de-demo)
 
 1. **Cliente con permiso de registro.** Entra como `cliente-a` y pulsa **Me cobraron dos veces**. La frase queda en un borrador editable. Antes de pulsar **Enviar**, comprueba que no hay un mensaje nuevo ni una petición en **Trazabilidad**. Envía la frase original y revisa el resumen. Solo **Registrar reclamo** confirma la escritura. El primer registro devuelve `REC-0001`.
 2. **Cliente de solo lectura.** Pulsa **Salir**, entra como `cliente-b`, elige **Tengo un cobro duplicado** y responde **S/ 35**. Esta sugerencia se envía directamente. Verás un resumen de dos compras distintas, sin opción de registro.
-3. Pulsa **Intro** o **Ctrl+C** en la terminal del lanzador para detener los procesos y eliminar las credenciales temporales.
+3. Pulsa **Intro** o **Ctrl+C** en la terminal del lanzador para detener los cuatro procesos.
 
-## Probar el chat y el resumen con OpenAI
+## Elegir OpenAI o Foundry para la demo
 
-En los YAML del [Host](mcp-host/config/application-connected.yaml) y del [Server](mcp-server/config/application-connected.yaml), cambia `llm.provider` a `openai` y `security.allowed_hosts` a `[api.openai.com]`. Ambos archivos parten del simulador. Puedes usar [copias externas o conectar solo uno](docs/fraud/Foundry.md#openai-en-la-demo).
+El [Host](mcp-host/config/application-local.yaml) elige el modelo del chat y el [Server](mcp-server/config/application-local.yaml) el del resumen. En cada `application-local.yaml`, selecciona `llm.provider` y autoriza el destino externo en `security.allowed_hosts`. Puedes [combinar proveedores o conectar solo un componente](docs/fraud/Foundry.md). La orden de arranque es la misma en todos los casos.
 
-En una sesión de PowerShell con `Read-Host -MaskInput`, introduce la clave de cada proceso cuando se solicite. No la guardes en el repositorio. Las llamadas reales pueden generar cargos.
+| Proveedor | Variable para el Host | Variable para el Server |
+| --- | --- | --- |
+| `mock`, `ollama` o Foundry local | Ninguna | Ninguna |
+| `openai` | `HOST_OPENAI_API_KEY` | `SERVER_OPENAI_API_KEY` |
+| `foundry` en Azure | `HOST_FOUNDRY_ACCESS_TOKEN` | `SERVER_FOUNDRY_ACCESS_TOKEN` |
 
-```powershell
-$env:HOST_OPENAI_API_KEY = Read-Host "Clave del chat" -MaskInput
-$env:SERVER_OPENAI_API_KEY = Read-Host "Clave del resumen" -MaskInput
-./mcp-server/.venv/Scripts/python.exe -m dev demo --openai
+Por ejemplo, para probar ambos con OpenAI, configura `llm.provider: openai` y `security.allowed_hosts: [api.openai.com]` en los dos YAML. Introduce las claves en Git Bash. **La demo puede generar cargos al usar un proveedor externo.**
+
+```bash
+read -rsp "Clave del chat: " HOST_OPENAI_API_KEY
+printf '\n'
+read -rsp "Clave del resumen: " SERVER_OPENAI_API_KEY
+printf '\n'
+export HOST_OPENAI_API_KEY SERVER_OPENAI_API_KEY
+bash demo.sh
 ```
 
 Entra como `cliente-a`, escribe **Me cobraron dos veces** y pulsa **Enviar**. No habrá botones de ejemplo. En **Trazabilidad** verás las propuestas de lectura y el resumen de OpenAI. El importe se completa localmente y solo tú puedes confirmar el reclamo.
 
-Al terminar, cierra esa sesión de PowerShell. El lanzador no lee `.env` ni una clave global. Sin `--openai` usa el perfil local. Con la opción, un YAML que siga indicando `mock` mantiene el simulador.
+Si falta la credencial de un proveedor elegido, el script identifica la variable y detiene el arranque. Al terminar, cierra esa sesión de Git Bash. Para [volver al simulador](docs/fraud/Foundry.md#volver-al-simulador), restaura `mock` en ambos YAML y ejecuta la misma orden.
 
 ## Seguir una petición en el código
 

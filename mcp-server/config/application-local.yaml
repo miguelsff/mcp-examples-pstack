@@ -2,12 +2,21 @@ http:
   host: 127.0.0.1
 security:
   cas_url: http://127.0.0.1:8300/cas
+  # Para OpenAI usa [api.openai.com]. Para Azure indica el nombre exacto del recurso.
+  allowed_hosts: []
 clients:
   bank_url: http://127.0.0.1:8300/bank
   payment_url: http://127.0.0.1:8300/payments
 llm:
+  # Elige mock, ollama, openai o foundry.
   provider: mock
   mock_url: http://127.0.0.1:8300/foundry
   ollama:
     base_url: http://127.0.0.1:11434
     model: llama3.2
+  openai:
+    model: gpt-5.4-mini
+  # Para Foundry, completa el destino y el despliegue según docs/fraud/Foundry.md.
+  # foundry:
+  #   endpoint: https://mi-recurso.openai.azure.com
+  #   deployment: mi-despliegue

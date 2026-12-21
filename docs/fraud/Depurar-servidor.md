@@ -1,22 +1,24 @@
 # Depurar el MCP Server sin reiniciar el chat
 
-Prepara [los cuatro entornos Python](Demo-local.md#preparar-una-sola-vez). Abre la raíz del repositorio en el IDE y ejecuta en Git Bash o PowerShell:
+Prepara [los cuatro entornos Python](Demo-local.md#preparar-una-sola-vez). Abre la raíz del repositorio en el IDE y ejecuta en Git Bash.
 
-```text
-./mcp-server/.venv/Scripts/python.exe -m dev dev
+```bash
+bash demo.sh dev
 ```
 
-El primer `dev` identifica el módulo Python y el segundo selecciona el modo de desarrollo. Espera **Entorno listo**. El lanzador controla los simuladores, el Gateway y el Host. **Server** indica la dirección que usará el servidor. Todavía no está escuchando. Si un puerto está ocupado, añade `--dynamic-ports` y usa las direcciones anunciadas.
+Espera **Entorno listo**. El modo `dev` inicia los simuladores, el Gateway y el Host. Comprueba también que el puerto del Server esté libre para el IDE. **Server** indica la dirección leída de sus YAML. Si un puerto está ocupado, el script indica cuál y detiene el arranque. Ambos modos usan el mismo par PEM. [Claves de prueba del CAS](Demo-local.md#claves-de-prueba-del-cas)
 
-1. Abre **Chat**. Ingresa como `cliente-a` con la contraseña del archivo local de **Cuentas**. Envía «Me cobraron dos veces». El chat indica que el servicio no está disponible. La sesión sigue abierta.
+Con la configuración inicial, ambos componentes usan el simulador. Si eliges un proveedor externo, prepara la credencial del Host en la terminal del lanzador. El Server lee `SERVER_OPENAI_API_KEY` o `SERVER_FOUNDRY_ACCESS_TOKEN` del entorno del depurador. Si usas una copia externa de los YAML del Server, define `SERVER_CONFIG_DIR` en la terminal del lanzador para que ambos procesos usen la misma ruta. Puedes cambiar el proveedor o el modelo del Server y reiniciar solo el depurador. Si cambias la dirección del Server, vuelve a iniciar el entorno con la URL correspondiente en el YAML del Gateway. [Configurar un proveedor](Foundry.md)
+
+1. Abre **Chat**. Ingresa como `cliente-a` con `demo-a`. Envía «Me cobraron dos veces». El chat indica que el servicio no está disponible. La sesión sigue abierta.
 2. Configura estos cuatro campos del depurador de Python:
 
    - **Intérprete:** `mcp-server/.venv/Scripts/python.exe`.
    - **Directorio de trabajo:** la raíz del repositorio.
-   - **Módulo:** `dev.server`.
-   - **Único argumento:** la ruta completa de **IDE** que imprime el lanzador.
+   - **Módulo:** `dev.server`. Aplica la configuración de arranque y ejecuta el Server en el proceso del depurador.
+   - **Único argumento:** la ruta completa de **IDE** que imprime el script.
 
-   Pasa la ruta, no el contenido. El archivo contiene credenciales efímeras del servidor. No lo compartas ni lo guardes en el proyecto. No uses el archivo de **Cuentas** como argumento.
+   Usa la ruta **IDE** como argumento. `server.json` contiene la ruta al PEM público y las dos credenciales de prueba del Server, una para el Gateway y otra para los simuladores. Al cerrar el lanzador se elimina este archivo temporal.
 
 3. En [server.py](../../mcp-server/src/mcp_server/server.py), coloca un punto de interrupción en la línea que adapta `catalog.tools`, justo después de `build_catalog`. Inicia la depuración y evalúa `[tool.name for tool in catalog.tools]`. Debes ver las cinco herramientas. Continúa la ejecución antes de enviar otra solicitud.
 4. En el mismo chat vuelve a escribir la frase. Comprueba en el panel de trazabilidad `Gateway · tools/list` y la ejecución de `get_transactions`. Pulsa **Registrar reclamo**. Anota el número, por ejemplo `REC-0001`.
@@ -34,7 +36,7 @@ El primer `dev` identifica el módulo Python y el segundo selecciona el modo de 
 6. Detén el servidor y restaura los dos elementos que retiraste. Inícialo otra vez y continúa tras comprobar las cinco herramientas. Pulsa **Salir** e ingresa de nuevo como A para empezar otra conversación. Repite el registro del mismo par de cargos. El banco conserva el número.
 7. Pulsa **Intro** en la terminal del lanzador. Comprueba que la sesión de depuración y el proceso del servidor siguen activos. Ahora detén el servidor en el IDE. El lanzador elimina los archivos temporales al cerrar el entorno. En el próximo arranque usa la nueva ruta **IDE**.
 
-Para contrastar los procesos antes y después de cada reinicio, ejecuta en PowerShell (sustituye los puertos si son dinámicos):
+Para contrastar los procesos antes y después de cada reinicio, usa el siguiente comando en PowerShell con los puertos anunciados.
 
 ```powershell
 Get-NetTCPConnection -State Listen -LocalAddress 127.0.0.1 -LocalPort 8000,8100,8200,8300 |
@@ -49,7 +51,7 @@ Los PID de Chat (8000), Gateway (8100) y los simuladores (8300) se mantienen. El
 ./mcp-host/.venv/Scripts/python.exe -m pytest -q -c mcp-host/pyproject.toml tests/integration/test_dev.py
 ```
 
-Espera tres casos aprobados. En la copia temporal, la prueba retira la carpeta de `create_claim`, su importación y su entrada del registro. Después del cierre del lanzador, una petición sin credenciales debe recibir HTTP 401 del Server externo. Comprobar solo que el puerto está abierto no identifica al servicio. Pytest no abre el IDE ni cambia tu código.
+En la copia temporal, la prueba retira la carpeta de `create_claim`, su importación y su entrada del registro. Después del cierre del script, una petición sin credenciales debe recibir HTTP 401 del Server externo. Las pruebas también comprueban el uso del par PEM existente y la entrega de credenciales externas por el entorno del depurador. Pytest simula el arranque desde el IDE mediante un proceso separado.
 
 ## Comprobación interactiva del IDE
 

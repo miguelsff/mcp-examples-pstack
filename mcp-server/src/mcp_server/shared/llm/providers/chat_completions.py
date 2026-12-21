@@ -7,9 +7,7 @@ from typing import Literal
 import httpx
 from pydantic import BaseModel
 
-from mcp_server.settings import _is_loopback
-
-from ..settings import FoundrySettings
+from mcp_server.settings import FoundrySettings, _is_loopback
 
 
 def foundry_token(config: FoundrySettings) -> str | None:

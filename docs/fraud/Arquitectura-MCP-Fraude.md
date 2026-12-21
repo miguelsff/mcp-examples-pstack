@@ -102,12 +102,12 @@ El desarrollador [selecciona una petición del chat](Demo-local.md#seguir-una-pe
 
 ### Arranque del entorno local
 
-El lanzador en Python permite [ejecutar la demo](Demo-local.md) o [depurar el Server](Depurar-servidor.md) desde Git Bash y PowerShell. Tras instalar las dependencias, ambos modos funcionan sin Docker ni internet con Foundry simulado.
+Ejecuta la [demo](Demo-local.md) con `bash demo.sh` en Git Bash. Usa `bash demo.sh dev` para [depurar el Server](Depurar-servidor.md). En ambos modos, el script coordina los procesos, usa el par PEM de prueba incluido y prepara la configuración de arranque. Con Foundry simulado, funciona sin Docker ni internet después de instalar las dependencias.
 
-| Modo | Componentes que inicia el lanzador | Cómo se controla el MCP Server |
+| Comando | Componentes que inicia | Cómo se controla el MCP Server |
 | --- | --- | --- |
-| `demo` | Mocks, MCP Server, Gateway y Host | El lanzador inicia y detiene el servidor junto con el resto del entorno. |
-| `dev` | Mocks, Gateway y Host | El desarrollador inicia, depura y reinicia el servidor desde su IDE. |
+| `bash demo.sh` | Mocks, MCP Server, Gateway y Host | El script inicia y detiene el servidor junto con el resto del entorno. |
+| `bash demo.sh dev` | Mocks, Gateway y Host | El desarrollador inicia, depura y reinicia el servidor desde su IDE. |
 
 En `dev`, el Gateway inicia antes que el MCP Server y conecta cuando está disponible. El desarrollador puede reiniciar el servidor y volver a consultar el catálogo sin reiniciar los demás componentes. El lanzador solo detiene los procesos que inició.
 

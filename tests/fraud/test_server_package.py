@@ -1,5 +1,7 @@
 """Run the installed Server outside the checkout, with external CAS, Gateway and bank."""
 import json
+import os
+import socket
 import subprocess
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
@@ -9,9 +11,11 @@ from zipfile import ZipFile
 
 import httpx
 import pytest
+import yaml
 
 from customer_stack import ROOT, chat_session, customer_services
 from foundry_destination import configure, destination as destination
+from isolated import credentials
 from isolated_stack import _stop
 from server_process import server_environment, wait_for_startup
 from wheel_install import build_wheel, install_wheel
@@ -74,6 +78,53 @@ def test_only_server_code_and_runtime_dependencies_are_delivered(wheel, installe
         "mcp-host", "mcp-gateway", "mcp-dev-mocks", "mcp-inspector",
         "fastapi", "pytest", "pytest-asyncio",
     })
+
+
+@pytest.mark.asyncio
+async def test_installed_server_starts_directly_with_prod_yaml_and_external_credentials(installed, tmp_path):
+    config = tmp_path / "settings"
+    config.mkdir()
+    copyfile(SERVER / "config/application.yaml", config / "application.yaml")
+    with socket.socket() as reservation:
+        reservation.bind(("127.0.0.1", 0))
+        port = reservation.getsockname()[1]
+    profile = "application-prod.yaml"
+    data = yaml.safe_load((SERVER / "config" / profile).read_text(encoding="utf-8"))
+    data.update(
+        http={"host": "127.0.0.1", "port": port},
+        security={"cas_url": "https://services.example.test/cas",
+                  "allowed_hosts": ["services.example.test", "model.example.test"]},
+        clients={"bank_url": "https://services.example.test/bank",
+                 "payment_url": "https://services.example.test/payments"},
+    )
+    data["llm"]["foundry"] = {
+        "endpoint": "https://model.example.test", "deployment": "test-summary",
+    }
+    (config / profile).write_text(yaml.safe_dump(data), encoding="utf-8")
+
+    _, _, identity = credentials(tmp_path)
+    env = {name: os.environ[name] for name in ("SYSTEMROOT", "TEMP", "TMP") if name in os.environ}
+    env.update(
+        APP_PROFILE="prod", SERVER_CONFIG_DIR=str(config),
+        FRAUD_PUBLIC_KEY_FILE=identity["MCP_PUBLIC_KEY_FILE"],
+        FRAUD_GATEWAY_SERVER_TOKEN=identity["MCP_GATEWAY_SERVER_TOKEN"],
+        FRAUD_SERVER_MOCKS_TOKEN=identity["MCP_SERVER_CAS_TOKEN"],
+        FRAUD_MCP_AUDIENCE="https://gateway.example.test/tools",
+    )
+    missing = subprocess.run(installed.command, cwd=tmp_path, env=env, capture_output=True, timeout=30)
+    assert missing.returncode != 0
+    assert b"summarize_case" in missing.stderr and b"SERVER_FOUNDRY_ACCESS_TOKEN" in missing.stderr
+
+    env["SERVER_FOUNDRY_ACCESS_TOKEN"] = "test-only-foundry"
+    with subprocess.Popen(installed.command, cwd=tmp_path, env=env) as process:
+        try:
+            await wait_for_startup(process, port)
+            async with httpx.AsyncClient(trust_env=False) as client:
+                response = await client.get(f"http://127.0.0.1:{port}/mcp")
+            assert response.status_code == 401
+            assert response.json() == {"code": "invalid_credentials"}
+        finally:
+            _stop(process)
 
 
 @asynccontextmanager
