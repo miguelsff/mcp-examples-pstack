@@ -15,7 +15,14 @@ Las pruebas generan claves temporales y sustituyen las dependencias HTTP con `ht
 
 ## Instalar solo el Server
 
-Desde la raíz del repositorio, en Windows con Python 3.13 y uv 0.11.29, prepara la caché con `uv sync --locked --project mcp-server --python 3.13` antes de desconectarte. Para repetir la [prueba del paquete](../tests/fraud/test_server_package.py) desde PowerShell o Bash:
+Desde la raíz del repositorio, en Windows con Python 3.13 y uv 0.11.29, selecciona una instalación completa de Python. Así evitas que uv elija un intérprete integrado en otra aplicación. Prepara la caché antes de desconectarte:
+
+```powershell
+$env:UV_PYTHON = py -3.13 -c "import sys; print(sys.executable)"
+uv sync --locked --project mcp-server
+```
+
+Para repetir la [prueba del paquete](../tests/fraud/test_server_package.py) desde PowerShell o Bash:
 
 ```sh
 uv run --offline --no-sync --project mcp-server python -m pytest -q -c mcp-server/pyproject.toml tests/fraud/test_server_package.py
@@ -39,7 +46,8 @@ Para instalar, basta con la wheel, `runtime.txt` y los YAML. En una máquina sin
 
 ```powershell
 Set-Location $destino
-uv venv --offline --python 3.13 .venv
+$env:UV_PYTHON = py -3.13 -c "import sys; print(sys.executable)"
+uv venv --offline .venv
 $python = ".venv/Scripts/python.exe"
 uv pip sync --offline --python $python runtime.txt
 uv pip install --offline --python $python (Get-Item *.whl).FullName
