@@ -14,7 +14,7 @@ from mcp_server.shared.tool import Catalog
 from .cas import CAS
 from .identity import Credentials, Failure, Session
 
-logger = logging.getLogger("mcp.server")
+logger = logging.getLogger(__name__)
 HTTP_ERRORS = {"invalid_credentials": 401, "dependency_unavailable": 503}
 RPC_ERRORS = {"invalid_input": -32602, "forbidden": -32003}
 
@@ -69,7 +69,7 @@ class GatewayGuard(BaseHTTPMiddleware):
                 if not binding or binding[0] != identity.binding or binding[1] <= time():
                     raise Failure("forbidden")
             cas = CAS(self.http, self.issuer, self.credentials.service, identity)
-            pair = None
+            resource = None
             if method == "tools/call":
                 params = rpc.get("params")
                 if not isinstance(params, dict) or not isinstance(params.get("name"), str):
@@ -83,19 +83,19 @@ class GatewayGuard(BaseHTTPMiddleware):
                 except ValidationError:
                     raise Failure("invalid_input") from None
                 request.state.validated = args
-                if tool.consent_pair is not None:
+                if tool.consent_resource is not None:
                     if not identity.consent:
                         raise Failure("consent_required")
-                    pair = tool.consent_pair(args)
-                    if not pair:
+                    resource = tool.consent_resource(args)
+                    if not resource:
                         raise Failure("consent_required")
             elif method == "tools/list":
                 operation = method
                 if isinstance(identity.claims, Session) and not identity.permits("tools:list"):
                     raise Failure("forbidden")
-            if identity.consent is not None and pair is None:
+            if identity.consent is not None and resource is None:
                 raise Failure("forbidden")
-            await cas.introspect(pair)
+            await cas.introspect(resource)
             request.state.call = self.context(operation, cas)
             request.state.error = None
             # Mantener las credenciales fuera del contexto que recibe FastMCP.

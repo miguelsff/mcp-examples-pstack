@@ -27,5 +27,5 @@ def build_catalog(settings: Settings, http: httpx.AsyncClient) -> Catalog:
         create_claim, reverse_transaction, notify_customer,
     ]
     return Catalog(
-        tools, context=lambda name, cas: DemoCall(name, cas, settings, provider), schema=schema,
+        tools, name="Fraude", context=lambda name, cas: DemoCall(name, cas, settings, provider), schema=schema,
     )

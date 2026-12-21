@@ -25,6 +25,6 @@ class Confirmation(Claims):
 
 def load_credentials() -> Credentials:
     return Credentials.load(
-        env_prefix="FRAUD", service_key="FRAUD_SERVER_MOCKS_TOKEN",
+        env_prefix="FRAUD", service_key="FRAUD_SERVER_MOCKS_TOKEN", audience_key="FRAUD_MCP_AUDIENCE",
         session_type=DemoSession, confirmation_type=Confirmation,
     )

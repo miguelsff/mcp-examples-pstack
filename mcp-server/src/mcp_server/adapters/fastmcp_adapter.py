@@ -16,7 +16,7 @@ class RegisteredTool(Tool):
     async def run(self, arguments: dict) -> ToolResult:
         state = get_http_request().state
         call: Call = state.call
-        if call.tool != self.name or not call.cas.identity.permits(self.definition.scope):
+        if call.tool != self.name or not call.permits(self.definition.scope):
             state.error = "forbidden"
             return ToolResult(content="forbidden", is_error=True)
         try:
@@ -33,5 +33,5 @@ def adapt(definition: ToolDefinition, schema: Callable[[type[BaseModel]], dict])
         parameters=schema(definition.input_model), output_schema=schema(definition.output_model),
         annotations=ToolAnnotations.model_validate(definition.annotations),
         definition=definition,
-        auth=lambda _: get_http_request().state.call.cas.identity.permits(definition.scope),
+        auth=lambda _: get_http_request().state.call.permits(definition.scope),
     )

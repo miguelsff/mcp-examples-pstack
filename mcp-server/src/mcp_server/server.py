@@ -28,7 +28,7 @@ def create_app(settings: Settings | None = None, *, transport: httpx.AsyncBaseTr
             yield
 
     server = FastMCP(
-        "MCP Server", tools=tools, lifespan=lifespan, mask_error_details=True,
+        catalog.name, tools=tools, lifespan=lifespan, mask_error_details=True,
         dereference_schemas=False,
     )
     guard = Middleware(

@@ -2,7 +2,7 @@ import os
 from collections.abc import Callable
 from ipaddress import ip_address
 from pathlib import Path
-from typing import Annotated, Literal, Self
+from typing import TYPE_CHECKING, Annotated, Literal, Self
 
 from pydantic import (
     AfterValidator,
@@ -22,6 +22,9 @@ from pydantic_settings import (
     YamlConfigSettingsSource,
 )
 from yaml import YAMLError
+
+if TYPE_CHECKING:
+    from .registry import Settings as CatalogSettings
 
 _CONFIG_DIR = Path(__file__).resolve().parents[2] / "config"
 
@@ -144,7 +147,7 @@ class Settings(BaseSettings):
         return self
 
 
-def load_settings():
+def load_settings() -> "CatalogSettings":
     from .registry import Settings as CatalogSettings
 
     try:

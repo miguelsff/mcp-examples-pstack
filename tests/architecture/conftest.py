@@ -3,6 +3,7 @@ import shutil
 import subprocess
 import sys
 import time
+from dataclasses import dataclass
 from pathlib import Path
 from secrets import token_urlsafe
 
@@ -18,16 +19,65 @@ ISSUER = "http://127.0.0.1:8300/cas"
 AUDIENCE = "http://127.0.0.1:8100/tools"
 
 
+@dataclass(frozen=True)
+class Case:
+    catalog: str
+    name: str
+    title: str
+    description: str
+    permissions: dict[str, str]
+    arguments: dict
+    expected: dict
+    invalid: dict
+    unregistered: str
+
+
+@pytest.fixture(scope="module", params=[
+    Case(
+        catalog="first", name="add", title="Addition", description="Sum two integers.",
+        permissions={
+            "authorized": "tools:list math:add",
+            "denied": "tools:list math:multiply",
+            "both": "tools:list math:add math:multiply",
+        },
+        arguments={"left": 2, "right": 5}, expected={"value": 7},
+        invalid={"left": "2", "right": 5}, unregistered="multiply",
+    ),
+    Case(
+        catalog="second", name="multiply", title="Multiplication", description="Multiply two integers.",
+        permissions={
+            "authorized": "tools:list math:multiply",
+            "denied": "tools:list math:add",
+            "both": "tools:list math:add math:multiply",
+        },
+        arguments={"left": 3, "right": 4}, expected={"value": 12},
+        invalid={"left": 3, "right": False}, unregistered="add",
+    ),
+], ids=["addition", "multiplication"])
+def case(request):
+    return request.param
+
+
+@dataclass(frozen=True)
+class RunningServer:
+    url: str
+    key: rsa.RSAPrivateKey
+    gateway: str
+    events: Path
+
+    def executions(self) -> list[str]:
+        return self.events.read_text(encoding="utf-8").splitlines() if self.events.exists() else []
+
+
 @pytest.fixture(scope="module")
-def server(tmp_path_factory, request):
+def server(tmp_path_factory, case):
     root = tmp_path_factory.mktemp("isolated")
     package = root / "src/mcp_server"
     shutil.copytree(
         SERVER / "src/mcp_server", package,
         ignore=shutil.ignore_patterns("features", "clients", "models", "llm", "registry.py", "__pycache__"),
     )
-    shutil.copyfile(HERE / getattr(request, "param", "registry.py"), package / "registry.py")
-    for filename in ("operations.py", "calculation.py"):
+    for filename in ("registry.py", "operations.py", "calculation.py"):
         shutil.copyfile(HERE / filename, package / filename)
     config = root / "config"
     config.mkdir()
@@ -45,7 +95,8 @@ def server(tmp_path_factory, request):
     gateway = token_urlsafe()
     env = {k: v for k, v in os.environ.items() if not k.startswith(("SERVER_", "FRAUD_", "MCP_"))}
     env.update(
-        APP_PROFILE="test", MCP_PUBLIC_KEY_FILE=str(public), MCP_GATEWAY_SERVER_TOKEN=gateway,
+        TEST_CATALOG=case.catalog, APP_PROFILE="test", MCP_PUBLIC_KEY_FILE=str(public),
+        MCP_GATEWAY_SERVER_TOKEN=gateway,
         MCP_SERVER_CAS_TOKEN=token_urlsafe(), MCP_AUDIENCE=AUDIENCE,
         OTEL_SDK_DISABLED="true", FASTMCP_CHECK_FOR_UPDATES="off",
     )
@@ -57,7 +108,7 @@ def server(tmp_path_factory, request):
                 if process.poll() is not None or time.monotonic() > deadline:
                     pytest.fail("The isolated MCP server did not start")
                 time.sleep(0.05)
-            yield f"http://127.0.0.1:{port.read_text()}", key, gateway
+            yield RunningServer(f"http://127.0.0.1:{port.read_text()}", key, gateway, root / "events.log")
         finally:
             process.terminate()
 
@@ -87,19 +138,18 @@ class MCPClient:
 
 
 @pytest.fixture
-def client(server, request):
-    url, key, gateway = server
+def client(server, case, request):
     now = int(time.time())
     token = jwt.encode({
         "iat": now, "exp": now + 300, "iss": ISSUER, "aud": AUDIENCE, "sid": "session",
         "sub": "user", "role": "advisor", "jti": token_urlsafe(), "purpose": "session",
-        "scope": request.param,
-    }, key, algorithm="RS256")
+        "scope": case.permissions[getattr(request, "param", "authorized")],
+    }, server.key, algorithm="RS256")
     headers = {
-        "Authorization": "Bearer " + token, "X-Service-Authorization": gateway,
+        "Authorization": "Bearer " + token, "X-Service-Authorization": server.gateway,
         "X-Attention-Id": "context", "Accept": "application/json, text/event-stream",
     }
-    with httpx.Client(base_url=url, headers=headers, trust_env=False) as http:
+    with httpx.Client(base_url=server.url, headers=headers, trust_env=False) as http:
         client = MCPClient(http)
         client.initialize()
         yield client

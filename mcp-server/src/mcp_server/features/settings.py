@@ -1,8 +1,9 @@
-from typing import Annotated, Literal
+from typing import Annotated
 
-from pydantic import BeforeValidator, Field, HttpUrl, PositiveInt
+from pydantic import BeforeValidator, HttpUrl, PositiveInt
 
-from mcp_server.settings import Endpoint, NonBlank, Seconds, Settings, _reject_boolean, _Section
+from mcp_server.settings import Endpoint, Seconds, Settings, _reject_boolean, _Section
+from mcp_server.shared.llm.settings import LlmSettings
 
 
 class FraudSettings(_Section):
@@ -14,24 +15,6 @@ class ClientsSettings(_Section):
     payment_url: Endpoint
     notification_url: Endpoint
     timeout_seconds: Seconds
-
-
-class OllamaSettings(_Section):
-    base_url: Endpoint
-    model: NonBlank
-
-
-class FoundrySettings(_Section):
-    endpoint: Endpoint
-    deployment: NonBlank
-
-
-class LlmSettings(_Section):
-    provider: Literal["mock", "ollama", "foundry"]
-    temperature: Annotated[float, Field(ge=0, allow_inf_nan=False), BeforeValidator(_reject_boolean)]
-    timeout_seconds: Seconds
-    ollama: OllamaSettings | None = None
-    foundry: FoundrySettings | None = None
 
 
 class DemoSettings(Settings):

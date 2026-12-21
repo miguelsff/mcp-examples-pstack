@@ -22,7 +22,7 @@ class CAS:
         try:
             response = await self.http.post(
                 f"{self.issuer}/{path}", headers=headers,
-                json={"attention_id": self.identity.attention_id, **body},
+                json={**body, "attention_id": self.identity.attention_id},
             )
             if response.status_code == 401:
                 raise Failure("invalid_credentials")
@@ -41,8 +41,8 @@ class CAS:
         except (httpx.HTTPError, ValueError, AttributeError):
             raise Failure("dependency_unavailable") from None
 
-    async def introspect(self, pair: dict | None = None):
-        data = await self._post("introspect", {"pair": pair} if pair else {})
+    async def introspect(self, resource: dict | None = None):
+        data = await self._post("introspect", resource or {})
         if data.get("active") is not True:
             raise Failure("invalid_credentials")
         if (data.get("sub"), data.get("sid"), data.get("attention_id")) != self.identity.binding:

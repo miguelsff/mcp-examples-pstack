@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from pydantic import BaseModel, ConfigDict
 
 from .calculation import add
@@ -14,11 +16,18 @@ class Answer(BaseModel):
     value: int
 
 
+def record_execution(name: str) -> None:
+    with Path("events.log").open("a", encoding="utf-8") as events:
+        print(name, file=events)
+
+
 async def addition(args: Operands, call) -> Answer:
+    record_execution(call.tool)
     return Answer(value=add(args.left, args.right))
 
 
 async def multiplication(args: Operands, call) -> Answer:
+    record_execution(call.tool)
     return Answer(value=args.left * args.right)
 
 

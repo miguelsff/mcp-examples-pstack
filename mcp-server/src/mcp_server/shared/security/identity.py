@@ -67,12 +67,13 @@ class Credentials:
     @classmethod
     def load(
         cls, *, env_prefix: str = "MCP", service_key: str = "MCP_SERVER_CAS_TOKEN",
+        audience_key: str = "MCP_AUDIENCE",
         session_type: type[Session] = Session, confirmation_type: type[Claims] | None = None,
     ):
         key = load_pem_public_key(Path(os.environ[f"{env_prefix}_PUBLIC_KEY_FILE"]).read_bytes())
         gateway = os.environ[f"{env_prefix}_GATEWAY_SERVER_TOKEN"]
         service = os.environ[service_key]
-        audience = os.getenv("MCP_AUDIENCE" if env_prefix == "MCP" else f"{env_prefix}_MCP_AUDIENCE", "http://127.0.0.1:8100/tools")
+        audience = os.getenv(audience_key, "http://127.0.0.1:8100/tools")
         if not isinstance(key, RSAPublicKey) or not audience:
             raise ValueError("Se requiere la clave pública RSA de CAS y una audiencia MCP")
         if not gateway.strip() or not service.strip() or gateway == service:

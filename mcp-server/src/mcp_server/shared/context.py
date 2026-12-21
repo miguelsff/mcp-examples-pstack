@@ -7,3 +7,6 @@ from .security.cas import CAS
 class Call:
     tool: str
     cas: CAS
+
+    def permits(self, scope: str) -> bool:
+        return self.cas.identity.permits(scope)

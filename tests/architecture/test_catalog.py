@@ -1,23 +1,28 @@
+import httpx
 import pytest
 
+from calculation import add
 
-@pytest.mark.parametrize("server, client, name, arguments, expected", [
-    ("registry.py", "tools:list math:add", "add", {"left": 2, "right": 5}, {"value": 7}),
-    ("alternate.py", "tools:list math:multiply", "multiply", {"left": 3, "right": 4}, {"value": 12}),
-], indirect=["server", "client"])
-def test_authorized_calculation(server, client, name, arguments, expected):
-    assert [tool["name"] for tool in client.tools()] == [name]
-    result = client.call(name, arguments)["result"]
+
+def test_add_is_a_pure_rule():
+    assert add(2, 5) == 7
+    assert add(-2, 5) == 3
+
+
+def test_authorized_calculation(client, case, server):
+    assert [tool["name"] for tool in client.tools()] == [case.name]
+    before = server.executions()
+    result = client.call(case.name, case.arguments)["result"]
     assert not result["isError"]
-    assert result["structuredContent"] == expected
+    assert result["structuredContent"] == case.expected
+    assert server.executions() == [*before, case.name]
 
 
-@pytest.mark.parametrize("client", ["tools:list math:add"], indirect=True)
-def test_public_contract(client):
+def test_public_contract(client, case):
     operation, = client.tools()
-    assert operation["name"] == "add"
-    assert operation["title"] == "Addition"
-    assert operation["description"] == "Sum two integers."
+    assert operation["name"] == case.name
+    assert operation["title"] == case.title
+    assert operation["description"] == case.description
     assert operation["annotations"] == {"readOnlyHint": True, "openWorldHint": False}
     assert "scope" not in operation
     inputs = operation["inputSchema"]
@@ -31,41 +36,40 @@ def test_public_contract(client):
     assert outputs["properties"]["value"]["type"] == "integer"
 
 
-def test_add_is_a_pure_rule():
-    from calculation import add
-
-    assert add(2, 5) == 7
-    assert add(-2, 5) == 3
-
-
-def test_call_without_credentials_is_rejected(server):
-    import httpx
-
-    url, _, _ = server
+def test_call_without_credentials_is_rejected(server, case, client):
+    before = server.executions()
     response = httpx.post(
-        url + "/mcp", trust_env=False, headers={"Accept": "application/json, text/event-stream"},
+        server.url + "/mcp", trust_env=False,
+        headers={"Accept": "application/json, text/event-stream",
+                 "MCP-Session-Id": client.http.headers["MCP-Session-Id"]},
         json={"jsonrpc": "2.0", "id": 1, "method": "tools/call",
-              "params": {"name": "add", "arguments": {"left": 2, "right": 5}}},
+              "params": {"name": case.name, "arguments": case.arguments}},
     )
     assert response.status_code == 401
     assert response.json() == {"code": "invalid_credentials"}
+    assert server.executions() == before
 
 
-@pytest.mark.parametrize("client", ["tools:list math:other"], indirect=True)
-def test_missing_permission_blocks_discovery_and_direct_call(client):
+@pytest.mark.parametrize("client", ["denied"], indirect=True)
+def test_missing_permission_blocks_discovery_and_direct_call(client, case, server):
+    before = server.executions()
     assert client.tools() == []
-    response = client.call("add", {"left": 2, "right": 5})
+    response = client.call(case.name, case.arguments)
     assert response["error"]["code"] == -32003
+    assert server.executions() == before
 
 
-@pytest.mark.parametrize("client", ["tools:list math:add"], indirect=True)
-def test_invalid_arguments_are_rejected_before_execution(client):
-    response = client.call("add", {"left": "2", "right": 5})
+def test_invalid_arguments_are_rejected_before_execution(client, case, server):
+    before = server.executions()
+    response = client.call(case.name, case.invalid)
     assert response["error"] == {"code": -32602, "message": "invalid_input"}
+    assert server.executions() == before
 
 
-@pytest.mark.parametrize("client", ["tools:list math:add math:multiply"], indirect=True)
-def test_available_but_unregistered_operation_is_inaccessible(client):
-    assert [tool["name"] for tool in client.tools()] == ["add"]
-    response = client.call("multiply", {"left": 2, "right": 5})
+@pytest.mark.parametrize("client", ["both"], indirect=True)
+def test_available_but_unregistered_operation_is_inaccessible(client, case, server):
+    before = server.executions()
+    assert [tool["name"] for tool in client.tools()] == [case.name]
+    response = client.call(case.unregistered, case.arguments)
     assert response["error"]["code"] == -32003
+    assert server.executions() == before
