@@ -4,6 +4,7 @@ from functools import partial
 from typing import TYPE_CHECKING
 
 from mcp_server.shared.context import Call
+from mcp_server.shared.models.transaction import ClaimRequest, Model, TransactionPair, Transactions, Verification
 from mcp_server.shared.security.cas import CAS
 from mcp_server.shared.tool import ToolDefinition
 
@@ -12,7 +13,7 @@ from .settings import DemoSettings
 if TYPE_CHECKING:
     from mcp_server.shared.clients.bank_client import BankClient
     from mcp_server.shared.clients.payment_client import PaymentClient
-    from mcp_server.shared.llm.client import LLMClient
+    from mcp_server.shared.llm.client import LLMClient, Source
 
 
 @dataclass(frozen=True)
@@ -56,10 +57,12 @@ def configure(tool: ToolDefinition, settings: DemoSettings, llm: "LLMClient | No
 class DemoCall(Call):
     resources: Resources
 
-    @property
-    def llm(self) -> "LLMClient":
-        assert self.resources.llm is not None
-        return self.resources.llm
+    async def choose_summary(self, choices: tuple[str, ...]) -> tuple[str, "Source"]:
+        from mcp_server.shared.llm.client import choose
+
+        model = self.resources.llm
+        assert model is not None
+        return await choose(model, choices, self.cas.trace), model.source
 
     @property
     def window(self) -> int:
@@ -71,7 +74,12 @@ class DemoCall(Call):
         assert self.resources.bank is not None
         return self.resources.bank(self.cas, self.tool)
 
-    @property
-    def payments(self):
+    async def read_pair(self, pair: TransactionPair) -> Transactions:
+        return await self.bank.transactions({}, pair)
+
+    async def verify(self, pair: TransactionPair) -> Verification:
         assert self.resources.payment is not None
-        return self.resources.payment(self.cas, self.tool)
+        return await self.resources.payment(self.cas, self.tool).verify(pair)
+
+    async def claim[T: Model](self, request: ClaimRequest, response: type[T]) -> T:
+        return await self.bank.claim(request, response)

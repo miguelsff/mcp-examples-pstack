@@ -1,7 +1,7 @@
-from mcp_server.features.context import DemoCall
+from mcp_server.features.ports import PaymentCheck
 
 from .schemas import Payment, Verification
 
 
-async def handle(request: Payment, call: DemoCall) -> Verification:
-    return await call.payments.verify(request.pair)
+async def handle(request: Payment, call: PaymentCheck) -> Verification:
+    return await call.verify(request.pair)
