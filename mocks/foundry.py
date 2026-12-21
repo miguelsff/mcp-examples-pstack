@@ -1,8 +1,10 @@
 """Foundry simulado para el Host y el generador de resúmenes del Server."""
 import os
 from pathlib import Path
+from typing import Annotated
 
 import yaml
+from fastapi import FastAPI, Query
 from pydantic import Field
 
 from cas.models import Input, Text
@@ -22,3 +24,15 @@ def load_scenarios():
         return yaml.safe_load(path.read_text(encoding="utf-8"))
     except (OSError, ValueError, yaml.YAMLError):
         raise ValueError("No se pudo leer el YAML de escenarios de Foundry") from None
+
+
+def register_foundry(app: FastAPI) -> None:
+    scenarios = load_scenarios()
+
+    @app.get("/foundry/scenarios")
+    def conversation_scenarios(query: Annotated[Input, Query()]):
+        return scenarios
+
+    @app.post("/foundry/summary")
+    def summarize(data: SummaryRequest):
+        return data.answer()

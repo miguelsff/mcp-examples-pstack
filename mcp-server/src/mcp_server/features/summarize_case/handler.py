@@ -2,33 +2,32 @@ from decimal import Decimal
 
 from pydantic.experimental.missing_sentinel import MISSING
 
-from mcp_server.features.context import DemoCall
+from mcp_server.features.ports import CaseSummary
 from mcp_server.shared.errors import Failure
-from mcp_server.shared.llm.client import choose
 from mcp_server.shared.models.transaction import Transaction
 
 from .schemas import Case, Summary
 
 
-async def handle(request: Case, call: DemoCall) -> Summary:
+async def handle(request: Case, call: CaseSummary) -> Summary:
     disputed = await authorized_charge(request, call)
     verdict = "inconclusive"
     if request.verification_id is not MISSING:
-        evidence = await call.payments.verify(request.pair)
+        evidence = await call.verify(request.pair)
         if request.verification_id != evidence.verification_id:
             raise Failure("forbidden")
         verdict = evidence.verdict
     if request.expected_verdict is not MISSING and request.expected_verdict != verdict:
         raise Failure("forbidden")
-    text = await choose(call.llm, summaries(verdict), call.cas.trace)
+    text, source = await call.choose_summary(summaries(verdict))
     symbol = "S/" if disputed.currency == "PEN" else disputed.currency
     amount = f"{symbol} {disputed.amount.removeprefix('-')}"
-    return Summary(summary=text.replace("{importe}", amount), source=call.llm.source)
+    return Summary(summary=text.replace("{importe}", amount), source=source)
 
 
-async def authorized_charge(request: Case, call: DemoCall) -> Transaction:
+async def authorized_charge(request: Case, call: CaseSummary) -> Transaction:
     pair = request.pair
-    movements = await call.bank.transactions({}, pair)
+    movements = await call.read_pair(pair)
     charges = {
         tx.transaction_id: tx for tx in movements.transactions
         if tx.card_id in call.products and tx.status == "posted" and Decimal(tx.amount) < 0

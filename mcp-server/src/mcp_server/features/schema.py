@@ -1,8 +1,13 @@
 from pydantic import BaseModel
 
+from mcp_server.shared.models.transaction import Model as FraudModel
+
 
 def schema(model: type[BaseModel]) -> dict:
     document = model.model_json_schema()
+    # Solo los modelos de fraude necesitan los alias del contrato v1.
+    if not issubclass(model, FraudModel):
+        return document
     definitions = document.pop("$defs", {})
     aliases = {"TransactionPair": "pair", "Transaction": "transaction"}
 
@@ -14,10 +19,15 @@ def schema(model: type[BaseModel]) -> dict:
             else:
                 node.pop("$ref")
                 node.update(definitions[key])
-        node.pop("title", None)
+        if isinstance(node.get("title"), str):
+            node.pop("title")
         for child in node.values():
             if isinstance(child, dict):
                 clean(child)
+            elif isinstance(child, list):
+                for item in child:
+                    if isinstance(item, dict):
+                        clean(item)
 
     clean(document)
     if shared := {aliases[k]: v for k, v in definitions.items() if k in aliases}:

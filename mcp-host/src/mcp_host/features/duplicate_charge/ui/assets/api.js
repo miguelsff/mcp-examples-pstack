@@ -1,12 +1,9 @@
 export class ApiError extends Error {
-  constructor(status, code, trace) {
+  constructor(status, code) {
     super("La solicitud no pudo completarse.");
     this.status = status;
     this.code = code;
-    const last = trace?.steps.at(-1);
-    this.toolDenied = code === "forbidden"
-      && (["Gateway", "Server"].includes(last?.[0]) || last?.[1] === "catalog")
-      && last[3] === "denied";
+    this.toolDenied = status === 403 && code === "forbidden";
   }
 }
 
@@ -60,7 +57,7 @@ export async function request(path, { method = "GET", body, csrf, signal, keepal
   if (trace) onTrace(trace);
   if (!response.ok) {
     const detail = await response.json().catch(() => null);
-    throw new ApiError(response.status, detail?.code, trace);
+    throw new ApiError(response.status, detail?.code);
   }
   if (response.status !== 204) return response.json();
 }

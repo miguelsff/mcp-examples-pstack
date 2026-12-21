@@ -38,7 +38,9 @@ node --test mcp-host/tests/ui/api.test.mjs mcp-host/tests/ui/advisor.test.mjs
 
 El recorrido usa los cuatro procesos y un navegador aislado. Prueba cortes de red al responder, confirmar y salir. Para comprobar las vistas de par incompleto y resultado incierto, Playwright modifica únicamente dos lecturas del panel. El flujo de extorno usa el banco simulado completo.
 
-Con `--edge-cases`, el procesador de pagos simulado responde `inconclusive` por falta de evidencia y CAS comunica al Host una sesión de 12 segundos. La prueba verifica que el banco registra el reclamo pendiente y que el Host devuelve 401 tras vencer la sesión, aunque el navegador conserve la cookie. Si el procesador no responde, el Host detiene la revisión antes de ofrecer el registro. La [prueba del tiempo de espera](../tests/fraud/test_verification.py) cubre ese fallo por separado.
+Con `--edge-cases`, el procesador de pagos simulado responde `inconclusive` por falta de evidencia. CAS comunica al Host una sesión de 12 segundos. La prueba comprueba que el banco registra el reclamo pendiente. Tras el vencimiento, el Host devuelve HTTP 401 aunque el navegador conserve la cookie.
+
+Si el procesador no responde, el Host detiene la revisión antes de ofrecer el registro. La [prueba del tiempo de espera](../tests/fraud/test_verification.py) cubre ese fallo por separado.
 
 Con `--bench` se miden 30 ingresos tras cinco calentamientos. El p95 desde el clic hasta ver la atención debe ser como máximo 1 200 ms. Sin `--screenshots` se omiten las capturas. Usa `--preview` por separado para la demo interactiva.
 

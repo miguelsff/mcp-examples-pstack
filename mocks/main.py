@@ -129,8 +129,15 @@ def create_app(*, advisor: str = "A01", security_only: bool = False,
             cas.logout(token)
             return {"active": False}
 
+    def validate_operation(data: Decision | Exchange):
+        if cas.advisor_regression:
+            return
+        if data.claim_id is not None or (isinstance(data, Decision) and "application" not in data.model_fields_set):
+            raise Failure("invalid_input", 422)
+
     @app.post("/opa/decision")
     def decide(request: Request, data: Decision):
+        validate_operation(data)
         with access(request, "gateway") as (token, session):
             ref = request.headers.get("x-consent-ref")
             try:
@@ -147,19 +154,11 @@ def create_app(*, advisor: str = "A01", security_only: bool = False,
         return app
 
     import payments
-    from foundry import SummaryRequest, load_scenarios
+    from foundry import register_foundry
     from bank import Ledger, Transaction
 
     bank = ledger if ledger is not None else Ledger()
-    scenarios = load_scenarios()
-
-    @app.get("/foundry/scenarios")
-    def conversation_scenarios(query: Annotated[Input, Query()]):
-        return scenarios
-
-    @app.post("/foundry/summary")
-    def summarize(data: SummaryRequest):
-        return data.answer()
+    register_foundry(app)
 
     @app.post("/cas/context")
     def security_context(request: Request, data: Introspection):
@@ -182,6 +181,7 @@ def create_app(*, advisor: str = "A01", security_only: bool = False,
 
     @app.post("/cas/exchange")
     def exchange(request: Request, data: Exchange):
+        validate_operation(data)
         with access(request) as (token, session):
             ref = request.headers.get("x-consent-ref")
             rule = opa.authorize(data, token, session.account, bank, ref)

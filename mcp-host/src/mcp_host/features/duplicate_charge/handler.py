@@ -70,7 +70,7 @@ class CaseBook:
             review = await investigate(self.agent, tools, text, start)
             can_register = tools.allows("create_claim")
         if isinstance(review, PendingSelection):
-            case = Case(conversation_id, "needs_amount", pending=review)
+            case = Case(conversation_id, "needs_purchase_details", pending=review)
         elif isinstance(review, Review) and (
             not can_register or (not self.identity.advisor and review.evidence.verdict != "confirmed")
         ):
@@ -154,17 +154,22 @@ class CaseBook:
 
     async def confirm(self, claim_id: str) -> dict:
         case = self._reversible(claim_id)
+        review = case.review
+        if review is None:
+            raise Failure("claim_not_reversible")
         case.confirmation = "in_flight"
         try:
             approval = await self.cas.confirmation(self.identity, claim_id)
             receipt = await self._redeem(approval, claim_id)
-            charge = case.review.charge
-            if (receipt.amount, receipt.currency) != (case.review.amount, charge.currency):
+            if (receipt.amount, receipt.currency) != (review.amount, review.charge.currency):
                 raise Failure("outcome_unknown")
         except Failure as error:
-            case.confirmation = {
-                "claim_not_reversible": "stale", "outcome_unknown": "outcome_unknown",
-            }.get(error.code)
+            if error.code == "claim_not_reversible":
+                case.confirmation = "stale"
+            elif error.code == "outcome_unknown":
+                case.confirmation = "outcome_unknown"
+            else:
+                case.confirmation = None
             raise
         except CancelledError:
             case.confirmation = "outcome_unknown"

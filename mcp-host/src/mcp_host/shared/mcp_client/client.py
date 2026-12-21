@@ -48,7 +48,8 @@ class _Tools:
         self._names = names | self._reads
         self._consent = consent
         self._catalog = {}
-        self._denial = None
+        self._peer: Client | None = None
+        self._denial: str | None = None
 
     async def _before(self, request: httpx.Request):
         await propagate(request)
@@ -74,19 +75,30 @@ class _Tools:
             if response.json() == {"code": "dependency_unavailable"}:
                 self._denial = "dependency_unavailable"
 
-    def http_client(self, **kwargs) -> httpx.AsyncClient:
-        kwargs["follow_redirects"] = False
-        hooks = {"request": [self._before], "response": [self._after]}
-        return httpx.AsyncClient(**kwargs, trust_env=False, event_hooks=hooks)
+    def http_client(
+        self,
+        headers: dict[str, str] | None = None,
+        timeout: httpx.Timeout | float | None = 5.0,
+        auth: httpx.Auth | None = None,
+        *,
+        follow_redirects: bool = False,
+    ) -> httpx.AsyncClient:
+        # FastMCP solicita redirecciones; las credenciales solo van al Gateway.
+        return httpx.AsyncClient(
+            headers=headers, timeout=timeout, auth=auth, follow_redirects=False, trust_env=False,
+            event_hooks={"request": [self._before], "response": [self._after]},
+        )
 
     async def discover(self, client: Client) -> None:
         try:
-            self._peer = await self._stack.enter_async_context(client)
-            catalog = await self._peer.list_tools()
+            peer: Client = await self._stack.enter_async_context(client)
+            catalog = await peer.list_tools()
             names = {t.name for t in catalog}
-            if len(catalog) == len(names) and names <= self._names:
-                self._names = names
-                self._catalog = {tool.name: tool for tool in catalog}
+            # Un catálogo ampliado no cambia las operaciones de esta sesión.
+            if len(catalog) == len(names) and names & (_ORDINARY | _WRITES) <= self._names:
+                self._peer = peer
+                self._names.intersection_update(names)
+                self._catalog = {tool.name: tool for tool in catalog if tool.name in self._names}
                 return
         except Exception:
             raise Failure(self._denial or "upstream_unavailable") from None
@@ -124,7 +136,7 @@ class _Tools:
 
     async def call(self, name: str, arguments: dict) -> dict:
         start = perf_counter()
-        if not self.allows(name):
+        if self._peer is None or not self.allows(name):
             denied("catalog", start)
             raise Failure("forbidden")
         if name == "create_claim" and not self._consent:
@@ -135,10 +147,13 @@ class _Tools:
                 raise Failure("invalid_input")
         if name in _WRITES:
             self._names.remove(name)
-        fallback = "outcome_unknown" if name in _WRITES else "upstream_unavailable"
         self._denial = None
+        return await self._invoke(self._peer, name, arguments)
+
+    async def _invoke(self, peer: Client, name: str, arguments: dict) -> dict:
+        fallback = "outcome_unknown" if name in _WRITES else "upstream_unavailable"
         try:
-            result = await self._peer.call_tool(name, arguments, raise_on_error=False)
+            result = await peer.call_tool(name, arguments, raise_on_error=False)
         except McpError as exc:
             if (name == "reverse_transaction" and not self._denial
                     and exc.error.code in (CONNECTION_CLOSED, 408)):

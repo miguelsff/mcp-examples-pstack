@@ -90,8 +90,11 @@ class Customers:
         return session
 
     async def observe(self, request, call_next):
-        self.received.append((request.url.path, request.headers.get("X-Request-Id")))
+        # Una instalación puede publicar estos simuladores bajo un prefijo de ruta.
         path = request.url.path
+        if path.startswith("/demo/"):
+            path = request.scope["path"] = path.removeprefix("/demo")
+        self.received.append((path, request.headers.get("X-Request-Id")))
         if path == "/opa/decision":
             decision = await request.json()
             if decision["action"] == "call":

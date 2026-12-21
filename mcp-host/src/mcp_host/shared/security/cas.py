@@ -5,6 +5,7 @@ import httpx
 
 from mcp_host.shared.errors import STATUS, Failure
 from mcp_host.shared.identity import Identity
+from mcp_host.shared.tracing import service_call
 
 
 def _value(data: dict, key: str) -> str:
@@ -33,7 +34,8 @@ class CAS:
             headers["Authorization"] = f"Bearer {bearer}"
         try:
             request = httpx.Request("POST", f"{self._url}/{action}", headers=headers, json=body)
-            response = await self._http.send(request, follow_redirects=False)
+            operation = ("CAS", action) if action in {"introspect", "consents"} else None
+            response = await service_call(self._http, request, operation)
             data = response.json()
             if isinstance(data, dict):
                 if response.status_code == 200:

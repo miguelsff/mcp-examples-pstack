@@ -117,7 +117,7 @@ En `dev`, el Gateway inicia antes que el MCP Server y conecta cuando está dispo
 
 ### Pruebas manuales opcionales
 
-El [MCP Inspector oficial](../adr/0009-usar-mcp-inspector-externo.md) se ejecuta por separado. La [guía del Inspector](Inspector.md) explica cómo obtener una credencial temporal con `python -m dev.token --client A` o `python -m dev.token --client B`, conectarse por Streamable HTTP al Gateway y repetir la prueba tras el vencimiento sin abrir el chat. También indica cómo comprobar el contrato con pytest sin Node ni Inspector.
+El [MCP Inspector oficial](../adr/0009-usar-mcp-inspector-externo.md) funciona por separado. La [guía del Inspector](Inspector.md) explica cómo obtener una credencial temporal con `python -m dev.token --client A` o `python -m dev.token --client B`. Describe la conexión al Gateway por Streamable HTTP. También explica cómo repetir la prueba tras el vencimiento sin abrir el chat. Puedes comprobar el contrato con pytest sin Node ni Inspector.
 
 ### Pruebas de arquitectura
 

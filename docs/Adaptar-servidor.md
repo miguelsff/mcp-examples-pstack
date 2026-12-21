@@ -164,7 +164,7 @@ Ejecuta esta orden **solo después de la sustitución**. Ambas terminales admite
 
 El proceso instalado usa tus dos YAML del Server y escucha en un puerto libre. El Gateway usa copias de tu publicación y de tu política en el ambiente `test`. La prueba simula la validación de CAS y emite credenciales efímeras con permisos fijos. No usa las contraseñas del chat.
 
-Espera **un caso aprobado**. A descubre solo `add`. La suma de 2 y 5 devuelve 7. B no ve ni ejecuta la herramienta. La prueba suspende y restaura el acceso de A sin reiniciar el Server. Sin credenciales, la llamada devuelve HTTP 401.
+Espera **un caso aprobado**. A descubre solo `add`. La suma de 2 y 5 devuelve 7. El Gateway oculta y bloquea la herramienta para B, tanto sin `math:add` como con ese permiso. La segunda credencial comprueba que OPA excluye el rol `customer_read`. La prueba suspende y restaura el acceso de A sin reiniciar el Server. Sin credenciales, la llamada devuelve HTTP 401.
 
 Si aparece un recurso de la demo, revisa la sección 4. Si el catálogo está vacío, comprueba el permiso y el ambiente `test` de la política.
 

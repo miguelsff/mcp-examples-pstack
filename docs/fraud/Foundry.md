@@ -52,4 +52,10 @@ La identidad de servicio se gestiona fuera del repositorio. Inyecta un token de 
 - El Server envía el prompt y dos alternativas compatibles con la evidencia. Inserta el importe localmente tras validar la opción. El chat indica el origen del resumen.
 - Cada llamada tiene un solo intento y un límite `llm.timeout_seconds` (5 s por defecto). Un error HTTP, un plazo vencido o una respuesta incompleta o inválida detienen la operación. No se siguen redirecciones ni se consulta otro proveedor.
 
-Cuando exista acceso aprobado, repite el recorrido con datos sintéticos y registra por separado la versión instalada, el componente, la fecha, la coherencia con el veredicto y si se respetó el consentimiento. No registres tokens, cabeceras, mensajes ni datos de los cargos. Las pruebas de loopback y los transportes en memoria no acreditan conectividad ni permisos reales.
+Cuando tengas acceso aprobado, repite el recorrido con datos sintéticos. Registra por separado:
+
+- La versión instalada, el componente y la fecha.
+- Si el resumen coincide con el veredicto.
+- Si el sistema respetó el consentimiento.
+
+No registres tokens, cabeceras, mensajes ni datos de los cargos. Las pruebas de loopback y los transportes en memoria no acreditan conectividad ni permisos reales.

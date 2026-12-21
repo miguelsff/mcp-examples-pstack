@@ -76,4 +76,6 @@ Con los cuatro entornos preparados:
 ./mcp-server/.venv/Scripts/python.exe -m pytest -q -c mcp-server/pyproject.toml tests/integration/test_demo.py
 ```
 
-La prueba usa la API HTTP del chat con sesiones independientes. Comprueba el registro, el resumen, el cierre, la supervivencia de otro proceso y un segundo arranque. Durante la prueba se restringen las conexiones y resoluciones de nombres de Python al loopback y se contrastan los destinos TCP de las solicitudes con los servicios anunciados. La instrumentación se limita al lanzador y sus hijos; no cambia el cortafuegos del equipo ni simula un navegador.
+La prueba usa la API HTTP del chat con sesiones independientes. Comprueba el registro, el resumen y el cierre. Verifica que otro proceso siga activo y que la demo arranque de nuevo.
+
+La prueba limita las conexiones y la resolución de nombres de Python al loopback. Contrasta los destinos TCP de las solicitudes con los servicios anunciados. La instrumentación solo cubre el lanzador y sus procesos hijos. No modifica el cortafuegos del equipo ni simula un navegador.

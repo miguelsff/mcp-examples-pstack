@@ -13,5 +13,5 @@ class MockClient:
 
     async def scenarios(self) -> object:
         request = httpx.Request("GET", self.url.rstrip("/") + "/scenarios")
-        response = await send(self.http, request, self.timeout)
+        response = await send(self.http, request, self.timeout, operation=("Foundry", "scenarios"))
         return response.json()

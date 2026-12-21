@@ -70,7 +70,9 @@ Conecta el cliente al Gateway configurado para este Server. Esta prueba acredita
 
 Desde la raíz del repositorio, con el entorno Python del servidor activo y la caché de uv preparada, ejecuta `python -m pytest -q -c mcp-server/pyproject.toml tests/architecture`.
 
-La suite copia el servidor a un directorio temporal. Excluye las herramientas, los clientes, los modelos de datos y los archivos de configuración de la demo. Sustituye [el registro](src/mcp_server/registry.py) por [un registro de prueba](../tests/architecture/registry.py) y arranca FastMCP en un puerto local. El cliente usa Streamable HTTP y credenciales temporales. Las [pruebas de sesión](../tests/architecture/test_sessions.py) usan el CAS simulado por HTTP en modo `security_only` y el cliente compartido de autorización del Host (`mcp-host/src/mcp_host/shared`), sin cargar el banco, pagos ni mensajería. Las restantes usan una respuesta controlada de introspección.
+La suite copia el servidor a un directorio temporal. Excluye las herramientas, los clientes, los modelos de datos y los archivos de configuración de la demo. Sustituye [el registro](src/mcp_server/registry.py) por [un registro de prueba](../tests/architecture/registry.py). Arranca FastMCP en un puerto local. El cliente usa Streamable HTTP y credenciales temporales.
+
+Las [pruebas de sesión](../tests/architecture/test_sessions.py) usan el CAS simulado por HTTP en modo `security_only`. También usan el cliente compartido de autorización del Host (`mcp-host/src/mcp_host/shared`). No cargan el banco, los pagos ni la mensajería. Las demás pruebas usan una respuesta controlada de introspección.
 
 Las [pruebas directas](../tests/architecture/test_catalog.py) incluyen la suma pura y seis comprobaciones por catálogo. Un catálogo registra la suma y el otro la multiplicación, con campos y anotaciones distintos. Las [pruebas a través del Gateway](../tests/architecture/test_gateway.py) comprueban además la publicación, el filtrado por OPA y la revocación de permisos durante la sesión. El [ensayo de adaptación](../tests/architecture/test_adaptation.py) instala cada catálogo en una wheel desechable. La wheel de entrega excluye ambos cálculos.
 
@@ -80,7 +82,13 @@ Habilita la operación en [publication.yaml](../tests/architecture/publication.y
 
 ## Cambiar las herramientas activas
 
-El [registro](src/mcp_server/registry.py) enumera las herramientas en `TOOLS`. Cada `tool.py` declara en `requires` qué necesita: `bank` y `payment` usan la URL del cliente correspondiente y `clients.timeout_seconds`; `window` usa `fraud.duplicate_window_seconds`; `llm` prepara el proveedor del resumen con su `prompt.md`. Las credenciales y la configuración de transporte y seguridad se comprueban incluso sin esos recursos.
+El [registro](src/mcp_server/registry.py) enumera las herramientas en `TOOLS`. Cada `tool.py` declara sus recursos en `requires`:
+
+- `bank` y `payment` usan la URL del cliente correspondiente y el tiempo de espera de `clients.timeout_seconds` por defecto.
+- `window` usa `fraud.duplicate_window_seconds`.
+- `llm` prepara el proveedor del resumen con su `prompt.md`.
+
+El Server siempre comprueba las credenciales y la configuración de transporte y seguridad.
 
 Para probar el Server sin modelo, elimina la importación de `summarize_case` y su línea en `TOOLS`. Puedes retirar `features/summarize_case/`, `shared/llm/` y la sección `llm` de los dos YAML efectivos del Server. Reinícialo: el cliente A descubre cuatro operaciones y puede consultar movimientos. El Host conserva su propio modelo. Para volver a las cinco, restaura esos archivos y el registro antes de reiniciar.
 

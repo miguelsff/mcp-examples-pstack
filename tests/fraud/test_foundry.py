@@ -8,11 +8,22 @@ from fastapi.responses import JSONResponse, RedirectResponse
 
 from customer_stack import chat_session, customer_services, serve
 from foundry_destination import READS, configure, destination as destination
+from mcp_host.settings import load_settings as load_host
 from mcp_server.server import create_app
+from mcp_server.settings import load_settings as load_server
 
 pytestmark = pytest.mark.asyncio
 MESSAGES = "/api/chat/messages"
 START = {"text": "Me cobraron dos veces"}
+
+
+@pytest.mark.parametrize("component,load", [("host", load_host), ("server", load_server)])
+async def test_both_components_reject_a_zero_port_before_calling_foundry(component, load, monkeypatch, tmp_path):
+    configure(tmp_path, component, "http://127.0.0.1:0")
+    monkeypatch.setenv("APP_PROFILE", "local")
+    monkeypatch.setenv(f"{component.upper()}_CONFIG_DIR", str(tmp_path))
+    with pytest.raises(ValueError, match="endpoint"):
+        load()
 
 
 @pytest.fixture

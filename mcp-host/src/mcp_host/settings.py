@@ -1,5 +1,4 @@
 import os
-from collections.abc import Callable
 from ipaddress import ip_address
 from pathlib import Path
 from typing import Annotated, Literal, Self
@@ -16,6 +15,7 @@ from pydantic import (
 )
 from pydantic_settings import (
     BaseSettings,
+    InitSettingsSource,
     PydanticBaseSettingsSource,
     SettingsConfigDict,
     SettingsError,
@@ -37,13 +37,15 @@ Port = Annotated[int, Field(ge=1, le=65535), BeforeValidator(_reject_boolean)]
 Seconds = Annotated[float, Field(gt=0, allow_inf_nan=False), BeforeValidator(_reject_boolean)]
 
 
-def _without_credentials(url: HttpUrl) -> HttpUrl:
+def _validate_endpoint(url: HttpUrl) -> HttpUrl:
     if any(part is not None for part in (url.username, url.password, url.query, url.fragment)):
         raise ValueError("endpoint URLs must omit credentials, query strings, and fragments")
+    if url.port == 0:
+        raise ValueError("endpoint port must be positive")
     return url
 
 
-Endpoint = Annotated[HttpUrl, AfterValidator(_without_credentials)]
+Endpoint = Annotated[HttpUrl, AfterValidator(_validate_endpoint)]
 
 
 class _Section(BaseModel):
@@ -146,12 +148,12 @@ class Settings(BaseSettings):
         env_settings: PydanticBaseSettingsSource,
         dotenv_settings: PydanticBaseSettingsSource,
         file_secret_settings: PydanticBaseSettingsSource,
-    ) -> tuple[PydanticBaseSettingsSource | Callable[[], dict[str, str]], ...]:
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
         profile = os.environ.get("APP_PROFILE", "local")
         if profile not in ("local", "test", "connected", "prod"):
             raise ValueError("APP_PROFILE must be local, test, connected, or prod")
         return (
-            lambda: {"profile": profile},
+            InitSettingsSource(settings_cls, {"profile": profile}),
             env_settings,
             _yaml_source(settings_cls, f"application-{profile}.yaml"),
             _yaml_source(settings_cls, "application.yaml"),

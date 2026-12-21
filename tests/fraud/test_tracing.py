@@ -5,12 +5,14 @@ import logging
 import os
 import re
 from pathlib import Path
+from shutil import copyfile
 
 import pytest
 from fastapi.responses import JSONResponse
 
 from customer_stack import customers as customers
 from customer_stack import chat as chat
+from customer_stack import ROOT, chat_session
 
 pytestmark = pytest.mark.asyncio
 
@@ -21,6 +23,40 @@ async def query(client):
 
 def steps(response):
     return json.loads(response.headers["X-Trace-Steps"])
+
+
+@pytest.mark.parametrize("prefix", ["", "/demo"])
+@pytest.mark.parametrize("path,component,operation", [
+    ("/foundry/scenarios", "Foundry", "scenarios"),
+    ("/cas/introspect", "CAS", "introspect"),
+    ("/cas/consents", "CAS", "consents"),
+])
+async def test_timeout_records_one_failed_service_attempt(
+    customers, monkeypatch, tmp_path, path, component, operation, prefix,
+):
+    customers.mocks += prefix
+    copyfile(ROOT / "mcp-host/config/application-test.yaml", tmp_path / "application-test.yaml")
+    (tmp_path / "application.yaml").write_text(
+        "http: {port: 8000}\nmcp: {timeout_seconds: 0.5, scenario_reads: [get_transactions, detect_duplicates]}\n"
+        "llm: {timeout_seconds: 0.5}\nlogging: {level: INFO}\n", encoding="utf-8",
+    )
+    async with chat_session(customers, monkeypatch, tmp_path) as session, session() as client:
+        if operation == "consents":
+            proposal = (await query(client)).raise_for_status().json()
+            body = {key: proposal[key] for key in ("proposal_id", "conversation_id")}
+        customers.delay[path] = 1.0
+        customers.received.clear()
+        if operation == "consents":
+            failed = await client.post("/api/chat/consent", json={**body, "accepted": True})
+        else:
+            failed = await query(client)
+    assert failed.status_code == 503
+    route = steps(failed)
+    assert route[-1][:2] == [component, operation]
+    assert route[-1][2] > 0 and route[-1][3] == "error"
+    assert sum(step[:2] == [component, operation] for step in route) == 1
+    assert [url for url, _ in customers.received].count(path) == 1
+    assert customers.ledger.claim_count == 0
 
 
 async def test_opa_denial_ends_at_gateway_before_execution(chat, customers, tmp_path, monkeypatch):
@@ -173,6 +209,20 @@ async def test_hidden_tool_stops_in_host_without_a_gateway_call(chat, customers)
     assert route[-1][:2] == ["Host", "catalog"] and route[-1][-1] == "denied"
     assert not any(c == "OPA" and op == "call" for c, op, *_ in route)
     assert not customers.bank_reads
+
+
+async def test_lost_ownership_denies_consent_without_ending_the_session(chat, customers):
+    async with chat() as client:
+        proposal = (await query(client)).raise_for_status().json()
+        customers.products["CUS-0001"].clear()
+        body = {key: proposal[key] for key in ("proposal_id", "conversation_id")}
+        denied = await client.post("/api/chat/consent", json={**body, "accepted": True})
+        assert denied.status_code == 403 and denied.json() == {"code": "forbidden"}
+        assert [(c, op, outcome) for c, op, _, outcome in steps(denied)[-2:]] == [
+            ("CAS", "introspect", "ok"), ("CAS", "consents", "denied"),
+        ]
+        assert "create_claim" not in customers.calls and customers.ledger.claim_count == 0
+        assert (await client.get("/api/chat/examples")).status_code == 200
 
 
 async def test_stale_consent_ends_at_the_host_rejection_after_valid_session(chat, customers):

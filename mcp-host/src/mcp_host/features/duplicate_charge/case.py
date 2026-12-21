@@ -5,7 +5,7 @@ from mcp_host.features.duplicate_charge.review import PendingSelection, Review
 from mcp_host.features.duplicate_charge.schemas import ClaimStatus, PublicMessage, PublicResult, Receipt
 
 Status = ClaimStatus | Literal[
-    "no_candidates", "needs_amount", "proposed", "declined", "expired", "registering",
+    "no_candidates", "needs_purchase_details", "proposed", "declined", "expired", "registering",
     "registration_unknown", "summarized", "examples", "read_complete",
 ]
 
@@ -67,7 +67,7 @@ class Case:
             "examples": "Estoy en modo simulado. Elige uno de los ejemplos disponibles para empezar.",
             "read_complete": "La consulta se completó correctamente.",
             "no_candidates": "No encontré dos cargos coincidentes.",
-            "needs_amount": "¿Puedes indicar el comercio, la fecha o el importe de tu compra?",
+            "needs_purchase_details": "¿Puedes indicar el comercio, la fecha o el importe de tu compra?",
             "declined": "No registramos el reclamo.",
             "expired": "La propuesta venció. Solicita otra revisión de los cargos.",
             "registering": "Estamos registrando tu reclamo.",
@@ -89,9 +89,11 @@ class Case:
         ).model_dump(exclude_none=True)
 
     def panel(self, conversation_id: str) -> dict:
+        # El panel histórico del asesor aún usa el nombre de la primera aclaración.
+        status = "needs_amount" if self.status == "needs_purchase_details" else self.status
         return {
             "conversation_id": conversation_id,
-            "status": "reversed" if self.result.receipt else self.status,
+            "status": "reversed" if self.result.receipt else status,
             "claim_id": self.claim_id,
             "can_confirm": self.can_confirm and self.owner == conversation_id,
             "deferred": self.deferred and self.result.receipt is None,
