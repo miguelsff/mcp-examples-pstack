@@ -93,24 +93,26 @@ def denied(operation: str, start: float):
 async def propagate(request: httpx.Request):
     if trace := _current.get():
         request.headers["X-Request-Id"] = trace.request_id
-        request.extensions["trace_start"] = perf_counter()
 
 
-async def service_call(response: httpx.Response):
+async def service_call(http: httpx.AsyncClient, request: httpx.Request) -> httpx.Response:
     trace = _current.get()
-    if not trace:
-        return
     operation = {
         "/cas/introspect": ("CAS", "introspect"),
         "/cas/consents": ("CAS", "consents"),
         "/foundry/scenarios": ("Foundry", "scenarios"),
-    }.get(response.request.url.path)
-    if operation:
-        elapsed = (perf_counter() - response.request.extensions["trace_start"]) * 1000
+    }.get(request.url.path)
+    start = perf_counter()
+    result = "error"
+    try:
+        response = await http.send(request, auth=None, follow_redirects=False)
         result = "ok" if response.is_success else "error"
         if response.status_code in (401, 403, 404, 409, 422):
             result = "denied"
-        trace.record(*operation, round(elapsed, 2), result)
+        return response
+    finally:
+        if trace and operation:
+            trace.record(*operation, round((perf_counter() - start) * 1000, 2), result)
 
 
 def collect(response: httpx.Response, tools: set[str]):

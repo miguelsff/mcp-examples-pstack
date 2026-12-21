@@ -5,12 +5,14 @@ import logging
 import os
 import re
 from pathlib import Path
+from shutil import copyfile
 
 import pytest
 from fastapi.responses import JSONResponse
 
 from customer_stack import customers as customers
 from customer_stack import chat as chat
+from customer_stack import ROOT, chat_session
 
 pytestmark = pytest.mark.asyncio
 
@@ -21,6 +23,36 @@ async def query(client):
 
 def steps(response):
     return json.loads(response.headers["X-Trace-Steps"])
+
+
+@pytest.mark.parametrize("path,component,operation", [
+    ("/foundry/scenarios", "Foundry", "scenarios"),
+    ("/cas/introspect", "CAS", "introspect"),
+    ("/cas/consents", "CAS", "consents"),
+])
+async def test_timeout_records_one_failed_service_attempt(customers, monkeypatch, tmp_path, path, component, operation):
+    copyfile(ROOT / "mcp-host/config/application-test.yaml", tmp_path / "application-test.yaml")
+    (tmp_path / "application.yaml").write_text(
+        "http: {port: 8000}\nmcp: {timeout_seconds: 0.5, scenario_reads: [get_transactions, detect_duplicates]}\n"
+        "llm: {timeout_seconds: 0.5}\nlogging: {level: INFO}\n", encoding="utf-8",
+    )
+    async with chat_session(customers, monkeypatch, tmp_path) as session, session() as client:
+        if operation == "consents":
+            proposal = (await query(client)).raise_for_status().json()
+            body = {key: proposal[key] for key in ("proposal_id", "conversation_id")}
+        customers.delay[path] = 1.0
+        customers.received.clear()
+        if operation == "consents":
+            failed = await client.post("/api/chat/consent", json={**body, "accepted": True})
+        else:
+            failed = await query(client)
+    assert failed.status_code == 503
+    route = steps(failed)
+    assert route[-1][:2] == [component, operation]
+    assert route[-1][2] > 0 and route[-1][3] == "error"
+    assert sum(step[:2] == [component, operation] for step in route) == 1
+    assert [url for url, _ in customers.received].count(path) == 1
+    assert customers.ledger.claim_count == 0
 
 
 async def test_opa_denial_ends_at_gateway_before_execution(chat, customers, tmp_path, monkeypatch):

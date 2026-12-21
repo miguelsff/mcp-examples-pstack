@@ -21,7 +21,7 @@ from mcp_host.shared.errors import Failure
 from mcp_host.shared.mcp_client.client import Gateway
 from mcp_host.shared.security.cas import CAS
 from mcp_host.shared.security.sessions import Session, Sessions
-from mcp_host.shared.tracing import host_failure, propagate, service_call, trace_chat
+from mcp_host.shared.tracing import host_failure, propagate, trace_chat
 
 COOKIE = "channel_session"
 UI_DIRECTORY = Path(__file__).parent / "features" / "duplicate_charge" / "ui"
@@ -121,7 +121,7 @@ def create_app(settings: Settings | None = None, *, sessions: Sessions | None = 
     async def lifespan(app: FastAPI):
         async with httpx.AsyncClient(
             timeout=settings.mcp.timeout_seconds, trust_env=False,
-            event_hooks={"request": [propagate], "response": [service_call]},
+            event_hooks={"request": [propagate]},
         ) as http:
             app.state.sessions = sessions or build_sessions(settings, http)
             try:
