@@ -1,6 +1,7 @@
 import { request, nonempty, publicReply } from "./api.js";
 import { resetChat, addMessage, setTyping } from "./chat.js";
 import { renderAdvisor, canConfirm } from "./advisor.js";
+import { tracePanel } from "./traces.js";
 import { renderExamples } from "./scenarios.js";
 
 const byId = (id) => document.getElementById(id);
@@ -25,6 +26,7 @@ const chatError = byId("chat-error");
 const advisor = byId("advisor");
 const advisorError = byId("advisor-error");
 const refresh = byId("refresh");
+const traces = tracePanel(byId("traces"));
 
 const sessionDuration = 15 * 60 * 1000;
 const sessionPath = "session";
@@ -104,6 +106,7 @@ function closeSession({ reason = "", revoke = false, focus = true } = {}) {
   username.value = password.value = message.value = sessionLabel.textContent = "";
   setPasswordVisible(false);
   loginError.textContent = reason;
+  traces.reset();
   chatError.textContent = advisorError.textContent = "";
   setTyping(false);
   resetChat();
@@ -125,7 +128,7 @@ function active(current) {
 
 function authFailure(current, error) {
   if (!active(current)) return true;
-  if (error.status === 401 || (error.status === 403 && error.code !== "consent_required")) {
+  if (error.status === 401 || (error.status === 403 && error.code !== "consent_required" && !error.toolDenied)) {
     closeSession({ reason: sessionEnded });
     return true;
   }
@@ -137,6 +140,7 @@ function call(current, path, options = {}) {
     ...options,
     csrf: options.method === "POST" ? current.csrf : undefined,
     signal: current.controller.signal,
+    onTrace: trace => { if (active(current) && !current.advisor) traces.add(trace); },
   });
 }
 

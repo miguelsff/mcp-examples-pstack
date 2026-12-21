@@ -7,6 +7,7 @@
   <title>Nexo · Atención al cliente</title>
   <link rel="icon" href="/assets/mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/assets/styles.css">
+  <link rel="stylesheet" href="/assets/traces.css">
   <script type="module" src="/assets/app.js"></script>
 </head>
 <body>
@@ -117,6 +118,19 @@
               <button id="defer" class="secondary" disabled>Dejar pendiente</button>
             </div>
             <a class="jump back" href="#conversation">Volver al chat <svg class="icon" aria-hidden="true"><use href="#i-down"></use></svg></a>
+          </section>
+          <section id="traces" class="panel" aria-labelledby="trace-title">
+            <div class="panel-header">
+              <svg class="icon" aria-hidden="true"><use href="#i-list"></use></svg>
+              <h2 id="trace-title">Trazabilidad</h2>
+            </div>
+            <div class="trace-controls">
+              <label for="trace-select">Petición del chat</label>
+              <select id="trace-select" disabled></select>
+              <code id="trace-id"></code>
+              <p id="trace-end" role="status"></p>
+            </div>
+            <ol id="trace-steps" tabindex="0" aria-label="Pasos ejecutados"></ol>
           </section>
         </div>
       </div>

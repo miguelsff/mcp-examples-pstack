@@ -1,20 +1,14 @@
 """Contrato del chat contra el Gateway, el Server y Foundry local por HTTP."""
-import os
-from contextlib import asynccontextmanager
-
-import httpx
 import pytest
-import pytest_asyncio
 from fastapi.responses import JSONResponse
 
 from customer_stack import customers as customers
-from mcp_host.main import create_app
+from customer_stack import chat as chat
 
 pytestmark = pytest.mark.asyncio
 MESSAGES = "/api/chat/messages"
 EXAMPLES = "/api/chat/examples"
 FOUNDRY = "/foundry/scenarios"
-ORIGIN = "http://127.0.0.1:8000"
 READ = {"name": "get_transactions", "arguments": {"date_from": "2025-10-11"}}
 DETECT = {"name": "detect_duplicates", "arguments": {"transactions": "${get_transactions.transactions}"}}
 PHRASES = ["Dos cargos de prueba", "Comprobar la compra"]
@@ -22,31 +16,6 @@ PHRASES = ["Dos cargos de prueba", "Comprobar la compra"]
 
 def scenario(*tools):
     return {"name": "example", "messages": PHRASES, "tools": list(tools)}
-
-
-@pytest_asyncio.fixture
-async def chat(customers, monkeypatch):
-    for key in tuple(os.environ):
-        if key.startswith("HOST_"):
-            monkeypatch.delenv(key)
-    monkeypatch.setenv("HOST_SECURITY__CAS_URL", customers.mocks + "/cas")
-    monkeypatch.setenv("HOST_MCP__GATEWAY_URL", customers.gateway)
-    monkeypatch.setenv("HOST_LLM__MOCK_URL", customers.mocks + "/foundry")
-    app = create_app()
-
-    @asynccontextmanager
-    async def session(username="cliente-a"):
-        async with httpx.AsyncClient(
-            transport=httpx.ASGITransport(app=app), base_url=ORIGIN, headers={"Origin": ORIGIN},
-        ) as client:
-            login = await client.post("/api/session", json={
-                "username": username, "password": customers.passwords[username],
-            })
-            client.headers["X-CSRF-Token"] = login.json()["csrf_token"]
-            yield client
-
-    async with app.router.lifespan_context(app):
-        yield session
 
 
 async def test_two_sessions_reach_the_same_pair_from_text_and_the_configured_button(chat, customers):

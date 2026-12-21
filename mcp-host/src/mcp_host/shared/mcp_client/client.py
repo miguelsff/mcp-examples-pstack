@@ -1,5 +1,6 @@
 import json
 from contextlib import AsyncExitStack, asynccontextmanager, suppress
+from time import perf_counter
 
 import httpx
 from fastmcp import Client
@@ -14,6 +15,7 @@ from referencing.exceptions import Unresolvable
 from mcp_host.settings import McpSettings
 from mcp_host.shared.errors import Failure, LostConfirmationReply
 from mcp_host.shared.identity import Identity
+from mcp_host.shared.tracing import collect, denied, propagate
 
 
 _ORDINARY = {
@@ -49,15 +51,20 @@ class _Tools:
         self._denial = None
 
     async def _before(self, request: httpx.Request):
-        if self._consent and request.method == "POST":
+        await propagate(request)
+        if request.method == "POST" and (self._consent or "X-Request-Id" in request.headers):
             rpc = json.loads(await request.aread())
-            if rpc.get("method") == "tools/call" and rpc["params"]["name"] == "create_claim":
-                request.headers["X-Consent-Ref"] = self._consent
+            if rpc.get("method") == "tools/call":
+                name = rpc["params"]["name"]
+                request.extensions["trace_tool"] = name
+                if self._consent and name == "create_claim":
+                    request.headers["X-Consent-Ref"] = self._consent
 
     async def _after(self, response: httpx.Response):
         # The MCP transport may surface an HTTP denial as a closed stream.
         if response.request.method != "POST":
             return
+        collect(response, _ORDINARY | _WRITES | self._reads)
         if response.status_code == 401:
             self._denial = "invalid_credentials"
         elif response.status_code == 403:
@@ -98,10 +105,13 @@ class _Tools:
         return name in self._names
 
     def allows_read(self, name: str) -> bool:
-        if name not in self._reads or not self.allows(name):
-            return False
-        annotations = self._catalog[name].annotations
-        return annotations is not None and annotations.readOnlyHint is True
+        start = perf_counter()
+        if name in self._reads and self.allows(name):
+            annotations = self._catalog[name].annotations
+            if annotations is not None and annotations.readOnlyHint is True:
+                return True
+        denied("catalog", start)
+        return False
 
     async def read(self, name: str, arguments: dict) -> dict:
         if not self.allows_read(name):
@@ -113,7 +123,9 @@ class _Tools:
         return result
 
     async def call(self, name: str, arguments: dict) -> dict:
+        start = perf_counter()
         if not self.allows(name):
+            denied("catalog", start)
             raise Failure("forbidden")
         if name == "create_claim" and not self._consent:
             raise Failure("consent_required")

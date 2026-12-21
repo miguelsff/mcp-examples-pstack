@@ -60,6 +60,7 @@ class Customers:
         self.passwords = passwords
         self.requests = []
         self.bank_reads = []
+        self.received = []
         self.calls = []
         self.payment_pairs = []
         self.foundry_requests = []
@@ -71,6 +72,7 @@ class Customers:
         return await self.cas.login(username, self.passwords[username])
 
     async def observe(self, request, call_next):
+        self.received.append((request.url.path, request.headers.get("X-Request-Id")))
         path = request.url.path
         if path == "/opa/decision":
             decision = await request.json()
@@ -139,3 +141,32 @@ async def customer_services(tmp_path, monkeypatch, bank_entries=None, overrides=
             services.middleware("http")(stack.observe)
             async with serve(services, backend), serve(create_gateway(), gateway):
                 yield stack, server
+
+
+@pytest_asyncio.fixture
+async def chat(customers, monkeypatch):
+    from mcp_host.main import create_app
+
+    origin = "http://127.0.0.1:8000"
+    for key in tuple(os.environ):
+        if key.startswith("HOST_"):
+            monkeypatch.delenv(key)
+    monkeypatch.setenv("HOST_SECURITY__CAS_URL", customers.mocks + "/cas")
+    monkeypatch.setenv("HOST_MCP__GATEWAY_URL", customers.gateway)
+    monkeypatch.setenv("HOST_LLM__MOCK_URL", customers.mocks + "/foundry")
+    app = create_app()
+
+    @asynccontextmanager
+    async def session(username="cliente-a"):
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url=origin, headers={"Origin": origin},
+        ) as client:
+            login = await client.post("/api/session", json={
+                "username": username, "password": customers.passwords[username],
+            })
+            login.raise_for_status()
+            client.headers["X-CSRF-Token"] = login.json()["csrf_token"]
+            yield client
+
+    async with app.router.lifespan_context(app):
+        yield session

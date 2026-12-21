@@ -1,12 +1,30 @@
 export class ApiError extends Error {
-  constructor(status, code) {
+  constructor(status, code, trace) {
     super("La solicitud no pudo completarse.");
     this.status = status;
     this.code = code;
+    const last = trace?.steps.at(-1);
+    this.toolDenied = code === "forbidden"
+      && (["Gateway", "Server"].includes(last?.[0]) || last?.[1] === "catalog")
+      && last[3] === "denied";
   }
 }
 
-export async function request(path, { method = "GET", body, csrf, signal, keepalive = false } = {}) {
+function readTrace(headers) {
+  const id = headers.get("X-Request-Id");
+  if (!id || !/^[a-f0-9]{32}$/.test(id)) return;
+  try {
+    const steps = JSON.parse(headers.get("X-Trace-Steps"));
+    if (Array.isArray(steps) && steps.length && steps.every(step =>
+      Array.isArray(step) && step.length === 4 && typeof step[0] === "string"
+      && typeof step[1] === "string" && Number.isFinite(step[2]) && step[2] >= 0
+      && ["ok", "denied", "error", "hidden"].includes(step[3]))) return { id, steps };
+  } catch {
+    // El diagnóstico es opcional y no cambia el resultado del chat.
+  }
+}
+
+export async function request(path, { method = "GET", body, csrf, signal, keepalive = false, onTrace } = {}) {
   const headers = { Accept: "application/json" };
   if (body !== undefined) headers["Content-Type"] = "application/json";
   if (csrf) headers["X-CSRF-Token"] = csrf;
@@ -22,9 +40,11 @@ export async function request(path, { method = "GET", body, csrf, signal, keepal
     cache: "no-store",
     redirect: "error",
   });
+  const trace = onTrace && !signal?.aborted ? readTrace(response.headers) : undefined;
+  if (trace) onTrace(trace);
   if (!response.ok) {
     const detail = await response.json().catch(() => null);
-    throw new ApiError(response.status, detail?.code);
+    throw new ApiError(response.status, detail?.code, trace);
   }
   if (response.status !== 204) return response.json();
 }

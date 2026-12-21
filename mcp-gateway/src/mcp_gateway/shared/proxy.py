@@ -122,6 +122,8 @@ class Proxy:
         stream = False
         try:
             relay = {key: response.headers[key] for key in RELAY if key in response.headers}
+            if "X-Request-Id" in headers and "X-Server-Steps" in response.headers:
+                relay["X-Server-Steps"] = response.headers["X-Server-Steps"]
             relay["cache-control"] = "no-store"
             media_type = relay.get("content-type", "").split(";")[0].strip().lower()
             method = message.get("method")
