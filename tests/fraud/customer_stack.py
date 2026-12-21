@@ -24,7 +24,6 @@ from mcp_gateway.main import create_app as create_gateway
 from mcp_host.settings import McpSettings
 from mcp_host.shared.mcp_client.client import Gateway
 from mcp_host.shared.security.cas import CAS
-from mcp_server.server import create_app as create_server
 
 
 @asynccontextmanager
@@ -98,6 +97,16 @@ class Customers:
 
 @pytest_asyncio.fixture
 async def customers(tmp_path, monkeypatch, request, bank_entries):
+    from mcp_server.server import create_app as create_server
+
+    overrides = getattr(request, "param", {})
+    async with customer_services(tmp_path, monkeypatch, bank_entries, overrides) as (stack, server):
+        async with serve(create_server(), server):
+            yield stack
+
+
+@asynccontextmanager
+async def customer_services(tmp_path, monkeypatch, bank_entries=None, overrides=None):
     for key in tuple(os.environ):
         if key.startswith(("SERVER_", "GATEWAY_", "FRAUD_")) or key == "OPA_POLICY_FILE":
             monkeypatch.delenv(key)
@@ -121,16 +130,12 @@ async def customers(tmp_path, monkeypatch, request, bank_entries):
             monkeypatch.setenv(name, value)
         for link in ("HOST_MOCKS", "GATEWAY_MOCKS", "HOST_GATEWAY", "SERVER_MOCKS", "GATEWAY_SERVER"):
             monkeypatch.setenv(f"FRAUD_{link}_TOKEN", token_urlsafe())
-        for name, value in getattr(request, "param", {}).items():
+        for name, value in (overrides or {}).items():
             monkeypatch.setenv(name, value)
 
         async with httpx.AsyncClient(trust_env=False) as http:
             stack = Customers(http, mocks, audience, passwords)
             services = create_mocks(ledger=Ledger(products=stack.products, entries=bank_entries))
             services.middleware("http")(stack.observe)
-            async with (
-                serve(services, backend),
-                serve(create_server(), server),
-                serve(create_gateway(), gateway),
-            ):
-                yield stack
+            async with serve(services, backend), serve(create_gateway(), gateway):
+                yield stack, server
