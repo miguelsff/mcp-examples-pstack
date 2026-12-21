@@ -160,9 +160,9 @@ button:focus-visible, a:focus-visible, #chat-log:focus-visible {
 #typing { margin-bottom: 6px; font-size: 13px; color: var(--muted) }
 #consent { padding: 8px 22px 12px; display: flex; gap: 10px; font-size: 14px }
 .composer { padding: 15px 20px 19px }
-#example { color: #124cc7; background: #f4f8ff; padding: 9px 14px; font-size: 14px; border-radius: 12px; border-color: #d2e1ff; margin-bottom: 14px; text-align: left }
-#example:hover:not(:disabled) { background: #e4edff }
-#example .icon { width: 17px }
+#examples { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; max-height: 150px; overflow-y: auto }
+.suggestion { color: #124cc7; background: #f4f8ff; padding: 9px 14px; font-size: 14px; border-radius: 12px; border-color: #d2e1ff; text-align: left; overflow-wrap: anywhere }
+.suggestion:hover:not(:disabled) { background: #e4edff }
 #chat-form { padding: 7px 8px 7px 16px; display: flex; border: 1px solid #cdd7e6; border-radius: 14px; align-items: center; gap: 12px }
 #chat-form:has(:disabled) { background: #f5f7fa }
 #message { resize: none; field-sizing: content; flex: 1 1 auto; min-width: 0; max-height: 105px; overflow: auto; padding: 6px 0; border: 0; outline: 0; line-height: 1.5; background: transparent }
@@ -281,7 +281,7 @@ button:focus-visible, a:focus-visible, #chat-log:focus-visible {
   .agent { padding-left: 33px }
   .agent::before { width: 25px; height: 25px; background-size: 16px }
   .bubble { font-size: 14px; padding: 10px 13px }
-  #example { gap: 5px; font-size: 13px; padding-inline: 10px }
+  .suggestion { font-size: 13px; padding-inline: 10px }
   #advisor-actions { flex-direction: column }
   .merchant, .charge { padding: 12px; flex-wrap: wrap }
   .merchant-title h3, .charge strong { font-size: 15px }

@@ -9,6 +9,7 @@ ASSETS = {
     "app.js": "text/javascript",
     "api.js": "text/javascript",
     "chat.js": "text/javascript",
+    "scenarios.js": "text/javascript",
     "advisor.js": "text/javascript",
     "styles.css": "text/css",
     "mark.svg": "image/svg+xml",

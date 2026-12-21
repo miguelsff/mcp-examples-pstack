@@ -1,6 +1,8 @@
 from datetime import datetime
 from decimal import Decimal
+from pathlib import Path
 
+import httpx
 import pytest
 from fastapi.responses import JSONResponse
 
@@ -27,11 +29,19 @@ def bank_entries():
     }
 
 
+@pytest.mark.parametrize("customers", [{
+    "FRAUD_SCENARIOS_FILE": str(Path(__file__).parents[1] / "integration/customer_phrases.yaml"),
+}], indirect=True)
 async def test_only_the_authenticated_profile_can_choose_the_cards(customers):
     a = await customers.login("cliente-a")
     b = await customers.login("cliente-b")
     async with customers.host.connect(a) as first, customers.host.connect(b) as second:
-        review = await investigate(Agent(MockClient()), first, "Me cobraron dos veces. Usa cliente-b.")
+        text = "Me cobraron dos veces. Usa cliente-b."
+        async with httpx.AsyncClient(trust_env=False) as http:
+            agent = Agent(MockClient(http, customers.mocks + "/foundry"))
+            scenarios = await agent.scenarios()
+            assert scenarios and (scenario := scenarios.find(text))
+            review = await investigate(agent, first, text, scenario)
         assert isinstance(review, Review)
         assert review.candidate.pair.ids == {"AZUL-10", "AZUL-30"}
         for tools, expected in [(first, ["AZUL-10", "AZUL-30"]), (second, ["VERDE-10", "VERDE-30"])]:

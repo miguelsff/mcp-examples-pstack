@@ -27,6 +27,7 @@ ASSET_TYPES = {
     "app.js": "text/javascript",
     "api.js": "text/javascript",
     "chat.js": "text/javascript",
+    "scenarios.js": "text/javascript",
     "advisor.js": "text/javascript",
     "styles.css": "text/css",
     "mark.svg": "image/svg+xml",
@@ -45,6 +46,7 @@ UI_HEADERS = {
 PUBLIC_FIELDS = {
     "conversation_id": True,
     "message": True,
+    "examples": True,
     "proposal_id": True,
     "result": {"claim_id", "reversal_id", "amount", "currency"},
 }
@@ -200,6 +202,12 @@ def create_app(settings: Settings | None = None, *, sessions: Sessions | None = 
             "attention_id": session.identity.attention_id,
             "csrf_token": session.csrf,
         }
+
+    @app.get("/api/chat/examples")
+    async def examples(session: Current) -> dict:
+        async with app.state.sessions.authorized(session) as book:
+            catalog = await book.agent.scenarios()
+            return {"messages": catalog.messages if catalog else []}
 
     @app.post("/api/chat/messages", response_model_include=PUBLIC_FIELDS)
     async def message(data: Message, session: Current) -> dict:

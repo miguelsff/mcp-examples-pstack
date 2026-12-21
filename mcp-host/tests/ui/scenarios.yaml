@@ -1,0 +1,8 @@
+scenarios:
+  - name: example
+    messages: ["Dos cargos de prueba", "Comprobar la compra"]
+    tools:
+      - name: get_transactions
+      - name: detect_duplicates
+        arguments:
+          transactions: "${get_transactions.transactions}"

@@ -135,11 +135,17 @@ def create_app(*, advisor: str = "A01", security_only: bool = False,
         return app
 
     import payments
+    from foundry import load_scenarios
     from bank import Ledger, Transaction
     from messages import Messages, Notification
 
     bank = ledger if ledger is not None else Ledger()
     messages = Messages()
+    scenarios = load_scenarios()
+
+    @app.get("/foundry/scenarios")
+    def conversation_scenarios():
+        return scenarios
 
     @app.post("/cas/context")
     def security_context(request: Request, data: Introspection):

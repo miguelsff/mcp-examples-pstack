@@ -73,5 +73,28 @@ async def test_ollama_rejects_invalid_content_and_foundry_is_disconnected():
             await build_agent(settings, http).propose(Stage.START)
         with pytest.raises(ValueError, match="no disponible"):
             build_agent(LlmSettings(provider="foundry", temperature=0), http)
-        agent = build_agent(LlmSettings(provider="mock", temperature=0), http)
-        assert await agent.propose(Stage.START) == "get_transactions"
+        mock = LlmSettings(provider="mock", temperature=0, mock_url="http://127.0.0.1:8300/foundry")
+        agent = build_agent(mock, http)
+        with pytest.raises(Failure, match="^upstream_unavailable$"):
+            await agent.scenarios()
+
+
+@pytest.mark.asyncio
+async def test_scenario_outage_cannot_trigger_automatic_model_selection():
+    calls = []
+
+    def outage(request):
+        calls.append((request.method, str(request.url)))
+        raise httpx.ReadTimeout("PRIVATE")
+
+    settings = LlmSettings(
+        provider="mock", temperature=0, mock_url="http://127.0.0.1:8300/foundry",
+        ollama={"base_url": "http://127.0.0.1:11434", "model": "local"},
+    )
+    async with httpx.AsyncClient(transport=httpx.MockTransport(outage)) as http:
+        agent = build_agent(settings, http)
+        with pytest.raises(Failure, match="^upstream_unavailable$"):
+            await agent.scenarios()
+        with pytest.raises(Failure, match="forbidden"):
+            await agent.propose(Stage.START)
+    assert calls == [("GET", "http://127.0.0.1:8300/foundry/scenarios")]

@@ -6,4 +6,5 @@ security:
   cas_url: http://127.0.0.1:8300/cas
 llm:
   provider: mock
+  mock_url: http://127.0.0.1:8300/foundry
   temperature: 0

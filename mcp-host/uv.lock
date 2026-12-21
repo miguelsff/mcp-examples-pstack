@@ -607,15 +607,16 @@ dependencies = [
     { name = "fastapi" },
     { name = "fastmcp" },
     { name = "httpx" },
+    { name = "jsonschema" },
     { name = "pydantic" },
     { name = "pydantic-settings", extra = ["yaml"] },
     { name = "pyyaml" },
+    { name = "referencing" },
     { name = "uvicorn" },
 ]
 
 [package.dev-dependencies]
 dev = [
-    { name = "jsonschema" },
     { name = "pytest" },
     { name = "pytest-asyncio" },
 ]
@@ -629,15 +630,16 @@ requires-dist = [
     { name = "fastapi", specifier = "==0.162.0" },
     { name = "fastmcp", specifier = "==3.4.5" },
     { name = "httpx", specifier = "==0.28.1" },
+    { name = "jsonschema", specifier = ">=4.25,<5" },
     { name = "pydantic", specifier = "==2.13.4" },
     { name = "pydantic-settings", extras = ["yaml"], specifier = "==2.16.3" },
     { name = "pyyaml", specifier = ">=6,<7" },
+    { name = "referencing", specifier = ">=0.37,<1" },
     { name = "uvicorn", specifier = "==0.54.0" },
 ]
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "jsonschema", specifier = ">=4.25,<5" },
     { name = "pytest", specifier = "==9.2.0" },
     { name = "pytest-asyncio", specifier = "==1.4.1.post1" },
 ]

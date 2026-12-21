@@ -2,7 +2,7 @@ const { chromium } = require(require.resolve('playwright-core', { paths: [__dirn
 const fs = require('node:fs')
 const path = require('node:path')
 const assert = require('node:assert/strict')
-const { origin, password, bench, preview, edgeCases, screenshots } = JSON.parse(fs.readFileSync(0, 'utf8'))
+const { origin, password, bench, preview, edgeCases, screenshots, scenarios } = JSON.parse(fs.readFileSync(0, 'utf8'))
 const session = '/api/session'
 const activity = 'A01 · Atención ATT-01'
 const failed = []
@@ -34,7 +34,7 @@ async function open(browser, size = 'desktop') {
 }
 
 async function fill(page, secret = password) {
-  await page.fill('#username', preview ? 'cliente-a' : 'asesor')
+  await page.fill('#username', preview || scenarios ? 'cliente-a' : 'asesor')
   await page.fill('#password', secret)
 }
 
@@ -113,9 +113,11 @@ async function expiry(browser) {
   const literal = '<b id="literal">Me cobraron dos veces por una compra</b>'
   await page.fill('#message', literal)
   await page.press('#message', 'Enter')
-  await page.waitForSelector('#accept:enabled')
+  await page.getByText(/Estoy en modo simulado/).waitFor()
   assert.equal(await page.locator('#literal').count(), 0)
   assert.equal(await page.innerText('.customer .bubble'), literal)
+  await page.click('.suggestion')
+  await page.waitForSelector('#accept:enabled')
   await cannotConfirm(page)
   await page.route('**/api/chat/consent', route => route.abort(), {times:1})
   await page.click('#accept')
@@ -130,7 +132,7 @@ async function expiry(browser) {
   await page.context().close()
   const other = await open(browser)
   await login(other)
-  await other.click('#example')
+  await other.click('.suggestion')
   await other.waitForSelector('#accept:enabled')
   await other.context().clearCookies()
   await other.click('#refresh')
@@ -171,7 +173,7 @@ async function shortSession(browser) {
   const deadline = cookie.expires * 1000
   assert(deadline > Date.now() && deadline < Date.now() + 13000)
   await page.context().addCookies([{...cookie, expires:-1}])
-  await page.click('#example')
+  await page.click('.suggestion')
   await state(page, 'Por registrar')
   await page.getByText('Evidencia inconclusa').waitFor()
   await page.click('#accept')
@@ -204,7 +206,7 @@ async function run(browser) {
   assert(cookie.httpOnly && cookie.sameSite === 'Strict' && cookie.name === 'channel_session')
   await capture(page, 'empty')
   await cannotConfirm(page)
-  await page.click('#example')
+  await page.click('.suggestion')
   await state(page, 'Por registrar')
   await cannotConfirm(page)
   assert(await page.isDisabled('#message'))
@@ -286,6 +288,38 @@ async function benchmark(browser) {
   assert(p95 <= 1200, 'p95 > 1200 ms')
 }
 
+async function scenarioStarts(browser) {
+  const answers = []
+  for (const method of ['text', 'button']) {
+    const page = await open(browser, method === 'text' ? 'desktop' : 'mobile')
+    await fill(page)
+    await page.click('#sign-in')
+    await page.waitForSelector('#workspace:visible')
+    await page.waitForSelector('.suggestion:visible')
+    assert.deepEqual(await page.locator('.suggestion').allTextContents(),
+      ['Dos cargos de prueba', 'Comprobar la compra'])
+    if (method === 'text') {
+      await page.fill('#message', '¿Cuánto saldo tengo?')
+      await page.press('#message', 'Enter')
+      await page.getByText(/Estoy en modo simulado/).waitFor()
+      assert.deepEqual(await page.locator('.suggestion').allTextContents(),
+        ['Dos cargos de prueba', 'Comprobar la compra'])
+      await page.fill('#message', 'Dos cargos de prueba')
+      await page.press('#message', 'Enter')
+    } else {
+      await page.getByRole('button', {name:'Comprobar la compra'}).click()
+    }
+    await page.waitForSelector('#accept:enabled')
+    const result = await page.locator('.agent .bubble').last().innerText()
+    assert.match(result, /899\.00.*Electro Perú/)
+    answers.push(result)
+    await capture(page, method)
+    await logout(page)
+  }
+  assert.equal(answers[0], answers[1])
+  console.log('PASS two isolated sessions: text and button reach the same charge')
+}
+
 async function main() {
   const browser = await chromium.launch({headless: !preview})
   try {
@@ -296,7 +330,8 @@ async function main() {
       await page.waitForEvent('close', {timeout: 0})
       return
     }
-    if (edgeCases) await shortSession(browser)
+    if (scenarios) await scenarioStarts(browser)
+    else if (edgeCases) await shortSession(browser)
     else await run(browser)
     assert.equal(outside.size, 0, 'external origins')
     assert.deepEqual(failed, [])
