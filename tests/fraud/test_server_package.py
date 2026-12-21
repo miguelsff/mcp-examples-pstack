@@ -107,6 +107,30 @@ async def test_nonlocal_simulator_is_rejected_at_startup(installed, tmp_path, mo
 
 
 @pytest.mark.asyncio
+async def test_delete_closes_an_open_sse_session_without_errors(installed, tmp_path, monkeypatch, capfd):
+    async with customer_services(tmp_path, monkeypatch) as (services, reservation):
+        port = reservation.getsockname()[1]
+        reservation.close()
+        actor = await services.login("cliente-a")
+        async with (
+            start_server(installed, tmp_path / "session", port),
+            httpx.AsyncClient(trust_env=False) as client,
+        ):
+            session = await services.channel_session(client, actor)
+            async with client.stream("GET", session.path, headers=session.headers) as stream:
+                assert stream.status_code == 200
+                assert stream.headers["content-type"].startswith("text/event-stream")
+                closed = await client.delete(session.path, headers=session.headers)
+                assert closed.status_code == 200
+                await stream.aread()
+            expired = await session.rpc("tools/list")
+            assert expired.json()["error"] == {"code": -32003, "message": "forbidden"}
+    errors = capfd.readouterr().err
+    assert "Error in standalone SSE writer" not in errors
+    assert "ClosedResourceError" not in errors
+
+
+@pytest.mark.asyncio
 async def test_same_claim_after_restarting_the_installed_server(installed, tmp_path, monkeypatch):
     pair = {"original_id": "MOV-1002", "disputed_id": "MOV-1007"}
     reversed_pair = {"original_id": "MOV-1007", "disputed_id": "MOV-1002"}
