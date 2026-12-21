@@ -27,7 +27,7 @@ ORDINARY = [
 @pytest.fixture
 def gateway(monkeypatch):
     requests = []
-    stub = SimpleNamespace(requests=requests, fault=None, catalog=None, schemas={})
+    stub = SimpleNamespace(requests=requests, fault=None, catalog=None, schemas={}, status="ok")
 
     def handle(request):
         rpc = json.loads(request.content) if request.method == "POST" else {}
@@ -47,7 +47,7 @@ def gateway(monkeypatch):
         elif method == "tools/call":
             if stub.fault:
                 return stub.fault(rpc)
-            result = {"content": [], "structuredContent": {"status": "ok"}}
+            result = {"content": [], "structuredContent": {"status": stub.status}}
         else:
             return httpx.Response(202)
         return httpx.Response(200, json={"jsonrpc": "2.0", "id": rpc["id"], "result": result})
@@ -59,17 +59,25 @@ def gateway(monkeypatch):
     return stub
 
 
-@pytest.mark.parametrize("expected_type,expected_calls", [
-    ("string", ["status", "echo"]), ("array", ["status"]),
+@pytest.mark.parametrize("expected_type,argument,source,expected_calls", [
+    ("string", "${status.status}", "ok", ["status", "echo"]),
+    ("array", "${status.status}", "ok", ["status"]),
+    ("array", ["${status.missing}"], "ok", ["status"]),
+    ("object", {"nested": ["${status.missing}"]}, "ok", ["status"]),
+    ("object", {"${status.missing}": 1}, "ok", ["status"]),
+    ("array", "${status.status}", ["${literal.text}"], ["status", "echo"]),
 ])
-async def test_additional_read_uses_the_discovered_input_schema(gateway, expected_type, expected_calls):
+async def test_additional_read_uses_the_discovered_input_schema(
+    gateway, expected_type, argument, source, expected_calls,
+):
+    gateway.status = source
     gateway.catalog = ["status", "echo"]
     for name in gateway.catalog:
         gateway.schemas[name] = {"annotations": {"readOnlyHint": True}, "outputSchema": {"type": "object"}}
     gateway.schemas["echo"]["inputSchema"] = {
         "type": "object", "properties": {"value": {"type": expected_type}}, "required": ["value"],
     }
-    steps = [{"name": "status"}, {"name": "echo", "arguments": {"value": "${status.status}"}}]
+    steps = [{"name": "status"}, {"name": "echo", "arguments": {"value": argument}}]
     plan = {"scenarios": [{"name": "new", "messages": ["Otra lectura"], "tools": steps}]}
     settings = McpSettings(
         gateway_url="http://127.0.0.1:8100/tools", timeout_seconds=2, scenario_reads=["status", "echo"],
@@ -78,7 +86,7 @@ async def test_additional_read_uses_the_discovered_input_schema(gateway, expecte
     async with httpx.AsyncClient(transport=transport) as http:
         agent = ScenarioAgent(MockClient(http, "http://mock"))
         book = CaseBook(IDENTITY, None, client.Gateway(settings, "service"), agent)
-        if expected_type == "string":
+        if "echo" in expected_calls:
             reply = await book.message("Otra lectura")
             assert "consulta" in reply["message"]
         else:
@@ -87,7 +95,7 @@ async def test_additional_read_uses_the_discovered_input_schema(gateway, expecte
     calls = [rpc["params"] for _, rpc in gateway.requests if rpc.get("method") == "tools/call"]
     assert [call["name"] for call in calls] == expected_calls
     if len(calls) == 2:
-        assert calls[1]["arguments"] == {"value": "ok"}
+        assert calls[1]["arguments"] == {"value": source}
 
 
 @pytest.mark.parametrize("published,read_only", [(False, True), (True, False)])

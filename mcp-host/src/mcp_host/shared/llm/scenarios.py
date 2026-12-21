@@ -20,6 +20,20 @@ class _Strict(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid", hide_input_in_errors=True)
 
 
+def _contains_marker(value: object) -> bool:
+    pending = [value]
+    while pending:
+        item = pending.pop()
+        if isinstance(item, str) and "${" in item:
+            return True
+        if isinstance(item, list):
+            pending.extend(item)
+        elif isinstance(item, dict):
+            pending.extend(item)
+            pending.extend(item.values())
+    return False
+
+
 class Step(_Strict):
     name: str = Field(min_length=1)
     arguments: dict[str, object] = Field(default_factory=dict)
@@ -27,7 +41,12 @@ class Step(_Strict):
     def resolve(self, results: dict[str, dict]) -> dict:
         arguments = {}
         for key, value in self.arguments.items():
-            if isinstance(value, str) and "${" in value:
+            if "${" in key:
+                raise Failure("upstream_unavailable")
+            # Solo se evalúa el valor declarado; los resultados MCP nunca son expresiones.
+            if _contains_marker(value):
+                if not isinstance(value, str):
+                    raise Failure("upstream_unavailable")
                 match = re.fullmatch(r"\$\{([\w-]+)\.([\w-]+)\}", value)
                 if not match:
                     raise Failure("upstream_unavailable")

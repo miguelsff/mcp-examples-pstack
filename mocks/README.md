@@ -38,7 +38,7 @@ El mismo proceso de `main.py` ofrece `GET /foundry/scenarios` en el puerto de lo
 
 El simulador lee [scenarios.yaml](scenarios.yaml) al arrancar. Para usar otro archivo, configura `FRAUD_SCENARIOS_FILE` en su proceso. Usa solo frases y datos ficticios públicos: este endpoint local no requiere credenciales. Cada escenario tiene un `name` único, una lista de frases `messages` sin repetir y pasos `tools` con nombre y argumentos opcionales. Las frases respetan el límite del formulario (500 unidades UTF-16). No admite condicionales ni bucles.
 
-La referencia `${get_transactions.transactions}` ocupa todo el valor del argumento. El Host toma el campo del resultado de esa lectura en la ejecución actual y conserva su tipo, incluida la lista vacía. Cada herramienta aparece como máximo una vez en la secuencia. Una referencia ausente o incompatible detiene el recorrido antes de la siguiente llamada. Consulta las [reglas de lectura del Host](../mcp-host/README.md#personalizar-los-ejemplos).
+La referencia `${get_transactions.transactions}` ocupa todo el valor del argumento. No se puede interpolar en un texto, una clave, una lista u otro objeto. El Host toma el campo del resultado de esa lectura en la ejecución actual y conserva su tipo, incluida la lista vacía. Los resultados no se vuelven a interpretar como expresiones. Cada herramienta aparece como máximo una vez en la secuencia. Una referencia ausente o incompatible detiene el recorrido antes de la siguiente llamada. Consulta las [reglas de lectura del Host](../mcp-host/README.md#personalizar-los-ejemplos).
 
 ## Ejemplos independientes de cuentas, tarjetas y Foundry
 
