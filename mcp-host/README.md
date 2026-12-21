@@ -7,7 +7,7 @@ El agente y el cliente FastMCP se ejecutan en la misma aplicación FastAPI. La i
 Con [los simuladores](../mocks/README.md), el Server, el Gateway y el Host en ejecución, abre [el chat](http://127.0.0.1:8000/). Ingresa como `cliente-a` o `cliente-b` con la contraseña configurada en CAS. Usa perfiles de navegador separados para probar ambos simultáneamente.
 
 1. A puede escribir «Me cobraron dos veces» o pulsar cualquiera de las tres frases de la demo. Ante una propuesta de reclamo puede aceptar o cancelar.
-2. B puede pulsar «Tengo un cobro duplicado». Cuando el chat pregunte por el importe, responde «S/ 35». Recibe un resumen sin propuesta de registro.
+2. B puede pulsar «Tengo un cobro duplicado». Responde «Comercio Demo» o «11/10/2025». Como los dos pares coinciden con esos datos, el chat vuelve a preguntar. Responde «S/ 35» o «S/ 45,50» para recibir el resumen de esa compra sin propuesta de registro.
 3. Pulsa **Salir** para eliminar la cookie y revocar la sesión en CAS. Si falla la conexión, pulsa **Reintentar cierre de sesión**.
 
 En Windows, [demo.cmd](tests/ui/demo.cmd) prepara una sesión de prueba de A con credenciales efímeras. Para comprobar los dos perfiles con los cuatro entornos de Python ya instalados, ejecuta desde la raíz `uv run --offline --no-sync --project mcp-host python -m pytest -c mcp-host/pyproject.toml tests/integration`.
@@ -15,6 +15,8 @@ En Windows, [demo.cmd](tests/ui/demo.cmd) prepara una sesión de prueba de A con
 ### Personalizar los ejemplos
 
 Edita [los escenarios de Foundry simulado](../mocks/scenarios.yaml) y reinicia los simuladores. Cada frase de `messages` se muestra como botón y se compara con el mensaje inicial, sin espacios en los extremos. La respuesta a una aclaración continúa la conversación. Una frase inicial desconocida muestra los ejemplos sin abrir una conexión MCP.
+
+Para describir una compra en una frase de inicio puedes usar «Me cobraron dos veces en Electro Perú por S/ 899 el 11/10/2025». En una aclaración basta con escribir el comercio, una fecha (`DD/MM/AAAA` o `AAAA-MM-DD`) o el importe. El Host verifica un único par si coincide con todos los datos de la respuesta. Si la descripción no coincide, pide una aclaración incluso cuando solo hay un par candidato.
 
 Para probar otra lectura registrada, publícala en el Gateway, configura los permisos en OPA e inclúyela en `mcp.scenario_reads` del [Host](config/application.yaml). El Host comprueba el catálogo de la sesión, la anotación de lectura y los esquemas de entrada y salida. Una lectura genérica muestra que la consulta terminó, no su contenido privado. El módulo del caso decide qué resultados presentar, cuándo verificar un pago y si corresponde ofrecer el registro. El escenario no puede autorizar escrituras.
 

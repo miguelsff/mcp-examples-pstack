@@ -68,7 +68,7 @@ class Case:
             "examples": "Estoy en modo simulado. Elige uno de los ejemplos disponibles para empezar.",
             "read_complete": "La consulta se completó correctamente.",
             "no_candidates": "No encontré dos cargos coincidentes.",
-            "needs_amount": "Hay varios cargos posibles. ¿Cuál fue el importe de tu compra?",
+            "needs_amount": "¿Puedes indicar el comercio, la fecha o el importe de tu compra?",
             "declined": "No registramos el reclamo.",
             "expired": "La propuesta venció. Solicita otra revisión de los cargos.",
             "registering": "Estamos registrando tu reclamo.",

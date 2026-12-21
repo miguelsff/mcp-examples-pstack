@@ -126,7 +126,7 @@ export function renderAdvisor(panel, busy = false) {
   const entries = charges(panel)
   if (!entries.length) {
     if (!panel.outcome_unknown) showEmpty(content, panel.status === 'needs_amount'
-      ? 'Indica el importe de la compra en el chat.' : 'No hay un par de cargos para comparar.')
+      ? 'Indica el comercio, la fecha o el importe en el chat.' : 'No hay un par de cargos para comparar.')
     return
   }
   showPayments(content, panel, entries)

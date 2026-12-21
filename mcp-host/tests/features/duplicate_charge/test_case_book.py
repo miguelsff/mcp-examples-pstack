@@ -185,7 +185,9 @@ async def test_proposal_expires_and_cannot_be_replayed(services, monkeypatch):
     assert len(services.grants) == 1
 
 
-@pytest.mark.parametrize("index,text", [(1, "35"), (2, "S/ 45,50")])
+@pytest.mark.parametrize("index,text", [
+    (1, "35"), (2, "S/ 45,50"), (1, "El de 35 soles"), (2, "S/ 45,5"),
+])
 async def test_disambiguate_without_exposing_or_inventing_ids(services, index, text):
     services.identity = Identity("A02", "ATT-02", "private-session", monotonic() + 900)
     book = CaseBook(services.identity, services, services, ModelAgent(FirstChoice()))
@@ -209,6 +211,37 @@ async def test_disambiguate_without_exposing_or_inventing_ids(services, index, t
     assert panel["notification_status"] == "sent" and not panel["can_confirm"]
     with pytest.raises(Failure, match="claim_not_reversible"):
         await book.confirm(result["result"]["claim_id"])
+
+
+@pytest.mark.parametrize("description", [
+    "Me cobraron dos veces S/ 35",
+    "Me cobraron dos veces 35",
+    "Me cobraron dos veces 35 soles",
+    "Me cobraron dos veces S/ 899,5",
+    "Me cobraron dos veces USD 899",
+    "Me cobraron dos veces por 35",
+    "Me cobraron dos veces el 12/10/2025",
+    "Me cobraron dos veces en Tienda Azul",
+    "Me cobraron dos veces en Electro Perú o en Tienda Azul",
+    "Me cobraron dos veces S/ 899 en Tienda Azul",
+])
+async def test_even_the_only_pair_must_match_the_description(services, description):
+    book = services.book
+    question = await book.message(description)
+    cid = question["conversation_id"]
+    assert [name for name, _ in services.calls] == READS[:2]
+    assert all(word in question["message"] for word in ("comercio", "fecha", "importe"))
+    for text in (
+        "No recuerdo", "S/ 45,50", "En Tienda Azul", "El 12/10/2025", "S/ 899,001",
+        "MOV-899", "No fue en Electro Perú", "En Electro Perú o en Tienda Azul",
+    ):
+        reply = await book.message(text, cid)
+        assert reply == question
+        assert [name for name, _ in services.calls] == READS[:2]
+    proposal = await book.message("En Electro Peru", cid)
+    assert proposal["conversation_id"] == cid
+    assert "899.00" in proposal["message"] and "proposal_id" in proposal
+    assert [name for name, _ in services.calls] == READS
 
 
 async def test_no_candidates_and_untrusted_pair(services):

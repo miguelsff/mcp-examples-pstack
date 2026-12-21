@@ -1,4 +1,3 @@
-import re
 from dataclasses import dataclass
 from typing import Literal
 
@@ -6,6 +5,7 @@ from mcp_host.features.duplicate_charge.agent import Agent, Stage
 from mcp_host.features.duplicate_charge.schemas import (
     Candidate, Candidates, Summary, Transaction, Transactions, Verification, invoke,
 )
+from mcp_host.features.duplicate_charge.selection import describe
 from mcp_host.shared.errors import Failure
 from mcp_host.shared.llm.scenarios import Scenario
 
@@ -60,13 +60,9 @@ class Review:
 
 
 def select(
-    text: str, movements: Transactions, candidates: list[Candidate],
+    text: str, movements: Transactions, candidates: list[Candidate], *, clarifying: bool,
 ) -> list[tuple[Candidate, Transaction, Transaction]]:
-    # The chat can disambiguate amounts, never supply a pair or a credit.
-    amounts = {
-        f"{major}.{minor or '00'}"
-        for major, minor in re.findall(r"(?<![\w.,])([0-9]+)(?:[.,]([0-9]{2}))?(?!\w)", text)
-    }
+    description = describe(text, clarifying=clarifying)
     by_id = {item.transaction_id: item for item in movements.transactions}
     matches = []
     for candidate in candidates:
@@ -81,7 +77,7 @@ def select(
             != (charge.amount, charge.currency, charge.card_id, charge.merchant_id)
         ):
             raise Failure("upstream_unavailable")
-        if len(candidates) == 1 or charge.amount[1:] in amounts:
+        if description and description.matches(original, charge):
             matches.append((candidate, original, charge))
     return matches
 
@@ -120,7 +116,7 @@ async def investigate(
             raise Failure("upstream_unavailable") from None
     if not found.candidates:
         return "no_candidates"
-    matches = select(text, movements, found.candidates)
+    matches = select(text, movements, found.candidates, clarifying=isinstance(start, PendingSelection))
     if len(matches) != 1:
         return PendingSelection(movements, found)
     candidate, original, charge = matches[0]
