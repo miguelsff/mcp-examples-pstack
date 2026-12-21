@@ -10,9 +10,13 @@ import yaml
 from customer_stack import ROOT
 from mcp_host.features.duplicate_charge.agent import Stage, build_agent
 from mcp_host.settings import load_settings as host_settings
+from mcp_host.shared.errors import Failure as HostFailure
 from mcp_server.registry import build_catalog
 from mcp_server.settings import load_settings as server_settings
+from mcp_server.shared.errors import Failure as ServerFailure
+from mcp_server.shared.llm.client import choose
 from mcp_server.shared.llm.factory import select_provider
+from mcp_server.shared.tracing import Trace
 
 
 @pytest.fixture
@@ -121,3 +125,82 @@ async def test_only_yaml_switches_each_component_to_the_authorized_service(conne
         "/foundry/scenarios", "/foundry/summary",
         "/openai/v1/chat/completions", "/openai/v1/chat/completions",
     ]
+
+
+@pytest.mark.asyncio
+async def test_openai_chat_sends_only_read_choices_and_uses_its_own_key(connected, monkeypatch):
+    monkeypatch.setenv("HOST_LLM__PROVIDER", "openai")
+    monkeypatch.setenv("HOST_LLM__OPENAI__MODEL", "test-chat")
+    monkeypatch.setenv("HOST_SECURITY__ALLOWED_HOSTS", '["api.openai.com"]')
+    monkeypatch.setenv("OPENAI_API_KEY", "test-only-chat")
+
+    def respond(request):
+        assert request.method == "POST" and str(request.url) == "https://api.openai.com/v1/chat/completions"
+        assert request.headers["authorization"] == "Bearer test-only-chat"
+        assert not {"cookie", "x-service-authorization"} & set(request.headers)
+        body = json.loads(request.content)
+        assert body["model"] == "test-chat"
+        assert body["response_format"] == {"type": "json_object"}
+        prompt, options = body["messages"]
+        assert "JSON" in prompt["content"]
+        assert json.loads(options["content"]) == {"stage": "START", "choices": ["get_transactions"]}
+        return httpx.Response(200, json={"choices": [{
+            "finish_reason": "stop",
+            "message": {"role": "assistant", "content": '{"action":"get_transactions"}'},
+        }]})
+
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(respond), cookies={"session": "local"}, auth=("a", "b"),
+    ) as http:
+        agent = build_agent(host_settings().llm, http)
+        assert await agent.scenarios() is None
+        assert await agent.propose(Stage.START) == "get_transactions"
+        assert "test-only-chat" not in repr(agent)
+    assert server_settings().llm.provider == "mock"
+
+
+@pytest.fixture
+def openai(connected, monkeypatch):
+    for prefix in ("HOST", "SERVER"):
+        monkeypatch.setenv(f"{prefix}_LLM__PROVIDER", "openai")
+        monkeypatch.setenv(f"{prefix}_SECURITY__ALLOWED_HOSTS", '["api.openai.com"]')
+    monkeypatch.setenv("OPENAI_API_KEY", "test-only-openai")
+
+
+@pytest.mark.parametrize("prefix,load", [("HOST", host_settings), ("SERVER", server_settings)])
+def test_openai_only_accepts_the_official_allowed_destination(openai, monkeypatch, prefix, load):
+    monkeypatch.setenv(f"{prefix}_SECURITY__ALLOWED_HOSTS", '["other.example.test"]')
+    with pytest.raises(ValueError, match="security.allowed_hosts"):
+        load()
+    monkeypatch.setenv(f"{prefix}_LLM__OPENAI__ENDPOINT", "https://other.example.test")
+    with pytest.raises(ValueError, match="extra_forbidden|Extra inputs"):
+        load()
+
+
+@pytest.mark.asyncio
+async def test_openai_rejects_missing_key_instead_of_using_foundry_token(openai, monkeypatch):
+    monkeypatch.delenv("OPENAI_API_KEY")
+    async with httpx.AsyncClient(transport=httpx.MockTransport(lambda _: pytest.fail("Network call"))) as http:
+        with pytest.raises(ValueError, match="OPENAI_API_KEY"):
+            build_agent(host_settings().llm, http)
+        with pytest.raises(ValueError, match="summarize_case.*OPENAI_API_KEY"):
+            build_catalog(server_settings(), http)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status", [401, 307])
+async def test_openai_rejection_never_retries_redirects_or_uses_another_provider(openai, status):
+    calls = []
+
+    def reject(request):
+        calls.append(str(request.url))
+        return httpx.Response(status, headers={"location": "https://other.example.test"}, text="private")
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(reject), follow_redirects=True) as http:
+        with pytest.raises(HostFailure, match="^upstream_unavailable$"):
+            await build_agent(host_settings().llm, http).propose(Stage.START)
+        model = select_provider(server_settings().llm, http, "prompt")
+        assert "test-only-openai" not in repr(model)
+        with pytest.raises(ServerFailure, match="^upstream_unavailable$"):
+            await choose(model, ("Opción activa",), Trace())
+    assert calls == ["https://api.openai.com/v1/chat/completions"] * 2

@@ -12,13 +12,20 @@ from mcp_host.shared.llm.client import send
 from mcp_host.shared.tracing import model_proposal
 
 
-def service_token(config: FoundrySettings) -> str | None:
+def foundry_token(config: FoundrySettings) -> str | None:
     if _is_loopback(config.endpoint.host or ""):
         return None
     token = os.environ.get("HOST_FOUNDRY_ACCESS_TOKEN", "")
     if config.endpoint.scheme != "https" or not re.fullmatch(r"[A-Za-z0-9._~+/-]+=*", token):
         raise ValueError("llm.provider=foundry requires HTTPS and HOST_FOUNDRY_ACCESS_TOKEN")
     return token
+
+
+def openai_key() -> str:
+    key = os.environ.get("OPENAI_API_KEY", "")
+    if not re.fullmatch(r"[A-Za-z0-9._~+/-]+=*", key) or "..." in key:
+        raise ValueError("llm.provider=openai requires a complete OPENAI_API_KEY")
+    return key
 
 
 class AssistantMessage(BaseModel):
@@ -39,17 +46,19 @@ class Completion(BaseModel):
 
 
 @dataclass(frozen=True)
-class FoundryClient:
-    config: FoundrySettings
+class ChatCompletionsClient:
+    component: Literal["Foundry", "OpenAI"]
+    url: str
+    model: str
     http: httpx.AsyncClient
     timeout: float
     token: str | None = field(repr=False)
 
     async def propose(self, stage: str, choices: tuple[str, ...]) -> object:
         request = httpx.Request(
-            "POST", str(self.config.endpoint).rstrip("/") + "/openai/v1/chat/completions",
+            "POST", self.url,
             json={
-                "model": self.config.deployment,
+                "model": self.model,
                 "response_format": {"type": "json_object"},
                 "messages": [
                     {"role": "system", "content": (
@@ -61,7 +70,7 @@ class FoundryClient:
         )
         if self.token:
             request.headers["Authorization"] = f"Bearer {self.token}"
-        with model_proposal("Foundry"):
+        with model_proposal(self.component):
             response = await send(self.http, request, self.timeout)
             choice, = Completion.model_validate_json(response.content).choices
             return json.loads(choice.message.content)

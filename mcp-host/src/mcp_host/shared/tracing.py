@@ -35,6 +35,7 @@ _OPERATIONS = {
     "OPA": {"list", "call"},
     "CAS": {"introspect", "context", "exchange"},
     "Foundry": {"summary"},
+    "OpenAI": {"summary"},
     "Ollama": {"summary"},
     "Server": {"tools/list", "validate", "ownership", "execute"},
     "API": {"bank:read", "bank:claims:create", "payments:verify"},
@@ -64,7 +65,7 @@ async def trace_chat(request: Request, call_next):
 
 
 @contextmanager
-def model_proposal(provider: str):
+def model_proposal(component: str):
     start = perf_counter()
     result = "error"
     try:
@@ -72,7 +73,7 @@ def model_proposal(provider: str):
         result = "ok"
     finally:
         if trace := _current.get():
-            trace.record(provider, "proposal", round((perf_counter() - start) * 1000, 2), result)
+            trace.record(component, "proposal", round((perf_counter() - start) * 1000, 2), result)
 
 
 def host_failure(error: Failure):

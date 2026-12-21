@@ -8,3 +8,5 @@ security:
 llm:
   provider: mock
   mock_url: http://127.0.0.1:8300/foundry
+  openai:
+    model: gpt-5.4-mini

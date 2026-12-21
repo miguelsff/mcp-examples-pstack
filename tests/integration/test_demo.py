@@ -4,6 +4,9 @@ import subprocess
 import sys
 from contextlib import contextmanager
 
+import pytest
+
+from dev import stack
 from local_stack import COMMAND, MESSAGES, ROOT, chat, launcher, verify_destinations
 
 
@@ -44,6 +47,47 @@ def read_summary(service):
 def test_read_only_customer_finishes_with_a_summary_offline(tmp_path):
     with demo(tmp_path, "--dynamic-ports") as service:
         read_summary(service)
+
+
+def test_openai_key_reaches_only_the_two_model_processes(tmp_path, monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "test-only-launcher")
+    with launcher(tmp_path, "demo", "--dynamic-ports", "--openai") as (service, _):
+        with chat(service, "cliente-a") as browser:
+            assert browser.get("/api/chat/examples").raise_for_status().json() == {"messages": []}
+    recipients = (tmp_path / "key-recipients.txt").read_text().splitlines()
+    assert sorted(recipients) == ["mcp-host", "mcp-server"]
+    assert "test-only-launcher" not in (tmp_path / "console.txt").read_text(encoding="utf-8")
+    assert all("blocked" not in journal.read_text() for journal in tmp_path.glob("*.net"))
+
+
+def test_demo_reads_only_the_selected_key_and_reloads_it_on_restart(tmp_path, monkeypatch):
+    monkeypatch.setattr(stack, "ROOT", tmp_path)
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    path = tmp_path / ".env"
+    for target in ("server", "host"):
+        path.write_text(f"OPENAI_API_KEY=only-{target}\nOTHER_SECRET=private\n", encoding="utf-8")
+        envs = stack.configure(tmp_path, stack.PORTS, openai=target)
+        assert envs[f"mcp-{target}"]["OPENAI_API_KEY"] == f"only-{target}"
+        assert all("OPENAI_API_KEY" not in env for name, env in envs.items() if name != f"mcp-{target}")
+        assert all("OTHER_SECRET" not in env for env in envs.values())
+    monkeypatch.setenv("OPENAI_API_KEY", "from-environment")
+    assert stack.configure(tmp_path, stack.PORTS, openai="host")["mcp-host"]["OPENAI_API_KEY"] == "from-environment"
+    assert all("OPENAI_API_KEY" not in env for env in stack.configure(tmp_path, stack.PORTS).values())
+
+
+@pytest.mark.parametrize("key", ["", "   ", "sk-...masked", "not a key"])
+def test_openai_demo_rejects_incomplete_keys_before_starting_children(tmp_path, monkeypatch, key):
+    monkeypatch.setenv("OPENAI_API_KEY", key)
+    with pytest.raises(RuntimeError, match="OPENAI_API_KEY") as error:
+        stack.configure(tmp_path, stack.PORTS, openai="both")
+    if key.strip():
+        assert key not in str(error.value)
+
+
+def test_gateway_cannot_be_selected_as_an_openai_consumer(tmp_path, monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "test-only")
+    with pytest.raises(ValueError, match="--openai"):
+        stack.configure(tmp_path, stack.PORTS, openai="gateway")
 
 
 def test_busy_port_is_not_mistaken_for_our_service():

@@ -8,7 +8,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Event, Thread
 
-from .stack import LOOPBACK, check, launch
+from .stack import LOOPBACK, OPENAI_TARGETS, check, launch
 
 
 def wait_for_enter(stopped: Event) -> None:
@@ -19,9 +19,13 @@ def wait_for_enter(stopped: Event) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Entorno local de pruebas")
+    parser = argparse.ArgumentParser(description="Entorno local de pruebas", allow_abbrev=False)
     parser.add_argument("mode", choices=("demo", "dev"))
     parser.add_argument("--dynamic-ports", action="store_true", help="Pedir cuatro puertos libres")
+    parser.add_argument(
+        "--openai", nargs="?", choices=tuple(OPENAI_TARGETS), const="both",
+        help="Usar OpenAI en la demo: chat (host), resumen (server) o ambos (por defecto). Puede generar cargos.",
+    )
     args = parser.parse_args()
     stopped = Event()
     # Git Bash puede transmitir a los hijos el indicador de ignorar Ctrl+C.
@@ -32,7 +36,11 @@ def main() -> None:
     with TemporaryDirectory(prefix="mcp-local-") as tmp, ExitStack() as stack:
         directory = Path(tmp)
         server_config = directory / "server.json" if args.mode == "dev" else None
-        services, ports = launch(stack, directory, args.dynamic_ports, server_config=server_config)
+        services, ports = launch(
+            stack, directory, args.dynamic_ports, server_config=server_config, openai=args.openai,
+        )
+        if args.openai:
+            print(f"OpenAI ({args.openai}): las llamadas pueden generar cargos.")
         print(f"Cuentas: {directory / 'clientes.json'}")
         print(f"CAS: http://{LOOPBACK}:{ports['mocks']}/cas")
         print(f"Server: http://{LOOPBACK}:{ports['mcp-server']}/mcp")

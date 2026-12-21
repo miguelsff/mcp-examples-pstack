@@ -5,7 +5,7 @@ import httpx
 from mcp_server.shared.errors import Failure, dependency_failure
 from mcp_server.shared.tracing import Trace
 
-Source = Literal["mock", "ollama", "foundry"]
+Source = Literal["mock", "ollama", "foundry", "openai"]
 
 
 class LLMClient(Protocol):
@@ -16,7 +16,7 @@ class LLMClient(Protocol):
 
 
 async def choose(model: LLMClient, choices: tuple[str, ...], trace: Trace) -> str:
-    component = "Ollama" if model.source == "ollama" else "Foundry"
+    component = {"mock": "Foundry", "foundry": "Foundry", "ollama": "Ollama", "openai": "OpenAI"}[model.source]
     with trace.step(component, "summary"):
         try:
             text = await model.summarize(choices, request_id=trace.request_id)
