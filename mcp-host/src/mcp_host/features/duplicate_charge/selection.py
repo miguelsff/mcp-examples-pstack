@@ -6,8 +6,8 @@ from mcp_host.features.duplicate_charge.schemas import Transaction
 
 _DATE = re.compile(r"\b(?:(\d{4}-\d{2}-\d{2})|(\d{1,2})/(\d{1,2})/(\d{4}))\b")
 _PRICE = re.compile(
-    r"(?<![\w.,/-])(?:(?:por|de|veces|y)\s+)?(s/\.?|pen|usd|\$)?\s*"
-    r"(\d+)(?:[.,](\d+))?(?:\s*(soles|pen|usd)\b)?(?!\w)",
+    r"(?<![\w.,/-])(?:(?:por|de|veces|y)\s+)?(s/\.?|pen|usd|(?:us)?\$)?\s*"
+    r"(\d+)(?:[.,](\d+))?(?:\s*(soles|pen|usd|d[oó]lar(?:es)?|(?:us)?\$))?(?!\w)",
 )
 _ACCENTS = str.maketrans("áéíóúü", "aeiouu")
 
@@ -62,7 +62,8 @@ def describe(text: str, *, clarifying: bool) -> PurchaseDescription | None:
         if price[0].strip() == major and rest != major:
             return price[0]
         amounts.add(f"{major}.{minor.ljust(2, '0')}")
-        currencies.update("USD" if unit in {"usd", "$"} else "PEN" for unit in (prefix, suffix) if unit)
+        currencies.update("PEN" if unit in {"pen", "soles", "s/", "s/."} else "USD"
+                          for unit in (prefix, suffix) if unit)
         return " "
 
     merchant = _merchant(_PRICE.sub(read_price, rest), clarifying)
