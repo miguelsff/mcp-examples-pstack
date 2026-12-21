@@ -98,7 +98,7 @@ async def test_model_only_selects_wording_without_receiving_transaction_details(
 
 @pytest.mark.parametrize("invalid", [
     {}, {"summary": None}, {"summary": 7}, {"summary": "Se registró un reclamo."},
-    {"summary": "El procesador verificó dos compras diferentes.", "source": "foundry"},
+    {"summary": "Se verificaron dos compras diferentes.", "source": "foundry"},
 ])
 async def test_invalid_model_reply_is_a_single_execution_error(customers, invalid):
     actor = await customers.login("cliente-b")
@@ -172,10 +172,15 @@ async def test_confirmed_payment_is_not_a_write_permission(chat, customers):
     assert customers.calls == ["get_transactions", "detect_duplicates", "verify_payment", "summarize_case"]
 
 
-async def test_revalidation_rejects_a_different_reference_before_showing_the_report(chat, customers):
+@pytest.mark.parametrize("second", [
+    {"verdict": "confirmed", "verification_id": "VER-0002"},
+    {"verdict": "distinct", "verification_id": "VER-0001"},
+    {"verdict": "inconclusive", "verification_id": "VER-0001"},
+])
+async def test_revalidation_must_match_reference_and_verdict_before_reporting(chat, customers, second):
     customers.overrides["/payments/verify"] = [
         JSONResponse({"verdict": "confirmed", "verification_id": "VER-0001"}),
-        JSONResponse({"verdict": "distinct", "verification_id": "VER-0002"}),
+        JSONResponse(second),
     ]
     async with chat("cliente-a") as client:
         reply = await client.post(MESSAGES, json={"text": "Me cobraron dos veces"})
@@ -183,3 +188,15 @@ async def test_revalidation_rejects_a_different_reference_before_showing_the_rep
     assert customers.payment_pairs == [A["pair"], A["pair"]]
     assert not customers.summary_requests
     assert "create_claim" not in customers.calls
+
+
+@pytest.mark.parametrize("customers", [{
+    "SERVER_CLIENTS__TIMEOUT_SECONDS": "0.2", "SERVER_LLM__TIMEOUT_SECONDS": "2",
+}], indirect=True)
+async def test_model_can_have_a_longer_timeout_than_other_dependencies(customers):
+    customers.delay[MODEL] = .5
+    actor = await customers.login("cliente-a")
+    async with customers.host.connect(actor) as tools:
+        report = await tools.call("summarize_case", A)
+    assert report["source"] == "mock"
+    assert len(customers.summary_requests) == 1

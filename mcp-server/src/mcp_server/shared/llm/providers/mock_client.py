@@ -23,6 +23,7 @@ class MockClient:
         request = httpx.Request(
             "POST", self.url.rstrip("/") + "/summary", json={"prompt": self.prompt, "choices": choices},
             headers={"X-Request-Id": request_id},
+            extensions={"timeout": httpx.Timeout(self.timeout).as_dict()},
         )
         async with asyncio.timeout(self.timeout):
             response = await self.http.send(request, auth=None, follow_redirects=False)

@@ -277,10 +277,11 @@
             "original_id": "MOV-1002",
             "disputed_id": "MOV-1007"
           },
-          "verification_id": "VER-0001"
+          "verification_id": "VER-0001",
+          "expected_verdict": "confirmed"
         },
         "output": {
-          "summary": "El procesador confirmó dos cargos de S/ 899.00 para una sola compra.",
+          "summary": "Se confirmaron dos cargos de S/ 899.00 para una sola compra.",
           "source": "mock"
         }
       }
@@ -294,7 +295,7 @@
             "disputed_id": "MOV-1007"
           },
           "verification_id": "VER-0001",
-          "summary": "El procesador confirmó dos cargos de S/ 899.00 para una sola compra."
+          "summary": "Se confirmaron dos cargos de S/ 899.00 para una sola compra."
         },
         "output": {
           "claim_id": "REC-0001",

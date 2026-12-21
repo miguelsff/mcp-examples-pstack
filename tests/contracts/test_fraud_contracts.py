@@ -38,7 +38,7 @@ def test_catalog_signatures_and_annotations():
             {"pair"}, {"pair"}, {"verdict", "verification_id"}, (True, True)
         ),
         "summarize_case": (
-            {"pair", "verification_id"}, {"pair"}, {"summary", "source"}, (True, False)
+            {"pair", "verification_id", "expected_verdict"}, {"pair"}, {"summary", "source"}, (True, False)
         ),
         "create_claim": (
             {"pair", "verification_id", "summary"},

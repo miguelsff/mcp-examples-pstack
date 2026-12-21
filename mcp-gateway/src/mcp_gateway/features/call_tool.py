@@ -54,11 +54,15 @@ class Verify(TypedDict):
     pair: Pair
 
 
-class Summary(Verify):
+class VerifiedPair(Verify):
     verification_id: NotRequired[Text]
 
 
-class Claim(Summary):
+class Summary(VerifiedPair):
+    expected_verdict: NotRequired[Literal["confirmed", "distinct", "inconclusive"]]
+
+
+class Claim(VerifiedPair):
     summary: NotRequired[Text]
 
 

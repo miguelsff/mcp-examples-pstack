@@ -32,7 +32,7 @@ La reevaluación del mismo par conserva el identificador del reclamo. Una eviden
 
 ### Resumen de la evidencia
 
-`summarize_case` valida la titularidad de ambos cargos y consulta al banco con el par exacto. Rechaza movimientos ajenos o incoherentes. Si recibe una referencia, consulta al procesador para ese par y la referencia debe coincidir, incluso si la nueva verificación es inconclusa. Sin referencia, el resumen solo puede indicar evidencia insuficiente.
+`summarize_case` valida la titularidad de ambos cargos y consulta al banco con el par exacto. Rechaza movimientos ajenos o incoherentes. Si recibe una referencia, consulta al procesador para ese par y la referencia debe coincidir, incluso si la nueva verificación es inconclusa. Con la referencia, el Host envía el veredicto anterior en `expected_verdict`. Este campo opcional solo sirve para rechazar discrepancias antes de consultar al modelo. Sin referencia, el resumen solo puede indicar evidencia insuficiente.
 
 El Server envía a `POST /foundry/summary` únicamente el prompt y dos alternativas compatibles con la evidencia, sin importe ni identificadores. Solo admite una de las redacciones propuestas. Completa el importe localmente cuando corresponde. La respuesta MCP incluye `summary` y `source`; el chat identifica el origen en el mensaje. Un fallo del modelo devuelve `upstream_unavailable` sin resumen. B termina en la consulta. A solo recibe una propuesta si hay duplicidad confirmada y permiso de registro.
 

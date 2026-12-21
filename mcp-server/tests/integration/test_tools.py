@@ -168,7 +168,7 @@ async def test_execution_errors_are_classified_without_retry_or_fallback(
 
 @pytest.mark.parametrize("response", [
     httpx.ReadTimeout("private details"),
-    httpx.Response(200, json={"summary": "El procesador verificó dos compras diferentes."}),
+    httpx.Response(200, json={"summary": "Se verificaron dos compras diferentes."}),
     httpx.Response(503, json={"error": "private details"}),
 ])
 async def test_model_failure_is_an_execution_error_not_a_summary(demo, response):

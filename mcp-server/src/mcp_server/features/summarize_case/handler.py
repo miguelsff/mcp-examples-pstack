@@ -18,6 +18,8 @@ async def handle(request: Case, call: DemoCall) -> Summary:
         if request.verification_id != evidence.verification_id:
             raise Failure("forbidden")
         verdict = evidence.verdict
+    if request.expected_verdict is not MISSING and request.expected_verdict != verdict:
+        raise Failure("forbidden")
     text = await choose(call.llm, summaries(verdict), call.cas.trace)
     symbol = "S/" if disputed.currency == "PEN" else disputed.currency
     amount = f"{symbol} {disputed.amount.removeprefix('-')}"
@@ -44,13 +46,13 @@ async def authorized_charge(request: Case, call: DemoCall) -> Transaction:
 def summaries(verdict: str) -> tuple[str, str]:
     if verdict == "confirmed":
         return (
-            "El procesador confirmó dos cargos de {importe} para una sola compra.",
+            "Se confirmaron dos cargos de {importe} para una sola compra.",
             "Una sola compra generó dos cargos de {importe}.",
         )
     if verdict == "distinct":
         return (
-            "El procesador confirmó que los cargos corresponden a compras distintas.",
-            "El procesador verificó dos compras diferentes.",
+            "Los cargos corresponden a compras distintas.",
+            "Se verificaron dos compras diferentes.",
         )
     return (
         "Los cargos requieren revisión. Falta evidencia para confirmar una duplicidad.",
