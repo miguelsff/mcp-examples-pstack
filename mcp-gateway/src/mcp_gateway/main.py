@@ -63,7 +63,7 @@ def create_app(
         proxy.check_session(method, request.headers.get("mcp-session-id"), session)
         headers = {"authorization": request.headers["authorization"], "x-attention-id": attention}
         if "x-consent-ref" in request.headers:
-            if method != "tools/call" or params.get("name") != "create_claim":
+            if method != "tools/call":
                 raise HTTPException(403, "forbidden")
             headers["x-consent-ref"] = request.headers["x-consent-ref"]
         policy = Policy(

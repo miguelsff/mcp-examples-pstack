@@ -2,6 +2,26 @@
 
 El Gateway simula API Management en `http://127.0.0.1:8100/tools`. El Host envía las peticiones MCP y el Gateway las dirige únicamente a `http://127.0.0.1:8200/mcp`. CAS y OPA se ejecutan en el simulador del puerto 8300.
 
+## Publicar y autorizar una herramienta local
+
+El contrato procede de `tools/list` del servidor. Tras registrar una herramienta, añade su nombre en dos archivos independientes. Por ejemplo, para una herramienta `add` que requiere el permiso `math:add`:
+
+```yaml
+# Gateway: config/publication.yaml
+tools:
+  add: {published: true}
+```
+
+```yaml
+# OPA simulado: ../mocks/opa/access.yaml
+tools:
+  add: {scope: 'math:add', roles: [advisor], applications: [host], environments: [local, test]}
+```
+
+Usa `GATEWAY_SECURITY__PUBLICATION_FILE` y `OPA_POLICY_FILE` en cada proceso para probar otros archivos. El Gateway y OPA releen sus YAML al listar e invocar. Una publicación ausente o distinta de `true`, o la falta de una autorización expresa, impiden ambas operaciones. Las anotaciones MCP no conceden permisos. La configuración de la demo conserva validaciones adicionales de argumentos y consentimiento; una herramienta de cálculo no las necesita.
+
+Con las dependencias de desarrollo de `mcp-server`, ejecuta `python -m pytest tests/architecture` desde la raíz. El cálculo solo se instala en la copia aislada del servidor que crea la prueba.
+
 ## Probar los tres servicios juntos
 
 Desde la raíz del repositorio en PowerShell, con los cuatro entornos de Python 3.13 [preparados](../docs/fraud/README.md), ejecuta la prueba local.

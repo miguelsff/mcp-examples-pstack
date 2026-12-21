@@ -74,6 +74,7 @@ class Operation(Input):
 
 class Decision(Operation):
     action: Literal["list", "call"]
+    application: Text = "host"
 
 
 class Exchange(Operation):

@@ -1,9 +1,10 @@
-from dataclasses import dataclass
 from datetime import date, datetime
-from typing import Annotated, NotRequired, TypedDict
+from pathlib import Path
+from typing import Annotated, Literal, NotRequired, TypedDict
 
+import yaml
 from fastapi import HTTPException
-from pydantic import AfterValidator, StringConstraints, TypeAdapter, ValidationError
+from pydantic import AfterValidator, BaseModel, ConfigDict, StringConstraints, TypeAdapter, ValidationError
 
 from mcp_gateway.shared.clients import Policy
 from mcp_gateway.shared.security import Confirmation, Identity, Text
@@ -65,47 +66,78 @@ class ClaimReference(TypedDict):
     claim_id: Text
 
 
-@dataclass(frozen=True)
-class Permission:
-    scope: str
-    schema: TypeAdapter
-    purpose: str = "session"
+class Publication(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    published: bool = False
+    scope: Text | None = None
+    purpose: Literal["session", "confirmation"] = "session"
+    validation: Literal["dates", "transactions", "pair", "summary", "claim", "reference"] | None = None
+    consent: bool = False
 
     def granted(self, identity: Identity) -> bool:
-        return identity.purpose == self.purpose and self.scope in identity.scope.split(" ")
+        return self.published and identity.purpose == self.purpose and (
+            self.scope is None or self.scope in identity.scope.split(" ")
+        )
 
 
-TOOLS = {
-    "get_transactions": Permission("transactions:read", TypeAdapter(Dates)),
-    "detect_duplicates": Permission("transactions:read", TypeAdapter(Detect)),
-    "verify_payment": Permission("payments:verify", TypeAdapter(Verify)),
-    "summarize_case": Permission("cases:summarize", TypeAdapter(Summary)),
-    "create_claim": Permission("claims:create", TypeAdapter(Claim)),
-    "reverse_transaction": Permission("transactions:reverse", TypeAdapter(ClaimReference), "confirmation"),
-    "notify_customer": Permission("notifications:send", TypeAdapter(ClaimReference)),
+class Publications(BaseModel):
+    tools: dict[Text, Publication]
+
+
+class PublicationLoader(yaml.SafeLoader):
+    # YAML 1.1 also treats yes and on as true; neither is an explicit publication.
+    bool_values = {"true": True, "false": False}
+
+
+def publications(path: Path) -> dict[str, Publication]:
+    try:
+        data = yaml.load(path.read_text(encoding="utf-8"), Loader=PublicationLoader)
+        return Publications.model_validate(data).tools
+    except (OSError, KeyError, ValueError, yaml.YAMLError):
+        return {}
+
+
+VALIDATORS: dict[str, TypeAdapter] = {
+    "dates": TypeAdapter(Dates),
+    "transactions": TypeAdapter(Detect),
+    "pair": TypeAdapter(Verify),
+    "summary": TypeAdapter(Summary),
+    "claim": TypeAdapter(Claim),
+    "reference": TypeAdapter(ClaimReference),
 }
 
 
-async def authorize_call(policy: Policy, identity: Identity, params: dict):
-    name = params.get("name")
-    if not isinstance(name, str) or params.keys() - {"name", "arguments", "_meta"}:
+def validation_context(rule: Publication, arguments: dict, identity: Identity) -> dict:
+    if not isinstance(arguments, dict):
         raise HTTPException(422, "invalid_input")
-    if name not in TOOLS or not TOOLS[name].granted(identity):
-        raise HTTPException(403, "forbidden")
+    if rule.validation is None:
+        return {}
     try:
-        args = TOOLS[name].schema.validate_python(params.get("arguments", {}), strict=True, extra="forbid")
+        args = VALIDATORS[rule.validation].validate_python(arguments, strict=True, extra="forbid")
     except ValidationError:
         raise HTTPException(422, "invalid_input") from None
     if "pair" in args and args["pair"]["original_id"] == args["pair"]["disputed_id"]:
         raise HTTPException(422, "invalid_input")
     if args.get("date_from", date.min) > args.get("date_to", date.max):
         raise HTTPException(422, "invalid_input")
-    if isinstance(identity, Confirmation) and args["claim_id"] != identity.claim_id:
+    if isinstance(identity, Confirmation) and args.get("claim_id") != identity.claim_id:
         raise HTTPException(403, "forbidden")
-    context = {key: args[key] for key in ("pair", "claim_id") if key in args}
+    return {key: args[key] for key in ("pair", "claim_id") if key in args}
+
+
+async def authorize_call(policy: Policy, identity: Identity, params: dict):
+    name = params.get("name")
+    if not isinstance(name, str) or params.keys() - {"name", "arguments", "_meta"}:
+        raise HTTPException(422, "invalid_input")
+    rule = publications(policy.settings.publication_file).get(name)
+    if not rule or not rule.granted(identity):
+        raise HTTPException(403, "forbidden")
     consent = "x-consent-ref" in policy.headers
+    if consent and not rule.consent:
+        raise HTTPException(403, "forbidden")
+    context = validation_context(rule, params.get("arguments", {}), identity)
     await policy.introspect(identity, **(context if consent else {}))
-    if name == "create_claim" and not consent:
+    if rule.consent and not consent:
         raise HTTPException(403, "consent_required")
     if not await policy.allows("call", name, **context):
         raise HTTPException(403, "forbidden")
