@@ -62,6 +62,7 @@ async def test_ambiguous_or_conflicting_answers_keep_the_same_question(chat, cus
             "Azul, S/ 35", "S/ 35 en Tienda Roja", "Verde el 12/10/2025", "Azul 35",
             "S/ 35 el 2025-10-12", "S/ 35 o S/ 50", "MOV-2001",
             "S/ 35 o 45", "No fue en Tienda Verde",
+            "S/ 35 con tarjeta terminada en 4521",
         ):
             reply = await client.post(MESSAGES, json={"conversation_id": cid, "text": text})
             assert reply.json() == question, text
@@ -88,6 +89,7 @@ async def test_configured_conflicting_description_never_selects_the_only_pair(ch
         "Me cobraron dos veces en «Tienda Azul» por S/ 899",
         "Me cobraron dos veces por $35",
         "Me cobraron dos veces por $899",
+        "Me cobraron dos veces con tarjeta terminada en 6184",
     ]
     configure_scenario(customers, phrases)
     async with chat() as client:

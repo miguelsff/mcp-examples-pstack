@@ -237,6 +237,8 @@ async def test_disambiguate_without_exposing_or_inventing_ids(services, index, t
     "Me cobraron dos veces en “Tienda Azul” por S/ 899",
     "Tienda Azul me cobró dos veces S/ 899",
     "Comercio: Tienda Azul",
+    "Comercio: Tarjeta Naranja por S/ 899",
+    "Me cobraron dos veces en Tarjeta Naranja por S/ 899",
     "Tienda Azul",
     "Café Verde me cobró dos veces",
     "Me cobraron dos veces en Electro Perú o en Tienda Azul",

@@ -5,12 +5,9 @@ from mcp_host.features.duplicate_charge.agent import Agent, Stage
 from mcp_host.features.duplicate_charge.schemas import (
     Candidate, Candidates, Summary, Transaction, Transactions, Verification, invoke,
 )
-from mcp_host.features.duplicate_charge.selection import describe
+from mcp_host.features.duplicate_charge.selection import describe, masked_card
 from mcp_host.shared.errors import Failure
 from mcp_host.shared.llm.scenarios import Scenario
-
-# MCP carries only the opaque card ID. These labels belong to the local demo.
-_MASKS = {"CARD-0001": "•••• 4521", "CARD-0002": "•••• 6184"}
 
 
 @dataclass(frozen=True, repr=False)
@@ -33,7 +30,7 @@ class Review:
 
     @property
     def card(self) -> str:
-        return _MASKS.get(self.charge.card_id, "••••")
+        return masked_card(self.charge)
 
     def registration(self) -> dict:
         args = {"pair": self.candidate.pair.model_dump(), "summary": self.report.summary}
