@@ -41,7 +41,7 @@ async def test_forbidden_and_bad_input(demo):
     assert not any(path in ("/cas/context", "/cas/exchange", "/payments/verify") for _, path, *_ in demo.requests)
 
 
-async def test_read_failure(demo):
+async def test_bank_and_payment_failures_in_the_same_session(demo):
     headers = await demo.connect()
     demo.overrides["GET", "/bank/transactions"] = httpx.Response(503)
     assert (await demo.call(headers, "get_transactions"))["result"]["isError"]
