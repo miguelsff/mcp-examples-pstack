@@ -29,3 +29,33 @@ async def assert_call_blocked(session, name, arguments, forwarded):
     denied = await session.call(name, arguments)
     assert denied["error"]["code"] == -32003
     assert forwarded == before
+
+
+async def assert_inaccessible(gateway, client, case):
+    assert await client.tools() == []
+    await assert_call_blocked(client, case.name, case.arguments, gateway.forwarded)
+
+
+async def assert_calculation_access(gateway, case):
+    authorized = await gateway.connect(case.permissions["authorized"])
+    denied = await gateway.connect(case.permissions["denied"])
+    operation, = await authorized.tools()
+    assert_public_contract(operation, case)
+    answer = await authorized.call(case.name, case.arguments)
+    assert not answer["result"]["isError"]
+    assert answer["result"]["structuredContent"] == case.expected
+    await assert_inaccessible(gateway, denied, case)
+    return authorized
+
+
+async def assert_publication_cycle(gateway, client, name, arguments, expected):
+    original = gateway.publication.read_text(encoding="utf-8")
+    gateway.publication.write_text(f"tools:\n  {name}: {{published: false}}\n", encoding="utf-8")
+    assert await client.tools() == []
+    await assert_call_blocked(client, name, arguments, gateway.forwarded)
+
+    gateway.publication.write_text(original, encoding="utf-8")
+    assert [tool["name"] for tool in await client.tools()] == [name]
+    resumed = await client.call(name, arguments)
+    assert not resumed["result"]["isError"]
+    assert resumed["result"]["structuredContent"] == expected

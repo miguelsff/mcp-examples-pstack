@@ -1,19 +1,12 @@
 import pytest
 import yaml
 
-from checks import assert_call_blocked, assert_public_contract
+from checks import assert_calculation_access, assert_call_blocked, assert_inaccessible, assert_public_contract
 
 
 @pytest.mark.asyncio
 async def test_published_calculation_requires_permission(gateway, case):
-    authorized = await gateway.connect(case.permissions["authorized"])
-    denied = await gateway.connect(case.permissions["denied"])
-    operation, = await authorized.tools()
-    assert_public_contract(operation, case)
-    answer = await authorized.call(case.name, case.arguments)
-    assert not answer["result"]["isError"]
-    assert answer["result"]["structuredContent"] == case.expected
-    await assert_inaccessible(gateway, denied, case)
+    await assert_calculation_access(gateway, case)
 
 
 @pytest.mark.asyncio
@@ -36,11 +29,6 @@ async def test_gateway_rejects_missing_credentials_before_forwarding(gateway, ca
         assert response.status_code == 401
         assert response.json() == {"code": "invalid_credentials"}
     assert gateway.forwarded == before
-
-
-async def assert_inaccessible(gateway, client, case):
-    assert await client.tools() == []
-    await assert_call_blocked(client, case.name, case.arguments, gateway.forwarded)
 
 
 MISSING_RULE = [None, "{}", "tools: {}", "tools: {TOOL: {}}"]
