@@ -1,7 +1,6 @@
-from typing import Literal
-
 from pydantic.experimental.missing_sentinel import MISSING
 
+from mcp_server.shared.llm.client import Source
 from mcp_server.shared.models.transaction import Model, Text, TransactionPair
 
 
@@ -12,4 +11,4 @@ class Case(Model):
 
 class Summary(Model):
     summary: Text
-    source: Literal["mock", "ollama", "foundry", "template"]
+    source: Source

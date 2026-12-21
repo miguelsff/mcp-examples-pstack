@@ -28,7 +28,7 @@ Para repetir la [prueba del paquete](../tests/fraud/test_server_package.py) desd
 uv run --offline --no-sync --project mcp-server python -m pytest -q -c mcp-server/pyproject.toml tests/fraud/test_server_package.py
 ```
 
-La prueba construye una wheel e instala sus dependencias de ejecución en un entorno vacío fuera del repositorio. El cliente de prueba, el Gateway, CAS y el banco corren aparte con claves temporales y puertos locales. El proceso instalado no recibe `PYTHONPATH` ni credenciales de nube. Una llamada sin credenciales devuelve HTTP 401. Por el Gateway, `get_transactions` devuelve dos movimientos. La prueba cambia los productos autorizados en el simulador y reinicia solo el Server en otro directorio vacío. Una nueva conexión MCP con la misma identidad devuelve los cuatro movimientos de la nueva asignación.
+La prueba construye una wheel e instala sus dependencias de ejecución en un entorno vacío fuera del repositorio. El cliente de prueba, el Gateway y los simuladores corren aparte con claves temporales y puertos locales. El proceso instalado no recibe `PYTHONPATH` ni credenciales de nube. Una llamada sin credenciales devuelve HTTP 401. Por el Gateway, `get_transactions` devuelve dos movimientos y `summarize_case` consulta Foundry simulado por HTTP. La prueba cambia los productos autorizados en el simulador y reinicia solo el Server en otro directorio vacío. Una nueva conexión MCP con la misma identidad devuelve los cuatro movimientos de la nueva asignación.
 
 ### Preparar la entrega manual en PowerShell
 
@@ -54,7 +54,7 @@ uv pip install --offline --python $python (Get-Item *.whl).FullName
 uv pip check --offline --python $python
 ```
 
-Prepara las [credenciales del Server](#iniciar-el-servidor) por separado en el proceso. Usa una ruta absoluta para la clave pública. Configura CAS y las API en `settings/application-local.yaml` o mediante `SERVER_SECURITY__CAS_URL` y `SERVER_CLIENTS__BANK_URL`, `SERVER_CLIENTS__PAYMENT_URL` y `SERVER_CLIENTS__NOTIFICATION_URL`. En este perfil todos los destinos deben ser de loopback. Conserva el proveedor local Ollama del YAML: la consulta no lo invoca. El proveedor `mock` en memoria solo existe en el entorno de desarrollo.
+Prepara las [credenciales del Server](#iniciar-el-servidor) por separado en el proceso. Usa una ruta absoluta para la clave pública. Configura CAS y las API en `settings/application-local.yaml` o mediante `SERVER_SECURITY__CAS_URL`, `SERVER_CLIENTS__BANK_URL`, `SERVER_CLIENTS__PAYMENT_URL`, `SERVER_CLIENTS__NOTIFICATION_URL` y `SERVER_LLM__MOCK_URL`. En este perfil todos los destinos deben ser de loopback. La wheel incluye el cliente HTTP del modelo, no el simulador ni sus datos.
 
 ```powershell
 $env:SERVER_CONFIG_DIR = (Resolve-Path settings).Path
@@ -96,7 +96,9 @@ uv run --offline --frozen python -m mcp_server.server
 
 Conecta el cliente al Gateway en `http://127.0.0.1:8100/tools`. El Server exige la credencial del Gateway, el JWT canjeado del cliente y la atención asignada en cada solicitud. La sesión MCP queda vinculada al cliente, la sesión de CAS y la atención. El canje en CAS entrega un token distinto para cada API y permiso.
 
-El perfil `test` usa `mock`. En `local`, quita `SERVER_LLM__PROVIDER` para usar Ollama. El proveedor elige entre redacciones verificadas. Si no responde o altera los hechos, el resumen usa `source=template`. El adaptador de Foundry admite una función externa y queda desconectado en esta demo.
+Los perfiles `local` y `test` usan `mock` de forma predeterminada. `llm.mock_url` apunta al mismo servicio que usa el Host (`http://127.0.0.1:8300/foundry`). Para probar Ollama en `local` hay que seleccionarlo explícitamente. La conexión con Foundry real no participa en la demo.
+
+El Server valida los cargos con el banco y contrasta la referencia, si existe, con el procesador. El modelo elige entre redacciones compatibles con esa evidencia. El Server completa el importe después de validar la selección. Si el modelo altera los hechos, falla o supera `llm.timeout_seconds`, la herramienta responde con `isError: true` sin texto de sustitución ni reintentos.
 
 ## Efectos de las herramientas
 

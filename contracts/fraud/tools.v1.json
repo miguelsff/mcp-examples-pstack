@@ -348,8 +348,7 @@
             "enum": [
               "mock",
               "ollama",
-              "foundry",
-              "template"
+              "foundry"
             ]
           }
         },

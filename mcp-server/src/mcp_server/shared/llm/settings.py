@@ -17,6 +17,7 @@ class FoundrySettings(_Section):
 
 class LlmSettings(_Section):
     provider: Literal["mock", "ollama", "foundry"]
+    mock_url: Endpoint | None = None
     temperature: Annotated[float, Field(ge=0, allow_inf_nan=False), BeforeValidator(_reject_boolean)]
     timeout_seconds: Seconds
     ollama: OllamaSettings | None = None

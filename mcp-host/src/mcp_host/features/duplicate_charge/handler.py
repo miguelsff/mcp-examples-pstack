@@ -71,7 +71,9 @@ class CaseBook:
             can_register = tools.allows("create_claim")
         if isinstance(review, PendingSelection):
             case = Case(conversation_id, "needs_amount", pending=review)
-        elif isinstance(review, Review) and not can_register:
+        elif isinstance(review, Review) and (
+            not can_register or (not self.identity.advisor and review.evidence.verdict != "confirmed")
+        ):
             case = Case(conversation_id, "summarized", review)
         elif isinstance(review, Review):
             case = Case(

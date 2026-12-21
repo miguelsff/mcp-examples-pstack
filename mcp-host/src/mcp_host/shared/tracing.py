@@ -33,6 +33,8 @@ _OPERATIONS = {
     "Gateway": {"authorize", "tools/list", "forward"},
     "OPA": {"list", "call"},
     "CAS": {"introspect", "context", "exchange"},
+    "Foundry": {"summary"},
+    "Ollama": {"summary"},
     "Server": {"tools/list", "validate", "ownership", "execute"},
     "API": {"bank:read", "bank:claims:create", "bank:claims:read", "bank:reverse",
             "payments:verify", "messages:send", "messages:read"},

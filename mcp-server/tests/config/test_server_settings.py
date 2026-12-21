@@ -54,8 +54,9 @@ def test_default_profile_uses_own_yaml_and_ignores_dotenv(monkeypatch, tmp_path)
     assert settings.http.path == "/mcp"
     assert settings.clients.timeout_seconds == 5.0
     assert settings.fraud.duplicate_window_seconds == 60
-    assert settings.llm.provider == "ollama"
-    assert settings.llm.ollama.model == "llama3.2"
+    assert settings.llm.provider == "mock"
+    assert settings.llm.mock_url == HttpUrl("http://127.0.0.1:8300/foundry")
+    assert settings.llm.ollama is not None and settings.llm.ollama.model == "llama3.2"
 
 
 def test_test_profile_is_isolated(monkeypatch):
@@ -66,6 +67,7 @@ def test_test_profile_is_isolated(monkeypatch):
     assert settings.http.host == "127.0.0.1"
     assert settings.security.cas_url.host == "127.0.0.1"
     assert settings.llm.provider == "mock"
+    assert settings.llm.mock_url == HttpUrl("http://127.0.0.1:8300/foundry")
     assert settings.llm.temperature == 0.0
     assert settings.llm.ollama is None
 
@@ -172,7 +174,7 @@ def test_complete_prod_uses_authorized_configured_endpoints(prod_env):
     assert settings.http.host == "0.0.0.0"
     assert str(settings.clients.bank_url) == "https://fraud.example.test/bank"
     assert settings.llm.provider == "foundry"
-    assert settings.llm.foundry.deployment == "sample-deployment"
+    assert settings.llm.foundry is not None and settings.llm.foundry.deployment == "sample-deployment"
     assert settings.llm.ollama is None
 
 

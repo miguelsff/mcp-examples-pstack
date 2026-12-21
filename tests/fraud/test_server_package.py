@@ -63,9 +63,10 @@ def installed(wheel):
 def test_only_server_code_and_runtime_dependencies_are_delivered(wheel, installed):
     forbidden = {
         "mcp_host", "mcp_gateway", "mocks", "tests", "inspector", "scripts",
-        "calculation.py", "operations.py", "mock_client.py",
+        "calculation.py", "operations.py", "foundry.py", "mock_foundry.py",
     }
     with ZipFile(wheel) as archive:
+        assert "mcp_server/shared/llm/providers/mock_client.py" in archive.namelist()
         for member in archive.infolist():
             if member.is_dir():
                 continue
@@ -93,7 +94,7 @@ def server_environment(config, port):
     env = {key: os.environ[key] for key in (
         "FRAUD_PUBLIC_KEY_FILE", "FRAUD_GATEWAY_SERVER_TOKEN", "FRAUD_SERVER_MOCKS_TOKEN",
         "FRAUD_MCP_AUDIENCE", "SERVER_SECURITY__CAS_URL", "SERVER_CLIENTS__BANK_URL",
-        "SERVER_CLIENTS__PAYMENT_URL", "SYSTEMROOT", "TEMP", "TMP",
+        "SERVER_CLIENTS__PAYMENT_URL", "SERVER_LLM__MOCK_URL", "SYSTEMROOT", "TEMP", "TMP",
     ) if key in os.environ}
     env.update(APP_PROFILE="local", SERVER_CONFIG_DIR=str(config), SERVER_HTTP__PORT=str(port),
                FASTMCP_CHECK_FOR_UPDATES="off", OTEL_SDK_DISABLED="true")
@@ -133,13 +134,13 @@ async def transactions(services, actor):
 
 
 @pytest.mark.asyncio
-async def test_unavailable_demo_provider_is_reported_at_startup(installed, tmp_path, monkeypatch):
+async def test_nonlocal_simulator_is_rejected_at_startup(installed, tmp_path, monkeypatch):
     async with customer_services(tmp_path, monkeypatch) as (_, reservation):
         env = server_environment(installed.config, reservation.getsockname()[1])
-        env["SERVER_LLM__PROVIDER"] = "mock"
+        env["SERVER_LLM__MOCK_URL"] = "https://unlisted.example.test/foundry"
         result = subprocess.run(installed.command, cwd=tmp_path, env=env, capture_output=True, timeout=30)
         assert result.returncode != 0
-        assert b"summarize_case: llm.provider=mock" in result.stderr
+        assert b"llm.mock_url must use loopback" in result.stderr
         assert b"ModuleNotFoundError" not in result.stderr
 
 
@@ -159,6 +160,13 @@ async def test_authorized_transactions_across_a_restart(installed, tmp_path, mon
             assert denied.json() == {"code": "invalid_credentials"}
             assert not services.bank_reads
             assert await transactions(services, actor) == ["MOV-1002", "MOV-1007"]
+            async with services.host.connect(actor) as tools:
+                result = await tools.call("summarize_case", {
+                    "pair": {"original_id": "MOV-1002", "disputed_id": "MOV-1007"},
+                    "verification_id": "VER-0001",
+                })
+            assert result["source"] == "mock" and "una sola compra" in result["summary"].lower()
+            assert len(services.summary_requests) == 1
 
         services.products["CUS-0001"] = {"CARD-0002"}
         services.products["CUS-0002"].clear()
@@ -166,4 +174,6 @@ async def test_authorized_transactions_across_a_restart(installed, tmp_path, mon
             assert await transactions(services, actor) == [
                 "MOV-2001", "MOV-2002", "MOV-2003", "MOV-2004",
             ]
-        assert len(services.bank_reads) == 2
+        assert [tool for _, tool, _ in services.bank_reads] == [
+            "get_transactions", "summarize_case", "get_transactions",
+        ]

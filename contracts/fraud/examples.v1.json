@@ -280,7 +280,7 @@
           "verification_id": "VER-0001"
         },
         "output": {
-          "summary": "El procesador confirmó dos cargos de S/ 899.00 para una sola compra. El segundo cargo requiere revisión del asesor.",
+          "summary": "El procesador confirmó dos cargos de S/ 899.00 para una sola compra.",
           "source": "mock"
         }
       }
@@ -294,7 +294,7 @@
             "disputed_id": "MOV-1007"
           },
           "verification_id": "VER-0001",
-          "summary": "El procesador confirmó dos cargos de S/ 899.00 para una sola compra. El segundo cargo requiere revisión del asesor."
+          "summary": "El procesador confirmó dos cargos de S/ 899.00 para una sola compra."
         },
         "output": {
           "claim_id": "REC-0001",

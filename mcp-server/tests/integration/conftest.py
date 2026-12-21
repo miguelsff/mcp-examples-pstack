@@ -88,7 +88,7 @@ class Demo:
         path = request.url.path
         body = json.loads(request.content) if request.content else {}
         self.requests.append((request.method, path, body, dict(request.url.params)))
-        if path == "/api/chat":
+        if path in ("/api/chat", "/foundry/summary"):
             assert "authorization" not in request.headers
             assert "x-service-authorization" not in request.headers
         else:
@@ -100,7 +100,9 @@ class Demo:
             if isinstance(custom, Exception):
                 raise custom
             return custom
-        if path == "/cas/introspect":
+        if path == "/foundry/summary":
+            data = {"summary": body["choices"][0]}
+        elif path == "/cas/introspect":
             assert ("pair" in body) == ("x-consent-ref" in request.headers)
             data = {"active": True, "sub": "A01", "sid": "S1", "attention_id": "ATT-01"}
         elif path == "/cas/context":
@@ -139,10 +141,13 @@ async def demo(monkeypatch, tmp_path, keys, request):
     key_path.write_bytes(keys.public_key().public_bytes(
         serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo,
     ))
-    monkeypatch.setenv("APP_PROFILE", getattr(request, "param", "test"))
+    ollama = getattr(request, "param", None) == "ollama"
+    monkeypatch.setenv("APP_PROFILE", "local" if ollama else "test")
     for key in tuple(os.environ):
         if key.startswith("SERVER_"):
             monkeypatch.delenv(key)
+    if ollama:
+        monkeypatch.setenv("SERVER_LLM__PROVIDER", "ollama")
     monkeypatch.delenv("FRAUD_MCP_AUDIENCE", raising=False)
     monkeypatch.setenv("FRAUD_PUBLIC_KEY_FILE", str(key_path))
     monkeypatch.setenv("FRAUD_GATEWAY_SERVER_TOKEN", demo.gateway)

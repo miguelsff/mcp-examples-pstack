@@ -16,9 +16,6 @@ dependencies = [
 requires = ["uv_build==0.11.29"]
 build-backend = "uv_build"
 
-[tool.uv.build-backend]
-source-exclude = ["src/mcp_server/shared/llm/providers/mock_client.py"]
-
 [dependency-groups]
 dev = [
     "fastapi==0.162.0",

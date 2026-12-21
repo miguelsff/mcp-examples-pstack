@@ -71,7 +71,11 @@ class Verification(StrictModel):
 
 class Summary(StrictModel):
     summary: Text
-    source: Literal["mock", "ollama", "foundry", "template"]
+    source: Literal["mock", "ollama", "foundry"]
+
+    def message(self) -> str:
+        origin = {"mock": "Foundry simulado", "ollama": "Ollama", "foundry": "Foundry"}[self.source]
+        return f"{self.summary} Origen del resumen: {origin}."
 
 
 class Claim(StrictModel):

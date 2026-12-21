@@ -64,6 +64,7 @@ class Customers:
         self.calls = []
         self.payment_pairs = []
         self.foundry_requests = []
+        self.summary_requests = []
         self.overrides = {}
         self.delay = {}
         self.products = {"CUS-0001": {"CARD-0001"}, "CUS-0002": {"CARD-0002"}}
@@ -82,6 +83,10 @@ class Customers:
             self.payment_pairs.append((await request.json())["pair"])
         if path == "/foundry/scenarios":
             self.foundry_requests.append((request.method, request.url.query, len(await request.body())))
+        if path == "/foundry/summary":
+            self.summary_requests.append(await request.json())
+            assert request.method == "POST" and not request.url.query
+        if path.startswith("/foundry/"):
             assert not {"authorization", "cookie", "x-service-authorization"} & set(request.headers)
         if path in ("/cas/exchange/mcp", "/cas/context", "/cas/exchange", "/bank/transactions", "/payments/verify"):
             token = request.headers["authorization"].removeprefix("Bearer ")
@@ -91,7 +96,8 @@ class Customers:
                 self.bank_reads.append((request.method, claims["tool"], dict(request.query_params)))
                 assert 0 < claims["exp"] - claims["iat"] <= 30
         if path in self.overrides:
-            return self.overrides[path]
+            response = self.overrides[path]
+            return response.pop(0) if isinstance(response, list) else response
         if path in self.delay:
             await asyncio.sleep(self.delay[path])
         return await call_next(request)
@@ -126,6 +132,7 @@ async def customer_services(tmp_path, monkeypatch, bank_entries=None, overrides=
             "FRAUD_MOCKS_PORT": str(backend.getsockname()[1]),
             "SERVER_SECURITY__CAS_URL": mocks + "/cas", "SERVER_CLIENTS__BANK_URL": mocks + "/bank",
             "SERVER_CLIENTS__PAYMENT_URL": mocks + "/payments",
+            "SERVER_LLM__MOCK_URL": mocks + "/foundry",
             "GATEWAY_SECURITY__CAS_URL": mocks + "/cas", "GATEWAY_SECURITY__OPA_URL": mocks + "/opa",
             "GATEWAY_PROXY__SERVER_URL": url,
         }.items():

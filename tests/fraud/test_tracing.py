@@ -65,6 +65,7 @@ async def test_each_authorized_read_has_an_observed_service_call(chat, customers
                for _, _, duration, result in route)
     operations = [(component, op) for component, op, *_ in route]
     assert operations.count(("Foundry", "scenarios")) == len(customers.foundry_requests) == 1
+    assert operations.count(("Foundry", "summary")) == len(customers.summary_requests) == 1
     assert operations.count(("Payments", "verify")) == len(customers.payment_pairs) > 0
     assert ("Gateway", "tools/list") in operations
     assert ("Server", "tools/list") in operations
