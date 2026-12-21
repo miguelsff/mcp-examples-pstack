@@ -5,6 +5,7 @@ const actions = {
   exchange: "Canje", context: "Contexto", read: "Consulta", verify: "Verificación",
   list: "Visibilidad", call: "Permiso de llamada", consents: "Registrar consentimiento",
   scenarios: "Escenarios", summary: "Resumen", catalog: "Catálogo de la sesión", validate: "Validación",
+  proposal: "Propuesta de lectura",
   proposal_stale: "Propuesta vencida o no vigente", forward: "Reenvío al servidor",
 };
 

@@ -5,7 +5,7 @@ import os
 import subprocess
 import sys
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
 from shutil import copyfile
 from zipfile import ZipFile
@@ -13,7 +13,8 @@ from zipfile import ZipFile
 import httpx
 import pytest
 
-from customer_stack import ROOT, customer_services
+from customer_stack import ROOT, chat_session, customer_services
+from foundry_destination import configure, destination as destination
 from isolated_stack import _stop
 
 SERVER = ROOT / "mcp-server"
@@ -195,3 +196,51 @@ async def test_authorized_transactions_across_a_restart(installed, tmp_path, mon
         assert [tool for _, tool, _ in services.bank_reads] == [
             "get_transactions", "summarize_case", "get_transactions",
         ]
+
+
+@pytest.mark.asyncio
+async def test_same_installation_changes_one_model_yaml_at_a_time(
+    installed, tmp_path, monkeypatch, destination,
+):
+    endpoint, requests, _ = destination
+    server = replace(installed, config=tmp_path / "server")
+    host = tmp_path / "host"
+    async with customer_services(tmp_path, monkeypatch) as (services, reservation):
+        monkeypatch.setenv("APP_PROFILE", "local")
+        port = reservation.getsockname()[1]
+        reservation.close()
+        configure(server.config, "server", None)
+        configure(host, "host", None)
+
+        async def review(*, accept):
+            async with chat_session(services, monkeypatch, host) as chat, chat() as client:
+                reply = await client.post("/api/chat/messages", json={"text": "Me cobraron dos veces"})
+                assert reply.status_code == 200
+                proposal = reply.json()
+                assert "una sola compra" in proposal["message"].lower() and "899.00" in proposal["message"]
+                assert "create_claim" not in services.calls
+                result = await client.post("/api/chat/consent", json={
+                    "conversation_id": proposal["conversation_id"],
+                    "proposal_id": proposal["proposal_id"], "accepted": accept,
+                })
+                assert result.status_code == 200
+                if accept:
+                    assert result.json()["result"]["claim_id"]
+                else:
+                    assert "result" not in result.json()
+
+        async with start_server(server, tmp_path / "first", port):
+            await review(accept=False)
+            assert len(services.foundry_requests) == len(services.summary_requests) == 1
+            assert not requests
+            configure(host, "host", endpoint)
+            await review(accept=False)
+            assert [body["model"] for body in requests] == ["host-deployment"] * 4
+            assert len(services.foundry_requests) == 1 and len(services.summary_requests) == 2
+
+        configure(server.config, "server", endpoint)
+        async with start_server(server, tmp_path / "second", port):
+            await review(accept=True)
+        assert [body["model"] for body in requests] == ["host-deployment"] * 8 + ["server-deployment"]
+        assert len(services.foundry_requests) == 1 and len(services.summary_requests) == 2
+        assert services.calls.count("create_claim") == 1

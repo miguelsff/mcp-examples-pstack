@@ -1,6 +1,6 @@
 from typing import Annotated, Literal
 
-from pydantic import BeforeValidator, Field
+from pydantic import AfterValidator, BeforeValidator, Field, HttpUrl
 
 from mcp_server.settings import Endpoint, NonBlank, Seconds, _reject_boolean, _Section
 
@@ -10,8 +10,14 @@ class OllamaSettings(_Section):
     model: NonBlank
 
 
+def _foundry_resource(url: HttpUrl) -> HttpUrl:
+    if url.path not in ("/", "/openai/v1", "/openai/v1/"):
+        raise ValueError("Expected the Azure resource URL or its /openai/v1/ base")
+    return HttpUrl(str(url).rstrip("/").removesuffix("/openai/v1"))
+
+
 class FoundrySettings(_Section):
-    endpoint: Endpoint
+    endpoint: Annotated[Endpoint, AfterValidator(_foundry_resource)]
     deployment: NonBlank
 
 

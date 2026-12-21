@@ -2,6 +2,7 @@
 import json
 import logging
 from collections import deque
+from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from time import perf_counter
@@ -61,6 +62,18 @@ async def trace_chat(request: Request, call_next):
         return response
     finally:
         _current.reset(token)
+
+
+@contextmanager
+def foundry_proposal():
+    start = perf_counter()
+    result = "error"
+    try:
+        yield
+        result = "ok"
+    finally:
+        if trace := _current.get():
+            trace.record("Foundry", "proposal", round((perf_counter() - start) * 1000, 2), result)
 
 
 def host_failure(error: Failure):

@@ -21,7 +21,11 @@ __all__ = ["Settings", "build_catalog", "load_credentials"]
 
 def build_catalog(settings: Settings, http: httpx.AsyncClient) -> Catalog:
     prompt = Path(__file__).parent / "features/summarize_case/prompt.md"
-    provider = select_provider(settings.llm, http, prompt.read_text(encoding="utf-8"))
+    text = prompt.read_text(encoding="utf-8")
+    try:
+        provider = select_provider(settings.llm, http, text)
+    except ValueError as exc:
+        raise ValueError(f"summarize_case: {exc}") from None
     tools = [
         get_transactions, detect_duplicates(settings.fraud.duplicate_window_seconds),
         verify_payment, summarize_case,

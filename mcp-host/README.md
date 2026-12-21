@@ -99,7 +99,7 @@ $env:HOST_LLM__PROVIDER = "mock"
 .\.venv\Scripts\python.exe -m mcp_host.main
 ```
 
-La dirección local es `http://127.0.0.1:8000`. Para la demo manual usa también `SERVER_LLM__PROVIDER=mock` en el proceso del Server. Cada aplicación lee su YAML y las variables de su propio proceso. Por ejemplo, `HOST_HTTP__PORT` cambia el puerto. El perfil local permite elegir Ollama si ya está instalado. Foundry queda desconectado.
+La dirección local es `http://127.0.0.1:8000`. Para la demo manual usa también `SERVER_LLM__PROVIDER=mock` en el proceso del Server. Cada aplicación lee su YAML y las variables de su propio proceso. Por ejemplo, `HOST_HTTP__PORT` cambia el puerto. El perfil local permite elegir Ollama si ya está instalado o [probar el protocolo de Foundry en otro destino local](../docs/fraud/Foundry.md). La demo no conecta con Azure.
 
 ## Dónde cambiar el comportamiento
 

@@ -98,6 +98,8 @@ Conecta el cliente al Gateway en `http://127.0.0.1:8100/tools`. El Server exige 
 
 Los perfiles `local` y `test` usan `mock` de forma predeterminada. `llm.mock_url` apunta al mismo servicio que usa el Host (`http://127.0.0.1:8300/foundry`). Para probar Ollama en `local` hay que seleccionarlo explícitamente. La conexión con Foundry real no participa en la demo.
 
+Consulta [cómo cambiar solo el destino del resumen por YAML](../docs/fraud/Foundry.md) para probar la misma instalación con Chat Completions en loopback o preparar el acceso externo autorizado.
+
 El Server valida los cargos con el banco y contrasta la referencia, si existe, con el procesador. El modelo elige entre redacciones compatibles con esa evidencia. El Server completa el importe después de validar la selección. Si el modelo altera los hechos, falla o supera `llm.timeout_seconds`, la herramienta responde con `isError: true` sin texto de sustitución ni reintentos.
 
 ## Efectos de las herramientas
