@@ -33,8 +33,8 @@ El [módulo Python de fraude del Host](../../mcp-host/src/mcp_host/features/dupl
 | Resultado de `detect_duplicates` | Acción del Host |
 | --- | --- |
 | Ninguna coincidencia | Informar al cliente y finalizar la revisión sin llamar a `verify_payment`. |
-| Una coincidencia | Enviar el par de cargos a `verify_payment`. |
-| Varias coincidencias | Pedir al cliente que identifique la compra si sigue habiendo varias posibilidades. Esperar a que se identifique un solo par antes de verificarlo. |
+| Un solo par compatible con la descripción | Enviar ese par de cargos a `verify_payment`. |
+| Varios pares compatibles o una descripción que no coincide | Preguntar por comercio, fecha o importe y esperar. Cada respuesta se contrasta con los candidatos de la misma conversación, sin repetir la consulta ni la detección. |
 
 Por ejemplo, si hay dos posibles compras duplicadas de S/ 35 y S/ 45,50, el Host puede preguntar por el importe. Si el cliente responde «S/ 35», el Host verifica solo los dos cargos de ese importe. Esta respuesta continúa la revisión en curso.
 
