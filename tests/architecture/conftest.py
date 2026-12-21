@@ -25,33 +25,43 @@ class Case:
     name: str
     title: str
     description: str
+    annotations: dict[str, bool]
+    input_types: dict[str, str]
+    output_types: dict[str, str]
     permissions: dict[str, str]
     arguments: dict
     expected: dict
     invalid: dict
-    unregistered: str
+    unregistered: tuple[str, dict]
 
 
 @pytest.fixture(scope="module", params=[
     Case(
         catalog="first", name="add", title="Addition", description="Sum two integers.",
+        annotations={"readOnlyHint": True, "openWorldHint": False},
+        input_types={"left": "integer", "right": "integer"}, output_types={"value": "integer"},
         permissions={
             "authorized": "tools:list math:add",
             "denied": "tools:list math:multiply",
             "both": "tools:list math:add math:multiply",
         },
         arguments={"left": 2, "right": 5}, expected={"value": 7},
-        invalid={"left": "2", "right": 5}, unregistered="multiply",
+        invalid={"left": "2", "right": 5},
+        unregistered=("multiply", {"multiplicand": 3, "multiplier": 4}),
     ),
     Case(
         catalog="second", name="multiply", title="Multiplication", description="Multiply two integers.",
+        annotations={"readOnlyHint": True, "openWorldHint": False, "idempotentHint": True},
+        input_types={"multiplicand": "integer", "multiplier": "integer"},
+        output_types={"product": "integer"},
         permissions={
             "authorized": "tools:list math:multiply",
             "denied": "tools:list math:add",
             "both": "tools:list math:add math:multiply",
         },
-        arguments={"left": 3, "right": 4}, expected={"value": 12},
-        invalid={"left": 3, "right": False}, unregistered="add",
+        arguments={"multiplicand": 3, "multiplier": 4}, expected={"product": 12},
+        invalid={"multiplicand": 3, "multiplier": False},
+        unregistered=("add", {"left": 2, "right": 5}),
     ),
 ], ids=["addition", "multiplication"])
 def case(request):

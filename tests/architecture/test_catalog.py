@@ -18,22 +18,22 @@ def test_authorized_calculation(client, case, server):
     assert server.executions() == [*before, case.name]
 
 
+def assert_required_fields(schema, expected_types):
+    assert schema["type"] == "object"
+    assert sorted(schema["required"]) == sorted(expected_types)
+    assert {field: prop["type"] for field, prop in schema["properties"].items()} == expected_types
+
+
 def test_public_contract(client, case):
     operation, = client.tools()
     assert operation["name"] == case.name
     assert operation["title"] == case.title
     assert operation["description"] == case.description
-    assert operation["annotations"] == {"readOnlyHint": True, "openWorldHint": False}
+    assert operation["annotations"] == case.annotations
     assert "scope" not in operation
-    inputs = operation["inputSchema"]
-    assert inputs["type"] == "object" and inputs["additionalProperties"] is False
-    assert set(inputs["required"]) == {"left", "right"}
-    assert {field: prop["type"] for field, prop in inputs["properties"].items()} == {
-        "left": "integer", "right": "integer",
-    }
-    outputs = operation["outputSchema"]
-    assert outputs["type"] == "object" and outputs["required"] == ["value"]
-    assert outputs["properties"]["value"]["type"] == "integer"
+    assert operation["inputSchema"]["additionalProperties"] is False
+    assert_required_fields(operation["inputSchema"], case.input_types)
+    assert_required_fields(operation["outputSchema"], case.output_types)
 
 
 def test_call_without_credentials_is_rejected(server, case, client):
@@ -70,6 +70,6 @@ def test_invalid_arguments_are_rejected_before_execution(client, case, server):
 def test_available_but_unregistered_operation_is_inaccessible(client, case, server):
     before = server.executions()
     assert [tool["name"] for tool in client.tools()] == [case.name]
-    response = client.call(case.unregistered, case.arguments)
+    response = client.call(*case.unregistered)
     assert response["error"]["code"] == -32003
     assert server.executions() == before
