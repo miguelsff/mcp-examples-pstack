@@ -218,3 +218,6 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Especificación de trabajo local. La versión pública se gestiona en GitHub Issues.
+/docs/privado/PRD-Plantilla-MCP.md

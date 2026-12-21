@@ -1,0 +1,344 @@
+{
+  "attentions": [
+    {
+      "attention_id": "ATT-01",
+      "advisor_id": "A01",
+      "sid": "S-DEMO-01",
+      "customer_id": "CUS-0001",
+      "card_id": "CARD-0001",
+      "card_last4": "4521",
+      "transaction_ids": [
+        "MOV-1002",
+        "MOV-1007"
+      ]
+    },
+    {
+      "attention_id": "ATT-02",
+      "advisor_id": "A02",
+      "sid": "S-DEMO-02",
+      "customer_id": "CUS-0002",
+      "card_id": "CARD-0002",
+      "card_last4": "6184",
+      "transaction_ids": [
+        "MOV-2001",
+        "MOV-2002",
+        "MOV-2003",
+        "MOV-2004"
+      ]
+    }
+  ],
+  "transactions": [
+    {
+      "transaction_id": "MOV-1002",
+      "card_id": "CARD-0001",
+      "merchant_id": "MER-01",
+      "merchant_name": "Electro Perú",
+      "amount": "-899.00",
+      "currency": "PEN",
+      "posted_at": "2025-10-11T18:25:00-05:00",
+      "status": "posted"
+    },
+    {
+      "transaction_id": "MOV-1007",
+      "card_id": "CARD-0001",
+      "merchant_id": "MER-01",
+      "merchant_name": "Electro Perú",
+      "amount": "-899.00",
+      "currency": "PEN",
+      "posted_at": "2025-10-11T18:25:08-05:00",
+      "status": "posted"
+    },
+    {
+      "transaction_id": "MOV-2001",
+      "card_id": "CARD-0002",
+      "merchant_id": "MER-02",
+      "merchant_name": "Comercio Demo",
+      "amount": "-35.00",
+      "currency": "PEN",
+      "posted_at": "2025-10-11T11:30:00-05:00",
+      "status": "posted"
+    },
+    {
+      "transaction_id": "MOV-2002",
+      "card_id": "CARD-0002",
+      "merchant_id": "MER-02",
+      "merchant_name": "Comercio Demo",
+      "amount": "-35.00",
+      "currency": "PEN",
+      "posted_at": "2025-10-11T11:30:12-05:00",
+      "status": "posted"
+    },
+    {
+      "transaction_id": "MOV-2003",
+      "card_id": "CARD-0002",
+      "merchant_id": "MER-02",
+      "merchant_name": "Comercio Demo",
+      "amount": "-45.50",
+      "currency": "PEN",
+      "posted_at": "2025-10-11T12:15:00-05:00",
+      "status": "posted"
+    },
+    {
+      "transaction_id": "MOV-2004",
+      "card_id": "CARD-0002",
+      "merchant_id": "MER-02",
+      "merchant_name": "Comercio Demo",
+      "amount": "-45.50",
+      "currency": "PEN",
+      "posted_at": "2025-10-11T12:15:45-05:00",
+      "status": "posted"
+    }
+  ],
+  "calls": {
+    "get_transactions": [
+      {
+        "attention_id": "ATT-01",
+        "input": {
+          "date_from": "2025-10-11",
+          "date_to": "2025-10-11"
+        },
+        "output": {
+          "transactions": [
+            {
+              "transaction_id": "MOV-1002",
+              "card_id": "CARD-0001",
+              "merchant_id": "MER-01",
+              "merchant_name": "Electro Perú",
+              "amount": "-899.00",
+              "currency": "PEN",
+              "posted_at": "2025-10-11T18:25:00-05:00",
+              "status": "posted"
+            },
+            {
+              "transaction_id": "MOV-1007",
+              "card_id": "CARD-0001",
+              "merchant_id": "MER-01",
+              "merchant_name": "Electro Perú",
+              "amount": "-899.00",
+              "currency": "PEN",
+              "posted_at": "2025-10-11T18:25:08-05:00",
+              "status": "posted"
+            }
+          ]
+        }
+      },
+      {
+        "attention_id": "ATT-02",
+        "input": {},
+        "output": {
+          "transactions": [
+            {
+              "transaction_id": "MOV-2001",
+              "card_id": "CARD-0002",
+              "merchant_id": "MER-02",
+              "merchant_name": "Comercio Demo",
+              "amount": "-35.00",
+              "currency": "PEN",
+              "posted_at": "2025-10-11T11:30:00-05:00",
+              "status": "posted"
+            },
+            {
+              "transaction_id": "MOV-2002",
+              "card_id": "CARD-0002",
+              "merchant_id": "MER-02",
+              "merchant_name": "Comercio Demo",
+              "amount": "-35.00",
+              "currency": "PEN",
+              "posted_at": "2025-10-11T11:30:12-05:00",
+              "status": "posted"
+            },
+            {
+              "transaction_id": "MOV-2003",
+              "card_id": "CARD-0002",
+              "merchant_id": "MER-02",
+              "merchant_name": "Comercio Demo",
+              "amount": "-45.50",
+              "currency": "PEN",
+              "posted_at": "2025-10-11T12:15:00-05:00",
+              "status": "posted"
+            },
+            {
+              "transaction_id": "MOV-2004",
+              "card_id": "CARD-0002",
+              "merchant_id": "MER-02",
+              "merchant_name": "Comercio Demo",
+              "amount": "-45.50",
+              "currency": "PEN",
+              "posted_at": "2025-10-11T12:15:45-05:00",
+              "status": "posted"
+            }
+          ]
+        }
+      }
+    ],
+    "detect_duplicates": [
+      {
+        "attention_id": "ATT-01",
+        "input": {
+          "transactions": [
+            {
+              "transaction_id": "MOV-1002",
+              "card_id": "CARD-0001",
+              "merchant_id": "MER-01",
+              "merchant_name": "Electro Perú",
+              "amount": "-899.00",
+              "currency": "PEN",
+              "posted_at": "2025-10-11T18:25:00-05:00",
+              "status": "posted"
+            },
+            {
+              "transaction_id": "MOV-1007",
+              "card_id": "CARD-0001",
+              "merchant_id": "MER-01",
+              "merchant_name": "Electro Perú",
+              "amount": "-899.00",
+              "currency": "PEN",
+              "posted_at": "2025-10-11T18:25:08-05:00",
+              "status": "posted"
+            }
+          ]
+        },
+        "output": {
+          "candidates": [
+            {
+              "pair": {
+                "original_id": "MOV-1002",
+                "disputed_id": "MOV-1007"
+              },
+              "seconds_apart": 8,
+              "reasons": [
+                "Misma tarjeta, comercio, importe y moneda",
+                "Diferencia de 8 segundos"
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "verify_payment": [
+      {
+        "attention_id": "ATT-01",
+        "input": {
+          "pair": {
+            "original_id": "MOV-1002",
+            "disputed_id": "MOV-1007"
+          }
+        },
+        "output": {
+          "verdict": "confirmed",
+          "verification_id": "VER-0001"
+        }
+      },
+      {
+        "attention_id": "ATT-02",
+        "input": {
+          "pair": {
+            "original_id": "MOV-2001",
+            "disputed_id": "MOV-2002"
+          }
+        },
+        "output": {
+          "verdict": "distinct",
+          "verification_id": "VER-0002"
+        }
+      },
+      {
+        "attention_id": "ATT-02",
+        "input": {
+          "pair": {
+            "original_id": "MOV-2003",
+            "disputed_id": "MOV-2004"
+          }
+        },
+        "output": {
+          "verdict": "inconclusive"
+        }
+      }
+    ],
+    "summarize_case": [
+      {
+        "attention_id": "ATT-01",
+        "input": {
+          "pair": {
+            "original_id": "MOV-1002",
+            "disputed_id": "MOV-1007"
+          },
+          "verification_id": "VER-0001"
+        },
+        "output": {
+          "summary": "El procesador confirmó dos cargos de S/ 899.00 para una sola compra. El segundo cargo requiere revisión del asesor.",
+          "source": "mock"
+        }
+      }
+    ],
+    "create_claim": [
+      {
+        "attention_id": "ATT-01",
+        "input": {
+          "pair": {
+            "original_id": "MOV-1002",
+            "disputed_id": "MOV-1007"
+          },
+          "verification_id": "VER-0001",
+          "summary": "El procesador confirmó dos cargos de S/ 899.00 para una sola compra. El segundo cargo requiere revisión del asesor."
+        },
+        "output": {
+          "claim_id": "REC-0001",
+          "status": "awaiting_confirmation"
+        }
+      },
+      {
+        "attention_id": "ATT-02",
+        "input": {
+          "pair": {
+            "original_id": "MOV-2001",
+            "disputed_id": "MOV-2002"
+          },
+          "verification_id": "VER-0002"
+        },
+        "output": {
+          "claim_id": "REC-0002",
+          "status": "resolved_no_duplicate"
+        }
+      },
+      {
+        "attention_id": "ATT-02",
+        "input": {
+          "pair": {
+            "original_id": "MOV-2003",
+            "disputed_id": "MOV-2004"
+          }
+        },
+        "output": {
+          "claim_id": "REC-0003",
+          "status": "pending_review"
+        }
+      }
+    ],
+    "reverse_transaction": [
+      {
+        "attention_id": "ATT-01",
+        "input": {
+          "claim_id": "REC-0001"
+        },
+        "output": {
+          "reversal_id": "EXT-0001",
+          "amount": "899.00",
+          "currency": "PEN"
+        }
+      }
+    ],
+    "notify_customer": [
+      {
+        "attention_id": "ATT-01",
+        "input": {
+          "claim_id": "REC-0001"
+        },
+        "output": {
+          "notification_id": "NOT-0001",
+          "status": "sent"
+        }
+      }
+    ]
+  }
+}

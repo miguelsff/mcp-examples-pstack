@@ -1,0 +1,36 @@
+[project]
+name = "mcp-host"
+version = "0.1.0"
+description = "Agente de atención y cliente MCP"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "fastapi==0.162.0",
+    "fastmcp==3.4.5",
+    "httpx==0.28.1",
+    "pydantic-settings[yaml]==2.16.3",
+    "pydantic==2.13.4",
+    "pyyaml>=6,<7",
+    "uvicorn==0.54.0",
+]
+
+[dependency-groups]
+dev = [
+    "jsonschema>=4.25,<5",
+    "pytest-asyncio==1.4.1.post1",
+    "pytest==9.2.0",
+]
+foundry = ["azure-identity>=1.25,<2", "openai>=2,<4"]
+
+[tool.pytest.ini_options]
+asyncio_default_fixture_loop_scope = "function"
+pythonpath = ["src"]
+testpaths = ["tests"]
+
+[tool.uv]
+environments = ["sys_platform == 'win32'"]
+
+[[tool.uv.dependency-metadata]]
+name = "caio"
+version = "0.9.25"
+requires-python = ">=3.10"
+requires-dist = ['aiomisc-pytest; extra == "develop"', 'coveralls; extra == "develop"', 'pylama[toml]; extra == "develop"', 'pytest; extra == "develop"', 'pytest-cov; extra == "develop"', 'setuptools; extra == "develop"']

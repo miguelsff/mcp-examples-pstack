@@ -1,0 +1,38 @@
+from dataclasses import dataclass
+
+import httpx
+from pydantic import BaseModel
+
+from mcp_server.shared.security.cas import CAS
+from mcp_server.shared.security.identity import Failure
+
+
+@dataclass(frozen=True)
+class API:
+    cas: CAS
+    tool: str
+    url: str
+
+    async def request[T: BaseModel](
+        self, method: str, path: str, scope: str, result: type[T],
+        *, resource: dict, body: dict | None = None, params: dict | None = None,
+    ) -> T:
+        token = await self.cas.exchange(self.tool, self.url, scope, **resource)
+        try:
+            response = await self.cas.http.request(
+                method, self.url + path, params=params, json=body,
+                headers={
+                    "Authorization": f"Bearer {token}",
+                    "X-Service-Authorization": self.cas.service,
+                },
+            )
+            if response.status_code in (401, 403, 404, 409, 422):
+                code = response.json().get("code")
+                if code in ("invalid_credentials", "forbidden", "not_found", "invalid_input",
+                            "claim_not_reversible", "consent_required"):
+                    raise Failure(code)
+                raise Failure("forbidden")
+            response.raise_for_status()
+            return result.model_validate_json(response.content)
+        except (httpx.HTTPError, ValueError, AttributeError):
+            raise Failure("upstream_unavailable") from None

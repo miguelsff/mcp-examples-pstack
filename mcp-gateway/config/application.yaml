@@ -1,0 +1,9 @@
+http:
+  port: 8100
+  path: /tools
+proxy:
+  timeout_seconds: 12
+limits:
+  max_body_bytes: 262144
+logging:
+  level: INFO

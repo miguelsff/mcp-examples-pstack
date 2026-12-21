@@ -1,0 +1,12 @@
+http:
+  port: 8200
+  path: /mcp
+fraud:
+  duplicate_window_seconds: 60
+clients:
+  timeout_seconds: 5
+llm:
+  temperature: 0.2
+  timeout_seconds: 5
+logging:
+  level: INFO

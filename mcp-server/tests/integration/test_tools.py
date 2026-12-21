@@ -1,0 +1,133 @@
+import httpx
+import pytest
+
+pytestmark = pytest.mark.anyio
+
+
+async def test_contract_and_calls(demo):
+    for confirmation in (False, True):
+        headers = await demo.connect(confirmation=confirmation)
+        catalog = (await demo.rpc("tools/list", headers)).json()["result"]["tools"]
+        expected = {name for name in demo.tools if (name == "reverse_transaction") == confirmation}
+        assert {entry["name"] for entry in catalog} == expected
+        for entry in catalog:
+            name = entry["name"]
+            spec = demo.tools[name]
+            assert {key: entry[key] for key in spec} == spec
+            proof = {"X-Consent-Ref": "consent"} if name == "create_claim" else {}
+            result = (await demo.call(headers | proof, name))["result"]
+            assert not result["isError"], result
+            assert result["structuredContent"] == demo.outputs[name]
+        assert (await demo.client.delete("/mcp", headers=headers)).is_success
+
+
+async def test_forbidden_and_bad_input(demo):
+    headers = await demo.connect()
+    assert (await demo.call(headers, "reverse_transaction"))["error"]["code"] == -32003
+    assert (await demo.call(headers, "create_claim"))["result"]["isError"]
+    for name, args in [
+        ("get_transactions", {"date_to": "2026-01-01", "date_from": "2026-01-02"}),
+        ("get_transactions", {"date_from": None}),
+        ("verify_payment", {"pair": {"original_id": "1", "disputed_id": "1"}}),
+        ("notify_customer", {"claim_id": "REC-0001", "recipient": "123"}),
+    ]:
+        assert (await demo.call(headers, name, args))["error"]["code"] == -32602
+    private = await demo.connect(confirmation=True)
+    assert (await demo.call(private, "reverse_transaction", {"claim_id": "X"}))["error"]["code"] == -32003
+    assert (await demo.call(private, "get_transactions"))["error"]["code"] == -32003
+    assert (await demo.call(private, "reverse_transaction", {
+        "claim_id": "REC-0001", "approved": True,
+    }))["error"]["code"] == -32602
+    assert not any(path == "/cas/exchange" for _, path, *_ in demo.requests)
+
+
+async def test_read_failure(demo):
+    headers = await demo.connect()
+    demo.overrides["GET", "/bank/transactions"] = httpx.Response(503)
+    assert (await demo.call(headers, "get_transactions"))["result"]["isError"]
+    demo.overrides["POST", "/payments/verify"] = httpx.ReadTimeout("payments")
+    result = (await demo.call(headers, "verify_payment"))["result"]
+    assert result["structuredContent"] == {"verdict": "inconclusive"}
+
+
+@pytest.mark.parametrize("name,path", [
+    ("reverse_transaction", "/bank/claims/REC-0001/reversal"),
+    ("notify_customer", "/messages/notifications"),
+])
+@pytest.mark.parametrize("known", [True, False])
+async def test_reconcile_without_resending(demo, name, path, known):
+    headers = await demo.connect(confirmation=name == "reverse_transaction")
+    demo.overrides["POST", path] = httpx.ReadTimeout("lost response")
+    if not known:
+        demo.overrides["GET", path] = httpx.Response(404, json={"code": "not_found"})
+    result = (await demo.call(headers, name))["result"]
+    if known:
+        assert result["structuredContent"] == demo.outputs[name]
+    else:
+        assert result["isError"] and result["content"][0]["text"] == "outcome_unknown"
+    requests = [item for item in demo.requests if item[1] == path]
+    assert [req[0] for req in requests] == ["POST", "GET"]
+    if name == "notify_customer":
+        assert requests[0][2]["request_id"] == requests[1][3]["request_id"]
+
+
+@pytest.mark.parametrize("demo", ["local"], indirect=True)
+@pytest.mark.parametrize("response,source", [
+    (httpx.ConnectError("offline"), "template"),
+    (httpx.Response(200, json={"message": {"content": "Se abonó otro monto."}}), "template"),
+    (httpx.Response(200, json={
+        "message": {"content": "Una sola compra generó dos cargos de S/ 899.00. El asesor debe revisar el segundo."}
+    }), "ollama"),
+])
+async def test_local_summary(demo, response, source):
+    demo.overrides["POST", "/api/chat"] = response
+    result = (await demo.call(await demo.connect(), "summarize_case"))["result"]
+    assert result["structuredContent"]["source"] == source
+    prompt = " ".join(item["content"] for item in demo.requests[-1][2]["messages"])
+    assert "MOV-" not in prompt and "CARD-" not in prompt and "VER-" not in prompt
+
+
+async def test_summary_rejects_unverified_data(demo):
+    headers = await demo.connect()
+    inputs = demo.inputs["summarize_case"]
+    for changes in [
+        {"verification_id": "VER-other"},
+        {"pair": {"original_id": "MOV-1002", "disputed_id": "MOV-2002"}},
+    ]:
+        response = await demo.call(headers, "summarize_case", inputs | changes)
+        assert response["error"]["code"] == -32003
+    summary = await demo.call(headers, "summarize_case", {"pair": inputs["pair"]})
+    assert "Falta evidencia" in summary["result"]["structuredContent"]["summary"]
+
+
+async def test_invalid_exchange_cannot_reach_bank(demo):
+    headers = await demo.connect()
+    demo.overrides["POST", "/cas/exchange"] = httpx.Response(
+        200, json={"token_type": "Bearer", "access_token": "delegated", "expires_in": 31},
+    )
+    response = await demo.rpc("tools/call", headers, {"name": "get_transactions"})
+    assert response.status_code == 503
+    assert not any(path.startswith("/bank") for _, path, *_ in demo.requests)
+
+
+async def test_unexpected_bank_fields_never_leave_server(demo, caplog):
+    demo.overrides["GET", "/bank/transactions"] = httpx.Response(
+        200, json={"transactions": [], "internal": "sensitive-detail"},
+    )
+    result = (await demo.call(await demo.connect(), "get_transactions"))["result"]
+    assert result["isError"] and "sensitive-detail" not in str(result) + caplog.text
+
+
+@pytest.mark.parametrize("known", [True, False])
+async def test_reversal_conflict_only_queries_receipt(demo, known):
+    path = "/bank/claims/REC-0001/reversal"
+    demo.overrides["POST", path] = httpx.Response(409, json={"code": "claim_not_reversible"})
+    headers = await demo.connect(confirmation=True)
+    if not known:
+        demo.overrides["GET", path] = httpx.Response(404, json={"code": "not_found"})
+    result = (await demo.call(headers, "reverse_transaction"))["result"]
+    if known:
+        assert result["structuredContent"] == demo.outputs["reverse_transaction"]
+    else:
+        assert result["isError"] and result["content"][0]["text"] == "claim_not_reversible"
+    assert [method for method, url, *_ in demo.requests if url == path] == ["POST", "GET"]

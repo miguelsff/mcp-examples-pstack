@@ -1,6 +1,21 @@
 [project]
 name = "mcp-dev-mocks"
 version = "0.1.0"
-description = "APIs sintéticas de cuentas, tarjetas y Chat Completions"
-requires-python = ">=3.11"
-dependencies = ["fastapi", "uvicorn", "pydantic"]
+description = "Servicios sintéticos de identidad, autorización, pagos, banco y mensajería"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "fastapi==0.162.0",
+    "pydantic==2.13.4",
+    "pyjwt[crypto]==2.15.1",
+    "uvicorn==0.54.0",
+]
+
+[dependency-groups]
+dev = [
+    "httpx==0.28.1",
+    "pytest-asyncio==1.4.1.post1",
+    "pytest==9.2.0",
+]
+
+[tool.pytest.ini_options]
+asyncio_default_fixture_loop_scope = "function"

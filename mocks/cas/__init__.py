@@ -1,0 +1,170 @@
+import os
+from contextlib import contextmanager
+from dataclasses import dataclass, field
+from hmac import compare_digest
+from pathlib import Path
+from secrets import token_urlsafe
+from threading import Lock
+from time import time
+from typing import Literal
+
+import jwt
+from cryptography.hazmat.primitives.asymmetric.rsa import RSAPrivateKey
+from cryptography.hazmat.primitives.serialization import load_pem_private_key
+from pydantic import ValidationError
+
+import opa
+from .models import Assignment, Failure, Input, Login, Pair, Text, require
+
+
+def required(name: str) -> str:
+    value = os.getenv(name)
+    if not value or not value.strip():
+        raise RuntimeError(f"Falta {name}")
+    return value
+
+
+def invalid() -> Failure:
+    return Failure("invalid_credentials", 401)
+
+
+class Token(Input):
+    iss: Text
+    aud: Text
+    iat: int
+    exp: int
+    jti: Text
+    sid: Text
+    role: Literal["advisor"]
+    sub: Text
+    attention_id: Text
+    purpose: Literal["session", "confirmation"]
+    scope: Text
+    tool: Text | None = None
+    pair: Pair | None = None
+    consent_ref: Text | None = None
+    claim_id: Text | None = None
+    approval_ref: Text | None = None
+    transaction_id: Text | None = None
+    amount: Text | None = None
+    currency: Text | None = None
+
+    def binding(self) -> dict:
+        return self.model_dump(include={"claim_id", "transaction_id", "amount", "currency"})
+
+
+@dataclass
+class Approval:
+    binding: dict
+    expires: int
+    used: bool = False
+
+
+@dataclass
+class Session:
+    account: Assignment
+    expires: int
+    consents: dict[str, tuple[Pair, int]] = field(default_factory=dict)
+    approvals: dict[str, Approval] = field(default_factory=dict)
+
+    def check_consent(self, ref: str | None, pair: Pair | None) -> int:
+        consent = self.consents.get(ref) if ref else None
+        if not consent or not pair or consent[0].ids != pair.ids or consent[1] <= time():
+            raise Failure("consent_required")
+        return consent[1]
+
+    def approval(self, token: Token) -> Approval:
+        grant = self.approvals.get(token.approval_ref) if token.approval_ref else None
+        if not grant or grant.expires <= time() or grant.binding != token.binding():
+            raise Failure()
+        return grant
+
+
+class Authority:
+    def __init__(self, account: Assignment, port: int):
+        self.account = account
+        self.origin = f"http://127.0.0.1:{port}"
+        self.issuer = self.origin + "/cas"
+        self.audience = os.getenv("FRAUD_MCP_AUDIENCE", "http://127.0.0.1:8100/tools")
+        self._password = required("FRAUD_ADVISOR_PASSWORD").encode()
+        self._services = {
+            name: required(f"FRAUD_{name.upper()}_MOCKS_TOKEN").encode()
+            for name in ("host", "gateway", "server")
+        }
+        if len(set(self._services.values())) != 3:
+            raise RuntimeError("Cada servicio requiere una credencial distinta")
+        key = load_pem_private_key(Path(required("FRAUD_PRIVATE_KEY_FILE")).read_bytes(), None)
+        if not isinstance(key, RSAPrivateKey) or key.key_size < 2048:
+            raise RuntimeError("Se requiere una clave RSA de al menos 2048 bits")
+        self._key = key
+        self._sessions: dict[str, Session] = {}
+        self._lock = Lock()
+
+    def service(self, credential: str, callers: tuple[str, ...]) -> None:
+        for name, secret in self._services.items():
+            if compare_digest(secret, credential.encode()):
+                require(name in callers)
+                return
+        raise invalid()
+
+    def issue(self, sid: str, scope: str, purpose: str, expires: int, **fields) -> dict:
+        now = int(time())
+        if expires <= now:
+            raise invalid()
+        token = Token(
+            iss=self.issuer, aud=fields.pop("audience", self.audience), iat=now, exp=expires,
+            jti=token_urlsafe(), sid=sid, sub=self.account.advisor, role="advisor",
+            attention_id=self.account.attention, scope=scope, purpose=purpose, **fields,
+        )
+        signed = jwt.encode(token.model_dump(exclude_none=True), self._key, algorithm="RS256")
+        return {"access_token": signed, "token_type": "Bearer", "expires_in": expires - now}
+
+    def login(self, data: Login) -> dict:
+        if data.username != "asesor" or not compare_digest(self._password, data.password.encode()):
+            raise invalid()
+        sid = token_urlsafe()
+        expires = int(time()) + 900
+        response = self.issue(sid, opa.SESSION_SCOPE, "session", expires)
+        with self._lock:
+            now = int(time())
+            self._sessions = {sid: s for sid, s in self._sessions.items() if s.expires > now}
+            self._sessions[sid] = Session(self.account, expires)
+        return {**response, "advisor_id": self.account.advisor, "attention_id": self.account.attention}
+
+    def logout(self, token: Token) -> None:
+        del self._sessions[token.sid]
+
+    @contextmanager
+    def access(self, bearer: str, scope: str | None = None, tool: str | None = None):
+        audience = self.origin + "/" + scope.split(":")[0] if scope else self.audience
+        scheme, _, value = bearer.partition(" ")
+        if scheme.lower() != "bearer" or not value:
+            raise invalid()
+        try:
+            token = Token.model_validate(jwt.decode(
+                value, self._key.public_key(), algorithms=["RS256"], audience=audience,
+                issuer=self.issuer, options={"strict_aud": True, "require": ["exp", "iat"]},
+            ))
+        except (jwt.InvalidTokenError, ValidationError, TypeError, ValueError, OverflowError):
+            raise invalid() from None
+
+        # El cierre de sesión y la escritura bancaria comparten esta sección crítica.
+        with self._lock:
+            session = self._sessions.get(token.sid)
+            if not session or not time() < token.exp <= session.expires:
+                raise invalid()
+            require(session.account == self.account and token.sub == self.account.advisor)
+            require(token.attention_id == self.account.attention)
+            if token.purpose == "confirmation":
+                session.approval(token)
+            if scope:
+                rule = opa.PERMISSIONS.get(token.tool)
+                require(token.scope == scope and (tool is None or token.tool == tool))
+                require(rule is not None and rule.purpose == token.purpose and scope in rule.delegated)
+            else:
+                require(token.tool is None)
+                if token.purpose == "confirmation":
+                    require(token.scope == "transactions:reverse")
+                else:
+                    require(set(token.scope.split()) == set(opa.SESSION_SCOPE.split()))
+            yield token, session

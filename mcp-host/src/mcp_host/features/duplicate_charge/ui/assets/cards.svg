@@ -1,0 +1,146 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 740 608" fill="none">
+  <defs>
+    <linearGradient id="top" x1=".1" y1=".04" x2=".93" y2=".85">
+      <stop stop-color="#94ffef"/><stop offset=".44" stop-color="#2fc7dc"/><stop offset="1" stop-color="#0d74ba"/>
+    </linearGradient>
+    <linearGradient id="front" x1=".06" y1="0" x2=".95" y2="1">
+      <stop stop-color="#73a9ff"/><stop offset=".36" stop-color="#326af8"/><stop offset=".7" stop-color="#1b49de"/><stop offset="1" stop-color="#112798"/>
+    </linearGradient>
+    <linearGradient id="rim">
+      <stop stop-color="#dcfbff"/><stop offset=".42" stop-color="#a3d6ff"/><stop offset="1" stop-color="#4f91ff"/>
+    </linearGradient>
+    <linearGradient id="chip" x2="1" y2="1">
+      <stop stop-color="#f3ffff"/><stop offset=".58" stop-color="#94bffa"/><stop offset="1" stop-color="#e6f7ff"/>
+    </linearGradient>
+    <linearGradient id="coin" x1=".85" y1="1" x2=".22" y2="0">
+      <stop stop-color="#45e1cf"/><stop offset=".64" stop-color="#acfff1"/><stop offset="1" stop-color="#e2fffa"/>
+    </linearGradient>
+    <linearGradient id="badge" x1=".2" y1="0" x2=".9" y2="1">
+      <stop stop-color="#98fff1"/><stop offset=".5" stop-color="#0f9fbc"/><stop offset="1" stop-color="#066296"/>
+    </linearGradient>
+    <filter id="s" x="-60%" y="-60%" width="220%" height="250%" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="25" stdDeviation="21" flood-color="#000943" flood-opacity=".45"/>
+    </filter>
+    <filter id="bs" x="-80%" y="-80%" width="260%" height="290%" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="14" stdDeviation="13" flood-color="#031751" flood-opacity=".5"/>
+    </filter>
+    <clipPath id="shape"><rect width="394" height="245" rx="26"/></clipPath>
+    <path id="stripe" d="M-50 138C109 160 103 317 246 168S354 46 482 163"/>
+    <path id="wave" d="M123 297C196 174 255 282 288 110S391-5 463 62"/>
+    <path id="n" d="M0 31V5a5 5 0 0 1 5-5h3l15 18V5a5 5 0 0 1 5-5h3v26a5 5 0 0 1-5 5h-3L8 13v13a5 5 0 0 1-5 5Z"/>
+    <g id="star" fill="#c2fffb"><path d="M0-13C1-3 3-1 13 0 3 1 1 3 0 13-1 3-3 1-13 0-3-1-1-3 0-13"/></g>
+  </defs>
+  <g stroke="#b1dbff" stroke-opacity=".21">
+    <circle cx="372" cy="316" r="273"/>
+    <circle cx="372" cy="316" r="232" stroke-dasharray="3 8"/>
+    <circle cx="372" cy="316" r="315" stroke-opacity=".08"/>
+    <ellipse cx="361" cy="324" rx="352" ry="131" transform="rotate(-29 361 324)"/>
+  </g>
+  <circle cx="160" cy="144" r="4.5" fill="#a7fff5"/>
+  <circle cx="103" cy="360" r="6" fill="#678ffe"/>
+  <circle cx="638" cy="256" r="6" fill="#a3f8ff"/>
+  <circle cx="314" cy="583" r="4" fill="#658aff"/>
+  <use href="#star" transform="translate(113 239) scale(.9)"/>
+  <use href="#star" transform="translate(546 85) scale(.65)"/>
+  <use href="#star" transform="translate(636 422)"/>
+  <circle cx="568" cy="79" r="2.8" fill="#83a6ff"/>
+  <g transform="translate(133 193) rotate(-16) skewX(3)" filter="url(#s)">
+    <rect y="6" width="394" height="245" rx="26" fill="#147ba5"/>
+    <rect width="394" height="245" rx="26" fill="url(#top)" stroke="#a6fffb" stroke-width="1.6"/>
+    <g clip-path="url(#shape)" stroke="#dbfffa" stroke-opacity=".36">
+      <use href="#stripe" transform="translate(0 0)"/>
+      <use href="#stripe" transform="translate(3 -5)"/>
+      <use href="#stripe" transform="translate(6 -10)"/>
+      <use href="#stripe" transform="translate(9 -15)"/>
+      <use href="#stripe" transform="translate(12 -20)"/>
+      <use href="#stripe" transform="translate(15 -25)"/>
+      <use href="#stripe" transform="translate(18 -30)"/>
+      <use href="#stripe" transform="translate(21 -35)"/>
+      <use href="#stripe" transform="translate(24 -40)"/>
+      <use href="#stripe" transform="translate(27 -45)"/>
+      <use href="#stripe" transform="translate(30 -50)"/>
+      <use href="#stripe" transform="translate(33 -55)"/>
+      <use href="#stripe" transform="translate(36 -60)"/>
+      <use href="#stripe" transform="translate(39 -65)"/>
+      <use href="#stripe" transform="translate(42 -70)"/>
+      <use href="#stripe" transform="translate(45 -75)"/>
+      <use href="#stripe" transform="translate(48 -80)"/>
+      <use href="#stripe" transform="translate(51 -85)"/>
+      <use href="#stripe" transform="translate(54 -90)"/>
+      <use href="#stripe" transform="translate(57 -95)"/>
+      <use href="#stripe" transform="translate(60 -100)"/>
+    </g>
+    <use href="#n" x="31" y="30" fill="#126c98" opacity=".88"/>
+    <g stroke="#ccfffa" stroke-width="3" stroke-linecap="round">
+      <path d="M342 42q4 5 0 11m6-15q7 9 0 19m5-23q10 13 0 27m6-31q13 17 0 35"/>
+    </g>
+  </g>
+  <g transform="translate(207 217) rotate(10) skewX(-2)" filter="url(#s)">
+    <rect y="7" width="394" height="245" rx="26" fill="#081d92" stroke="#477cfa" stroke-width="1.3"/>
+    <rect width="394" height="245" rx="26" fill="url(#front)" stroke="url(#rim)" stroke-width="2"/>
+    <g clip-path="url(#shape)" stroke="#a3cfff" stroke-width="1.25" stroke-opacity=".43">
+      <use href="#wave" transform="translate(-36 -40)"/>
+      <use href="#wave" transform="translate(-32 -37)"/>
+      <use href="#wave" transform="translate(-28 -34)"/>
+      <use href="#wave" transform="translate(-24 -31)"/>
+      <use href="#wave" transform="translate(-20 -28)"/>
+      <use href="#wave" transform="translate(-16 -25)"/>
+      <use href="#wave" transform="translate(-12 -22)"/>
+      <use href="#wave" transform="translate(-8 -19)"/>
+      <use href="#wave" transform="translate(-4 -16)"/>
+      <use href="#wave" transform="translate(0 -13)"/>
+      <use href="#wave" transform="translate(4 -10)"/>
+      <use href="#wave" transform="translate(8 -7)"/>
+      <use href="#wave" transform="translate(12 -4)"/>
+      <use href="#wave" transform="translate(16 -1)"/>
+      <use href="#wave" transform="translate(20 2)"/>
+      <use href="#wave" transform="translate(24 5)"/>
+      <use href="#wave" transform="translate(28 8)"/>
+      <use href="#wave" transform="translate(32 11)"/>
+      <use href="#wave" transform="translate(36 14)"/>
+      <use href="#wave" transform="translate(40 17)"/>
+      <use href="#wave" transform="translate(44 20)"/>
+      <use href="#wave" transform="translate(48 23)"/>
+      <use href="#wave" transform="translate(52 26)"/>
+      <use href="#wave" transform="translate(56 29)"/>
+      <use href="#wave" transform="translate(60 32)"/>
+      <use href="#wave" transform="translate(64 35)"/>
+      <use href="#wave" transform="translate(68 38)"/>
+      <use href="#wave" transform="translate(72 41)"/>
+    </g>
+    <use href="#n" x="32" y="28" fill="#fff"/>
+    <g stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".87">
+      <path d="M342 39q4 5 0 11m6-15q7 9 0 19m5-23q10 13 0 27m6-31q13 17 0 35"/>
+    </g>
+    <g transform="translate(34 92)">
+      <rect width="55" height="42" rx="8" fill="url(#chip)" stroke="#c8ebff"/>
+      <path d="M0 13h15l5 4v9l-5 4H0m55-17H40l-5 4v9l5 4h15M13 0v6l7 5h15l7-5V0m-29 42v-5l7-5h15l7 5v5M20 11v6m15-6v6m-15 9v6m15-6v6" stroke="#6d98dc" stroke-width="1.25"/>
+    </g>
+    <g fill="#f0faff">
+      <circle cx="39" cy="169" r="3.8"/>
+      <circle cx="53" cy="169" r="3.8"/>
+      <circle cx="67" cy="169" r="3.8"/>
+      <circle cx="81" cy="169" r="3.8"/>
+      <circle cx="113" cy="169" r="3.8"/>
+      <circle cx="127" cy="169" r="3.8"/>
+      <circle cx="141" cy="169" r="3.8"/>
+      <circle cx="155" cy="169" r="3.8"/>
+      <circle cx="187" cy="169" r="3.8"/>
+      <circle cx="201" cy="169" r="3.8"/>
+      <circle cx="215" cy="169" r="3.8"/>
+      <circle cx="229" cy="169" r="3.8"/>
+      <circle cx="261" cy="169" r="3.8"/>
+      <circle cx="275" cy="169" r="3.8"/>
+      <circle cx="289" cy="169" r="3.8"/>
+      <circle cx="303" cy="169" r="3.8"/>
+    </g>
+    <rect x="35" y="202" width="84" height="6" rx="3" fill="#a3c6ff" opacity=".82"/>
+    <rect x="126" y="202" width="40" height="6" rx="3" fill="#a3c6ff" opacity=".67"/>
+  </g>
+  <g transform="translate(537 456) rotate(-10)" filter="url(#bs)">
+    <circle cy="6" r="66" fill="url(#badge)"/>
+    <circle r="65" fill="url(#coin)" stroke="#bcfff2" stroke-width="2"/>
+    <circle r="55" stroke="#20acae" stroke-opacity=".45" stroke-width="1.5"/>
+    <path d="m-25 0 16 17 35-35" stroke="#065f86" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

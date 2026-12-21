@@ -1,0 +1,132 @@
+import json
+from contextlib import AsyncExitStack, asynccontextmanager, suppress
+
+import httpx
+from fastmcp import Client
+from fastmcp.client.transports import StreamableHttpTransport
+from mcp.shared.exceptions import McpError
+from mcp.types import CONNECTION_CLOSED
+
+from mcp_host.settings import McpSettings
+from mcp_host.shared.errors import Failure, LostConfirmationReply
+from mcp_host.shared.identity import Identity
+
+
+_ORDINARY = {
+    "get_transactions", "detect_duplicates", "verify_payment", "summarize_case",
+    "create_claim", "notify_customer",
+}
+_WRITES = {"create_claim", "reverse_transaction", "notify_customer"}
+_TOOL_ERRORS = {"consent_required", "claim_not_reversible", "upstream_unavailable", "outcome_unknown"}
+
+
+class _Tools:
+    def __init__(self, names: set[str], consent: str | None):
+        self._stack = AsyncExitStack()
+        self._names = names.copy()
+        self._consent = consent
+        self._denial = None
+
+    async def _before(self, request: httpx.Request):
+        if self._consent and request.method == "POST":
+            rpc = json.loads(await request.aread())
+            if rpc.get("method") == "tools/call" and rpc["params"]["name"] == "create_claim":
+                request.headers["X-Consent-Ref"] = self._consent
+
+    async def _after(self, response: httpx.Response):
+        # The MCP transport may surface an HTTP denial as a closed stream.
+        if response.request.method != "POST":
+            return
+        if response.status_code == 401:
+            self._denial = "invalid_credentials"
+        elif response.status_code == 403:
+            self._denial = "forbidden"
+        elif response.status_code == 503:
+            await response.aread()
+            if response.json() == {"code": "dependency_unavailable"}:
+                self._denial = "dependency_unavailable"
+
+    def http_client(self, **kwargs) -> httpx.AsyncClient:
+        kwargs["follow_redirects"] = False
+        hooks = {"request": [self._before], "response": [self._after]}
+        return httpx.AsyncClient(**kwargs, trust_env=False, event_hooks=hooks)
+
+    async def discover(self, client: Client) -> None:
+        try:
+            self._peer = await self._stack.enter_async_context(client)
+            catalog = await self._peer.list_tools()
+            if len(catalog) == len(self._names) and {t.name for t in catalog} == self._names:
+                return
+        except Exception:
+            raise Failure(self._denial or "upstream_unavailable") from None
+        raise Failure("forbidden")
+
+    async def close(self) -> None:
+        self._names.clear()
+        self._consent = None
+        self._peer = None
+        # A failing session task may raise again on exit. Preserve the call outcome.
+        with suppress(Exception):
+            await self._stack.aclose()
+
+    async def call(self, name: str, arguments: dict) -> dict:
+        if name not in self._names:
+            raise Failure("forbidden")
+        if name == "create_claim" and not self._consent:
+            raise Failure("consent_required")
+        if name == "reverse_transaction":
+            claim = arguments.get("claim_id")
+            if arguments.keys() != {"claim_id"} or not isinstance(claim, str) or not claim.strip():
+                raise Failure("invalid_input")
+        if name in _WRITES:
+            self._names.remove(name)
+        fallback = "outcome_unknown" if name in _WRITES else "upstream_unavailable"
+        self._denial = None
+        try:
+            result = await self._peer.call_tool(name, arguments, raise_on_error=False)
+        except McpError as exc:
+            if (name == "reverse_transaction" and not self._denial
+                    and exc.error.code in (CONNECTION_CLOSED, 408)):
+                raise LostConfirmationReply() from None
+            code = {-32003: "forbidden", -32602: "invalid_input"}.get(exc.error.code)
+            raise Failure(self._denial or code or fallback) from None
+        except (httpx.TransportError, TimeoutError, ConnectionError):
+            if name == "reverse_transaction" and not self._denial:
+                raise LostConfirmationReply() from None
+            raise Failure(self._denial or fallback) from None
+        except Exception:
+            raise Failure(self._denial or fallback) from None
+        if result.is_error:
+            code = getattr(result.content[0], "text", None) if result.content else None
+            raise Failure(code if code in _TOOL_ERRORS else fallback)
+        if not isinstance(result.structured_content, dict):
+            raise Failure(fallback)
+        return result.structured_content
+
+
+class Gateway:
+    def __init__(self, settings: McpSettings, service: str):
+        self._settings = settings
+        self._service = service
+
+    @asynccontextmanager
+    async def connect(
+        self, identity: Identity, *, consent: str | None = None, confirmation: str | None = None
+    ):
+        if confirmation is not None and (not confirmation or consent is not None):
+            raise Failure("forbidden")
+        tools = _Tools({"reverse_transaction"} if confirmation else _ORDINARY, consent)
+        headers = {
+            "X-Service-Authorization": self._service,
+            "Authorization": f"Bearer {confirmation or identity.bearer}",
+            "X-Attention-Id": identity.attention_id,
+        }
+        transport = StreamableHttpTransport(
+            url=str(self._settings.gateway_url), headers=headers, httpx_client_factory=tools.http_client
+        )
+        timeout = self._settings.timeout_seconds
+        try:
+            await tools.discover(Client(transport, timeout=timeout, init_timeout=timeout))
+            yield tools
+        finally:
+            await tools.close()

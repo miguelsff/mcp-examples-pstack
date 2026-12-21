@@ -1,0 +1,213 @@
+import os
+from shutil import copyfile
+
+import pytest
+from pydantic import HttpUrl, ValidationError
+
+from mcp_server import Settings, load_settings
+from mcp_server import settings as settings_module
+
+
+@pytest.fixture(autouse=True)
+def clean_process_env(monkeypatch):
+    for key in tuple(os.environ):
+        if key.upper() == "APP_PROFILE" or key.upper().startswith("SERVER_"):
+            monkeypatch.delenv(key)
+
+
+@pytest.fixture
+def local_yaml(monkeypatch, tmp_path):
+    for name in ("application.yaml", "application-local.yaml"):
+        copyfile(settings_module._CONFIG_DIR / name, tmp_path / name)
+    monkeypatch.setattr(settings_module, "_CONFIG_DIR", tmp_path)
+    return tmp_path
+
+
+@pytest.fixture
+def prod_env(monkeypatch):
+    monkeypatch.setenv("APP_PROFILE", "prod")
+    values = {
+        "SERVER_HTTP__HOST": "0.0.0.0",
+        "SERVER_SECURITY__ALLOWED_HOSTS": '["fraud.example.test","model.example.test"]',
+        "SERVER_CLIENTS__BANK_URL": "https://fraud.example.test/bank",
+        "SERVER_CLIENTS__PAYMENT_URL": "https://fraud.example.test/payments",
+        "SERVER_CLIENTS__NOTIFICATION_URL": "https://fraud.example.test/messages",
+        "SERVER_SECURITY__CAS_URL": "https://fraud.example.test/cas",
+        "SERVER_LLM__FOUNDRY__ENDPOINT": "https://model.example.test",
+        "SERVER_LLM__FOUNDRY__DEPLOYMENT": "sample-deployment",
+    }
+    for key, value in values.items():
+        monkeypatch.setenv(key, value)
+
+
+def test_default_profile_uses_own_yaml_and_ignores_dotenv(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".env").write_text("APP_PROFILE=prod\nSERVER_HTTP__PORT=9000\n", encoding="utf-8")
+
+    settings = load_settings()
+
+    assert isinstance(settings, Settings)
+    assert settings.profile == "local"
+    assert settings.http.host == "127.0.0.1"
+    assert settings.http.port == 8200
+    assert settings.http.path == "/mcp"
+    assert settings.clients.timeout_seconds == 5.0
+    assert settings.fraud.duplicate_window_seconds == 60
+    assert settings.llm.provider == "ollama"
+    assert settings.llm.ollama.model == "llama3.2"
+
+
+def test_test_profile_is_isolated(monkeypatch):
+    monkeypatch.setenv("APP_PROFILE", "test")
+    settings = load_settings()
+
+    assert settings.profile == "test"
+    assert settings.http.host == "127.0.0.1"
+    assert settings.security.cas_url.host == "127.0.0.1"
+    assert settings.llm.provider == "mock"
+    assert settings.llm.temperature == 0.0
+    assert settings.llm.ollama is None
+
+
+def test_prefixed_environment_merges_typed_overrides(monkeypatch):
+    monkeypatch.setenv("HOST_HTTP__PORT", "invalid")
+    monkeypatch.setenv("HOST_LLM__PROVIDER", "invalid")
+    monkeypatch.setenv("SERVER_HTTP__PORT", "9500")
+    monkeypatch.setenv("SERVER_CLIENTS__BANK_URL", "http://[::1]:9501/bank")
+
+    settings = load_settings()
+
+    assert settings.http.port == 9500
+    assert settings.http.host == "127.0.0.1"
+    assert settings.clients.bank_url == HttpUrl("http://[::1]:9501/bank")
+    monkeypatch.setenv("SERVER_HTTP__PORT", "9502")
+    assert load_settings().http.port == 9502
+    assert settings.http.port == 9500
+
+
+def test_settings_precedence_and_list_replacement(monkeypatch, local_yaml):
+    base = local_yaml / "application.yaml"
+    profile = local_yaml / "application-local.yaml"
+    base.write_text(
+        base.read_text(encoding="utf-8").partition("logging:")[0],
+        encoding="utf-8",
+    )
+    profile_data = profile.read_text(encoding="utf-8").rstrip("\n") + "\n"
+    assert load_settings().logging.level == "INFO"
+
+    with base.open("a", encoding="utf-8") as stream:
+        stream.write("logging:\n  level: ERROR\nsecurity:\n  allowed_hosts: [base.example]\n")
+    assert load_settings().logging.level == "ERROR"
+
+    profile.write_text(
+        profile_data.replace("security:\n", "security:\n  allowed_hosts: [profile.example, other.example]\n")
+        + "logging:\n  level: WARNING\n",
+        encoding="utf-8",
+    )
+    from_profile = load_settings()
+    assert from_profile.logging.level == "WARNING"
+    assert from_profile.security.allowed_hosts == ("profile.example", "other.example")
+
+    monkeypatch.setenv("SERVER_LOGGING__LEVEL", "DEBUG")
+    monkeypatch.setenv("SERVER_SECURITY__ALLOWED_HOSTS", '["process.example"]')
+    from_env = load_settings()
+    assert from_env.logging.level == "DEBUG"
+    assert from_env.security.allowed_hosts == ("process.example",)
+
+
+@pytest.mark.parametrize("profile", ("", "LOCAL", " test", "../prod", "staging"))
+def test_unknown_profile_fails_before_file_lookup(monkeypatch, profile):
+    monkeypatch.setenv("APP_PROFILE", profile)
+    monkeypatch.setattr(settings_module, "_CONFIG_DIR", None)
+
+    with pytest.raises(ValueError, match="APP_PROFILE"):
+        load_settings()
+
+
+def test_unknown_yaml_key_fails(local_yaml):
+    with (local_yaml / "application-local.yaml").open("a", encoding="utf-8") as stream:
+        stream.write("\nunknown_key: true\n")
+
+    with pytest.raises(ValidationError, match="unknown_key"):
+        load_settings()
+
+
+@pytest.mark.parametrize("profile", ("local", "test"))
+@pytest.mark.parametrize(
+    ("name", "value", "field"),
+    (
+        ("SERVER_HTTP__HOST", "0.0.0.0", "http.host"),
+        ("SERVER_CLIENTS__BANK_URL", "https://fraud.example.test/bank", "clients.bank_url"),
+    ),
+)
+def test_offline_profile_rejects_non_loopback(monkeypatch, profile, name, value, field):
+    monkeypatch.setenv("APP_PROFILE", profile)
+    monkeypatch.setenv(name, value)
+
+    with pytest.raises(ValidationError, match=field):
+        load_settings()
+
+
+@pytest.mark.parametrize(("profile", "provider"), (("test", "ollama"), ("local", "foundry")))
+def test_offline_profile_rejects_incompatible_provider(monkeypatch, profile, provider):
+    monkeypatch.setenv("APP_PROFILE", profile)
+    monkeypatch.setenv("SERVER_LLM__PROVIDER", provider)
+
+    with pytest.raises(ValidationError, match="llm.provider"):
+        load_settings()
+
+
+def test_incomplete_prod_fails(monkeypatch):
+    monkeypatch.setenv("APP_PROFILE", "prod")
+
+    with pytest.raises(ValidationError, match="http.host"):
+        load_settings()
+
+
+def test_complete_prod_uses_authorized_configured_endpoints(prod_env):
+    settings = load_settings()
+
+    assert settings.profile == "prod"
+    assert settings.http.host == "0.0.0.0"
+    assert str(settings.clients.bank_url) == "https://fraud.example.test/bank"
+    assert settings.llm.provider == "foundry"
+    assert settings.llm.foundry.deployment == "sample-deployment"
+    assert settings.llm.ollama is None
+
+
+@pytest.mark.parametrize(
+    ("name", "value", "message"),
+    (
+        ("SERVER_CLIENTS__BANK_URL", "http://fraud.example.test/bank", "must use HTTPS"),
+        ("SERVER_CLIENTS__BANK_URL", "https://fraud.example.test.other.test/bank", "host listed"),
+        ("SERVER_SECURITY__ALLOWED_HOSTS", "[]", "allowed_hosts is required"),
+        ("SERVER_LLM__FOUNDRY__DEPLOYMENT", "", "llm.foundry.deployment"),
+        ("SERVER_LLM__FOUNDRY__ENDPOINT", "https://unlisted.example.test", "host listed"),
+    ),
+)
+def test_prod_rejects_invalid_configuration(prod_env, monkeypatch, name, value, message):
+    monkeypatch.setenv(name, value)
+
+    with pytest.raises(ValidationError, match=message):
+        load_settings()
+
+
+def test_endpoint_credential_is_rejected_without_exposing_it(monkeypatch):
+    secret = "sensitive-demo-value"
+    monkeypatch.setenv("SERVER_SECURITY__CAS_URL", f"http://user:{secret}@127.0.0.1:8300/cas")
+
+    with pytest.raises(ValidationError, match="must omit credentials") as error:
+        load_settings()
+
+    assert secret not in str(error.value)
+
+
+@pytest.mark.parametrize("setting", ["port: 8200", "duplicate_window_seconds: 60", "temperature: 0.2", "timeout_seconds: 5"])
+def test_reject_boolean_in_number(local_yaml, setting):
+    base = local_yaml / "application.yaml"
+    text = base.read_text(encoding="utf-8")
+    assert setting in text
+    field = setting.split(":")[0]
+    base.write_text(text.replace(setting, f"{field}: true"), encoding="utf-8")
+    with pytest.raises(ValidationError, match=field):
+        load_settings()

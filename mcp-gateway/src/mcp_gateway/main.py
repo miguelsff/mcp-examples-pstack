@@ -1,0 +1,94 @@
+from contextlib import asynccontextmanager
+
+import httpx
+import uvicorn
+from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.responses import JSONResponse
+
+from mcp_gateway.features.call_tool import authorize_call
+from mcp_gateway.features.list_tools import visible_tools
+from mcp_gateway.settings import Settings, load_settings
+from mcp_gateway.shared.clients import Policy
+from mcp_gateway.shared.proxy import Proxy, Session, read_message
+from mcp_gateway.shared.security import Credentials
+
+
+async def reject(request: Request, exc: HTTPException) -> Response:
+    headers = {"cache-control": "no-store"}
+    rpc_id = getattr(request.state, "rpc_id", None)
+    errors = {"forbidden": -32003, "invalid_input": -32602, "method_not_found": -32601}
+    if rpc_id is not None and exc.detail in errors:
+        return JSONResponse({
+            "jsonrpc": "2.0", "id": rpc_id,
+            "error": {"code": errors[exc.detail], "message": exc.detail},
+        }, headers=headers)
+    if rpc_id is not None and exc.detail == "consent_required":
+        return JSONResponse({
+            "jsonrpc": "2.0", "id": rpc_id,
+            "result": {"isError": True, "content": [{"type": "text", "text": exc.detail}]},
+        }, headers=headers)
+    if exc.status_code == 401:
+        headers["www-authenticate"] = "Bearer"
+    return JSONResponse({"code": exc.detail}, status_code=exc.status_code, headers=headers)
+
+
+def create_app(
+    settings: Settings | None = None, *, transport: httpx.AsyncBaseTransport | None = None
+) -> FastAPI:
+    settings = settings or load_settings()
+    credentials = Credentials.load()
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        async with httpx.AsyncClient(
+            timeout=settings.proxy.timeout_seconds, trust_env=False, transport=transport
+        ) as client:
+            app.state.proxy = Proxy(client, str(settings.proxy.server_url))
+            yield
+
+    app = FastAPI(
+        lifespan=lifespan, openapi_url=None, redirect_slashes=False,
+        exception_handlers={HTTPException: reject},
+    )
+
+    @app.api_route(settings.http.path, methods=["POST", "GET", "DELETE"])
+    async def tools(request: Request) -> Response:
+        identity = credentials.authenticate(request, str(settings.security.cas_url))
+        message = await read_message(request, settings.limits.max_body_bytes)
+        method = message.get("method", "")
+        params = message.get("params", {})
+        attention = request.headers["x-attention-id"]
+        session = Session((identity.sub, identity.sid, attention), identity.exp)
+        proxy: Proxy = app.state.proxy
+        proxy.check_session(method, request.headers.get("mcp-session-id"), session)
+        headers = {"authorization": request.headers["authorization"], "x-attention-id": attention}
+        if "x-consent-ref" in request.headers:
+            if method != "tools/call" or params.get("name") != "create_claim":
+                raise HTTPException(403, "forbidden")
+            headers["x-consent-ref"] = request.headers["x-consent-ref"]
+        policy = Policy(
+            proxy.client, settings.security,
+            {**headers, "x-service-authorization": credentials.mocks}, attention,
+        )
+        allowed: set[str] = set()
+        if method == "tools/call":
+            await authorize_call(policy, identity, params)
+        else:
+            await policy.introspect(identity)
+            if method == "tools/list":
+                allowed = await visible_tools(policy, identity, params)
+        headers["x-service-authorization"] = credentials.server
+        try:
+            return await proxy.forward(request, headers, message, session, allowed)
+        except (httpx.HTTPError, TimeoutError):
+            raise HTTPException(503, "upstream_unavailable") from None
+
+    return app
+
+
+if __name__ == "__main__":
+    config = load_settings()
+    uvicorn.run(
+        create_app(config), host=config.http.host, port=config.http.port,
+        log_level=config.logging.level.lower(), proxy_headers=False, access_log=False,
+    )

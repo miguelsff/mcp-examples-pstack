@@ -1,0 +1,559 @@
+{
+  "origins": {
+    "host": "http://127.0.0.1:8000",
+    "gateway": "http://127.0.0.1:8100",
+    "server": "http://127.0.0.1:8200",
+    "mocks": "http://127.0.0.1:8300"
+  },
+  "web": [
+    {
+      "method": "GET",
+      "path": "/",
+      "auth": [],
+      "callers": [
+        "browser"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/assets/{file}",
+      "auth": [],
+      "callers": [
+        "browser"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/advisor/session",
+      "auth": [
+        "origin"
+      ],
+      "required": [
+        "username",
+        "password"
+      ],
+      "callers": [
+        "browser"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/chat/messages",
+      "auth": [
+        "session",
+        "origin",
+        "csrf"
+      ],
+      "required": [
+        "text"
+      ],
+      "optional": [
+        "conversation_id"
+      ],
+      "callers": [
+        "browser"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/chat/consent",
+      "auth": [
+        "session",
+        "origin",
+        "csrf"
+      ],
+      "required": [
+        "conversation_id",
+        "proposal_id",
+        "accepted"
+      ],
+      "callers": [
+        "browser"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/advisor/cases/{conversation_id}",
+      "auth": [
+        "session"
+      ],
+      "callers": [
+        "browser"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/advisor/claims/{claim_id}/confirm",
+      "auth": [
+        "session",
+        "origin",
+        "csrf"
+      ],
+      "callers": [
+        "browser"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/advisor/claims/{claim_id}/defer",
+      "auth": [
+        "session",
+        "origin",
+        "csrf"
+      ],
+      "callers": [
+        "browser"
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/advisor/session",
+      "auth": [
+        "session",
+        "origin",
+        "csrf"
+      ],
+      "callers": [
+        "browser"
+      ]
+    }
+  ],
+  "mcp": {
+    "gatewayPath": "/tools",
+    "serverPath": "/mcp",
+    "methods": [
+      "POST",
+      "GET",
+      "DELETE"
+    ],
+    "audience": "http://127.0.0.1:8100/tools",
+    "listScope": "tools:list",
+    "headers": {
+      "bearer": "Authorization",
+      "service": "X-Service-Authorization",
+      "attention": "X-Attention-Id",
+      "consent": "X-Consent-Ref"
+    },
+    "permissions": {
+      "get_transactions": {
+        "scope": "transactions:read",
+        "purpose": "session",
+        "delegatedScopes": [
+          "bank:read"
+        ],
+        "check": "Tarjeta de la atención asignada."
+      },
+      "detect_duplicates": {
+        "scope": "transactions:read",
+        "purpose": "session",
+        "delegatedScopes": [],
+        "check": "Cálculo local en una atención asignada. El resultado describe candidatos."
+      },
+      "verify_payment": {
+        "scope": "payments:verify",
+        "purpose": "session",
+        "delegatedScopes": [
+          "payments:verify"
+        ],
+        "check": "Ambos cargos pertenecen a la atención.",
+        "exchangeRequired": [
+          "pair"
+        ]
+      },
+      "summarize_case": {
+        "scope": "cases:summarize",
+        "purpose": "session",
+        "delegatedScopes": [
+          "bank:read",
+          "payments:verify"
+        ],
+        "check": "Par y evidencia de la atención. El resumen es informativo.",
+        "exchangeRequired": [
+          "pair"
+        ]
+      },
+      "create_claim": {
+        "scope": "claims:create",
+        "purpose": "session",
+        "delegatedScopes": [
+          "bank:claims:create"
+        ],
+        "check": "Consentimiento vigente para el mismo asesor, sesión, atención y par.",
+        "exchangeRequired": [
+          "pair"
+        ],
+        "proofHeader": "X-Consent-Ref"
+      },
+      "reverse_transaction": {
+        "scope": "transactions:reverse",
+        "purpose": "confirmation",
+        "delegatedScopes": [
+          "bank:reverse",
+          "bank:claims:read"
+        ],
+        "check": "Autorización privada y evidencia vigente para el mismo reclamo y cargo. La recuperación usa una consulta.",
+        "exchangeRequired": [
+          "claim_id"
+        ]
+      },
+      "notify_customer": {
+        "scope": "notifications:send",
+        "purpose": "session",
+        "delegatedScopes": [
+          "bank:claims:read",
+          "messages:send",
+          "messages:read"
+        ],
+        "check": "Estado y destinatario procedentes del banco. Si hay incertidumbre, consultar antes de enviar otra vez.",
+        "exchangeRequired": [
+          "claim_id"
+        ]
+      }
+    },
+    "confirmation": {
+      "purpose": "confirmation",
+      "scope": "transactions:reverse",
+      "maxAgeSeconds": 60,
+      "signedBinding": [
+        "approval_ref",
+        "sub",
+        "sid",
+        "attention_id",
+        "claim_id",
+        "transaction_id",
+        "amount",
+        "currency"
+      ],
+      "delegation": {
+        "audience": "http://127.0.0.1:8300/bank",
+        "scope": "bank:reverse",
+        "maxAgeSeconds": 30,
+        "preserve": [
+          "approval_ref",
+          "sub",
+          "sid",
+          "attention_id",
+          "claim_id",
+          "transaction_id",
+          "amount",
+          "currency"
+        ]
+      },
+      "consumeOnce": "approval_ref",
+      "idempotencyKey": "transaction_id"
+    }
+  },
+  "services": [
+    {
+      "method": "POST",
+      "path": "/cas/login",
+      "auth": [
+        "service"
+      ],
+      "required": [
+        "username",
+        "password"
+      ],
+      "callers": [
+        "host"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/cas/consents",
+      "auth": [
+        "service",
+        "session"
+      ],
+      "required": [
+        "attention_id",
+        "pair"
+      ],
+      "callers": [
+        "host"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/cas/confirmations",
+      "auth": [
+        "service",
+        "session"
+      ],
+      "required": [
+        "attention_id",
+        "claim_id"
+      ],
+      "callers": [
+        "host"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/cas/exchange",
+      "auth": [
+        "service",
+        "mcp_bearer"
+      ],
+      "required": [
+        "attention_id",
+        "audience",
+        "scope",
+        "tool"
+      ],
+      "optional": [
+        "pair",
+        "claim_id"
+      ],
+      "callers": [
+        "server"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/cas/introspect",
+      "auth": [
+        "service",
+        "mcp_bearer"
+      ],
+      "callers": [
+        "host",
+        "gateway",
+        "server"
+      ],
+      "optional": [
+        "attention_id",
+        "pair"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/cas/logout",
+      "auth": [
+        "service",
+        "session"
+      ],
+      "callers": [
+        "host"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/opa/decision",
+      "auth": [
+        "service",
+        "mcp_bearer"
+      ],
+      "required": [
+        "attention_id",
+        "action",
+        "tool"
+      ],
+      "optional": [
+        "pair",
+        "claim_id"
+      ],
+      "callers": [
+        "gateway"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/bank/transactions",
+      "auth": [
+        "service",
+        "delegated_bearer"
+      ],
+      "optional": [
+        "date_from",
+        "date_to"
+      ],
+      "callers": [
+        "server"
+      ],
+      "scope": "bank:read"
+    },
+    {
+      "method": "POST",
+      "path": "/bank/claims",
+      "auth": [
+        "service",
+        "delegated_bearer"
+      ],
+      "required": [
+        "pair"
+      ],
+      "optional": [
+        "verification_id",
+        "summary"
+      ],
+      "callers": [
+        "server"
+      ],
+      "scope": "bank:claims:create"
+    },
+    {
+      "method": "POST",
+      "path": "/bank/claims/{claim_id}/reversal",
+      "auth": [
+        "service",
+        "delegated_bearer"
+      ],
+      "callers": [
+        "server"
+      ],
+      "scope": "bank:reverse"
+    },
+    {
+      "method": "GET",
+      "path": "/bank/claims/{claim_id}/reversal",
+      "auth": [
+        "service",
+        "delegated_bearer"
+      ],
+      "callers": [
+        "server"
+      ],
+      "scope": "bank:claims:read"
+    },
+    {
+      "method": "GET",
+      "path": "/bank/claims/{claim_id}/notification-context",
+      "auth": [
+        "service",
+        "delegated_bearer"
+      ],
+      "callers": [
+        "server"
+      ],
+      "scope": "bank:claims:read"
+    },
+    {
+      "method": "POST",
+      "path": "/payments/verify",
+      "auth": [
+        "service",
+        "delegated_bearer"
+      ],
+      "required": [
+        "pair"
+      ],
+      "callers": [
+        "server"
+      ],
+      "scope": "payments:verify"
+    },
+    {
+      "method": "POST",
+      "path": "/messages/notifications",
+      "auth": [
+        "service",
+        "delegated_bearer"
+      ],
+      "required": [
+        "claim_id",
+        "request_id",
+        "recipient_ref",
+        "template",
+        "template_data"
+      ],
+      "callers": [
+        "server"
+      ],
+      "scope": "messages:send"
+    },
+    {
+      "method": "GET",
+      "path": "/messages/notifications",
+      "auth": [
+        "service",
+        "delegated_bearer"
+      ],
+      "required": [
+        "claim_id"
+      ],
+      "optional": [
+        "request_id"
+      ],
+      "callers": [
+        "server"
+      ],
+      "scope": "messages:read"
+    }
+  ],
+  "errors": [
+    {
+      "code": "invalid_credentials",
+      "http": 401,
+      "message": "Ingreso inválido o credencial de servicio, sesión o Bearer ausente, inválida, vencida o revocada."
+    },
+    {
+      "code": "forbidden",
+      "http": 403,
+      "mcp": {
+        "jsonRpcCode": -32003
+      },
+      "message": "Permiso, finalidad, asignación, sesión de transporte o contexto de otro recurso."
+    },
+    {
+      "code": "csrf_failed",
+      "http": 403,
+      "message": "Origen o verificación CSRF inválidos."
+    },
+    {
+      "code": "not_found",
+      "http": 404,
+      "message": "Recurso inexistente después de comprobar la autorización."
+    },
+    {
+      "code": "invalid_input",
+      "http": 422,
+      "mcp": {
+        "jsonRpcCode": -32602
+      },
+      "message": "Campos inesperados, formato incorrecto, fechas invertidas o identificadores del par iguales."
+    },
+    {
+      "code": "proposal_stale",
+      "http": 409,
+      "message": "Propuesta vencida o distinta de la propuesta activa."
+    },
+    {
+      "code": "consent_required",
+      "http": 403,
+      "mcp": {
+        "toolError": true
+      },
+      "message": "Referencia ausente, vencida o inválida para el asesor, sesión, atención y par de la llamada."
+    },
+    {
+      "code": "claim_not_reversible",
+      "http": 409,
+      "mcp": {
+        "toolError": true
+      },
+      "message": "Estado o evidencia incompatible, autorización ya utilizada sin constancia recuperable o confirmación obsoleta."
+    },
+    {
+      "code": "dependency_unavailable",
+      "http": 503,
+      "message": "CAS u OPA no permiten verificar la identidad o la autorización. Se bloquea la operación."
+    },
+    {
+      "code": "upstream_unavailable",
+      "http": 503,
+      "mcp": {
+        "toolError": true
+      },
+      "message": "Dependencia de la herramienta no disponible. Una verificación de pagos sin respuesta se trata como inconclusa."
+    },
+    {
+      "code": "outcome_unknown",
+      "http": 503,
+      "mcp": {
+        "toolError": true
+      },
+      "message": "El resultado de una escritura sigue incierto tras consultar. Se conserva el estado financiero conocido."
+    }
+  ]
+}

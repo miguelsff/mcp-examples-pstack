@@ -1,0 +1,7 @@
+http:
+  host: 127.0.0.1
+proxy:
+  server_url: http://127.0.0.1:8200/mcp
+security:
+  cas_url: http://127.0.0.1:8300/cas
+  opa_url: http://127.0.0.1:8300/opa

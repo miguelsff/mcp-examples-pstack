@@ -1,8 +1,40 @@
-# Mocks compartidos
+# Simular el reclamo por cargo duplicado
+
+Desde `mocks`, inicia el simulador de fraude por separado. Un solo proceso atiende las [rutas privadas del contrato](../contracts/fraud/README.md) de CAS, OPA, banco, pagos y mensajes. Al reiniciarlo se borran las sesiones, reclamos, abonos y avisos. Los ejemplos de cuentas, tarjetas y Foundry siguen usando `run_mocks.py`.
+
+Configura las variables de entorno antes del arranque. Usa solo datos ficticios y guarda los secretos fuera del repositorio.
+
+| Variable | Valor |
+| --- | --- |
+| `FRAUD_PRIVATE_KEY_FILE` | Ruta del archivo PEM de la clave privada RSA de prueba sin cifrar, de al menos 2048 bits. El Gateway y el Server usan solo su clave pública. |
+| `FRAUD_ADVISOR_PASSWORD` | Contraseña del usuario ficticio `asesor`, asignado a A01 y ATT-01. |
+| `FRAUD_HOST_MOCKS_TOKEN`, `FRAUD_GATEWAY_MOCKS_TOKEN`, `FRAUD_SERVER_MOCKS_TOKEN` | Una credencial aleatoria distinta por servicio. Cada cliente envía la suya en `X-Service-Authorization`. |
+| `APP_PROFILE` | Opcional. Admite `local` y `test`. |
+| `FRAUD_MOCKS_PORT` | Opcional. Por defecto, `8300` en `127.0.0.1`. El puerto determina el emisor de CAS y las audiencias de las API. |
+| `FRAUD_MCP_AUDIENCE` | Opcional. Por defecto, `http://127.0.0.1:8100/tools`. |
+
+Con la caché de uv preparada y Python 3.13, ejecuta estos comandos en PowerShell.
+
+```powershell
+uv sync --offline --locked
+uv run --offline --frozen python main.py
+```
+
+El Host inicia sesión en `POST /cas/login`. Para las demás rutas se necesita también un JWT firmado. La sesión dura hasta 15 minutos, el consentimiento para el par hasta 2 minutos, la confirmación hasta 60 segundos y cada canje hasta 30 segundos. El cierre de sesión revoca todas sus credenciales.
+
+El banco registra un reclamo por cliente y par. Solo abona el cargo que identifica el procesador. Dos confirmaciones válidas simultáneas reciben la misma constancia. Si se reutiliza una confirmación consumida, el canje de escritura y el POST bancario devuelven 409. Mientras siga vigente, se puede canjear para lectura y recuperar la constancia con `GET /bank/claims/{claim_id}/reversal`. El aviso requiere una solicitud aparte. Para consultar un envío incierto, usa `GET /messages/notifications` con el mismo `claim_id` y `request_id`.
+
+Ejecuta la suite sin iniciar servidores externos. Las pruebas preparan sus propias credenciales temporales y usan una instancia aislada de A02 para los otros dos veredictos.
+
+```powershell
+uv run --offline --frozen python -m pytest tests -q
+```
+
+## Ejemplos independientes de cuentas, tarjetas y Foundry
 
 Tres APIs sintéticas para desarrollo. Este proyecto tiene su propio `pyproject.toml`, `uv.lock` y entorno; los componentes productivos no lo importan.
 
-## Interface
+### Interface
 
 | Simulador | Endpoint | Default |
 | --- | --- | --- |
@@ -17,7 +49,7 @@ Tres APIs sintéticas para desarrollo. Este proyecto tiene su propio `pyproject.
 
 Los endpoints de movimientos aceptan filtros opcionales date_from/date_to sobre fechas sin zona de los datos sintéticos. El mock Foundry solo expone Chat Completions; genera un resumen de texto y no implementa tool calling, streaming ni embeddings.
 
-## Instalación y arranque
+### Instalación y arranque
 
 Desde este directorio:
 
@@ -37,15 +69,15 @@ Para otros puertos, actualizar las URLs en la configuración del servidor. Ctrl+
 
 El wrapper antiguo `mcp-server-example/scripts/run_mocks.py` delega aquí mediante uv; no utiliza el entorno del servidor para importar FastAPI.
 
-## Invariants
+### Invariants
 
 Cuentas, tarjetas y movimientos se leen de `data/` usando rutas relativas al módulo. Los IDs y resultados son sintéticos; no se requiere Azure ni autenticación. No hay escrituras ni estado bancario persistente. Cada request vuelve a leer los archivos de datos.
 
-## Side Effects
+### Side Effects
 
 Abre tres puertos HTTP locales. No hace llamadas a APIs reales. El mock LLM refleja en su texto la información recibida, por lo que debe usarse con datos sintéticos.
 
-## Verification
+### Verification
 
 La CLI y las funciones de cuentas, tarjetas y Chat Completions se comprobaron directamente. El flujo HTTP completo está definido en `mcp-client-example/tests/integration/test_server_compatibility.py` y requiere instalar este proyecto, servidor y cliente.
 
