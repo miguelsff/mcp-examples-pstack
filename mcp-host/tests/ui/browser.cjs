@@ -314,10 +314,39 @@ async function scenarioStarts(browser) {
     assert.match(result, /899\.00.*Electro Perú/)
     answers.push(result)
     await capture(page, method)
+    const accept = method === 'text'
+    await page.click(accept ? '#accept' : '#decline')
+    const answer = accept ? /REC-0001.*en revisión/ : /No registramos el reclamo/
+    await page.locator('#chat-log').getByText(answer).waitFor()
+    assert(await page.isHidden('#consent') && await page.isHidden('#advisor'))
+    await privacy(page)
     await logout(page)
   }
   assert.equal(answers[0], answers[1])
   console.log('PASS two isolated sessions: text and button reach the same charge')
+  await lostCustomerReply(browser)
+}
+
+async function lostCustomerReply(browser) {
+  const page = await open(browser)
+  await fill(page)
+  await page.click('#sign-in')
+  await page.locator('.suggestion').first().click()
+  let attempts = 0
+  await page.route('**/api/chat/consent', async route => {
+    attempts++
+    const response = await route.fetch()
+    assert.equal(response.status(), 200)
+    await route.abort()
+  })
+  await page.click('#accept')
+  await page.waitForSelector('#chat-error:visible')
+  assert.match(await page.innerText('#chat-error'), /No pudimos confirmar si el banco registró/)
+  assert.doesNotMatch(await page.innerText('#chat-log'), /REC-|EXT-/)
+  assert(await page.isHidden('#consent'))
+  assert.equal(attempts, 1)
+  await logout(page)
+  console.log('PASS no automatic retry after a lost customer reply')
 }
 
 async function main() {
