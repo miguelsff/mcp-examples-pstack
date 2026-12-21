@@ -1,5 +1,4 @@
 import os
-from collections.abc import Callable
 from ipaddress import ip_address
 from pathlib import Path
 from typing import Annotated, Literal, Self
@@ -17,6 +16,7 @@ from pydantic import (
 )
 from pydantic_settings import (
     BaseSettings,
+    InitSettingsSource,
     PydanticBaseSettingsSource,
     SettingsConfigDict,
     SettingsError,
@@ -119,12 +119,12 @@ class Settings(BaseSettings):
         env_settings: PydanticBaseSettingsSource,
         dotenv_settings: PydanticBaseSettingsSource,
         file_secret_settings: PydanticBaseSettingsSource,
-    ) -> tuple[PydanticBaseSettingsSource | Callable[[], dict[str, str]], ...]:
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
         profile = os.environ.get("APP_PROFILE", "local")
         if profile not in ("local", "test", "prod"):
             raise ValueError("APP_PROFILE must be local, test, or prod")
         return (
-            lambda: {"profile": profile},
+            InitSettingsSource(settings_cls, {"profile": profile}),
             env_settings,
             _yaml_source(settings_cls, f"application-{profile}.yaml"),
             _yaml_source(settings_cls, "application.yaml"),
