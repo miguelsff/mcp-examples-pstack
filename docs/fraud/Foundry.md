@@ -1,0 +1,39 @@
+# Cambiar el modelo del chat o del resumen
+
+El Host y el Server leen sus propios YAML. El Host pide propuestas de lectura; el Server solo pide al modelo que elija una redacción para `summarize_case`. El Gateway no necesita modelo. No hace falta reinstalar ni añadir paquetes de Azure para cambiar de destino.
+
+## Dos destinos locales
+
+Con `APP_PROFILE=local`, ambos componentes usan `llm.provider: mock` y `llm.mock_url: http://127.0.0.1:8300/foundry`. El Host consulta `GET /scenarios` y el Server, `POST /summary` sobre esa base. El perfil `test` solo admite el simulador.
+
+Para probar el protocolo de Azure sin salir de la máquina, usa un segundo servicio local compatible con Chat Completions. En el `application-local.yaml` del componente elegido, cambia estas claves dentro de la sección `llm` existente. El puerto y el despliegue son ilustrativos:
+
+```yaml
+llm:
+  provider: foundry
+  foundry:
+    endpoint: http://127.0.0.1:8400
+    deployment: prueba-resumen
+```
+
+Reinicia solo ese proceso. Para volver al simulador, restablece `provider: mock`. Puedes usar directorios absolutos externos con `HOST_CONFIG_DIR` o `SERVER_CONFIG_DIR`: copia allí `application.yaml` y el YAML del perfil. Los valores del entorno, por ejemplo `SERVER_LLM__PROVIDER`, prevalecen sobre el YAML. En local solo se permiten direcciones de loopback y no se envía ninguna credencial al modelo.
+
+Para comprobar ambos destinos sin preparar un segundo servicio, ejecuta desde la raíz, con las dependencias instaladas:
+
+```sh
+uv run --offline --no-sync --project mcp-server python -m pytest -q -c mcp-server/pyproject.toml tests/fraud/test_foundry.py tests/fraud/test_server_package.py
+```
+
+Las pruebas crean un segundo servicio en un puerto efímero. Una de ellas instala la wheel del Server una vez, verifica ambos simuladores, cambia solo el Host y luego solo el Server. Comprueba las solicitudes, el sentido del resumen, la cancelación y el registro tras consentir. Otras pruebas cubren la aclaración de un par, un intento fallido y la ausencia de conmutación.
+
+## Destino conectado: validación real pendiente
+
+Solo en un ambiente `prod` ya preparado, configura explícitamente `provider: foundry`, el `endpoint` HTTPS de un recurso autorizado en `security.allowed_hosts` y el nombre del `deployment`. La URL puede ser la raíz del recurso o su base `/openai/v1/`. No incluyas credenciales, parámetros de consulta ni fragmentos. El adaptador usa [Chat Completions v1 de Microsoft Foundry](https://learn.microsoft.com/en-us/azure/foundry/how-to/model-inference-to-openai-migration) por HTTP.
+
+La identidad de servicio se gestiona fuera del repositorio. Inyecta un token de acceso de Microsoft Entra vigente en `HOST_FOUNDRY_ACCESS_TOKEN` o `SERVER_FOUNDRY_ACCESS_TOKEN` según el proceso. El adaptador lo lee al arrancar y añade el prefijo `Bearer`. La renovación es externa: reinicia el proceso con el token actualizado. No se utiliza una sesión de usuario, el token de CAS ni una credencial de la terminal.
+
+- El Host requiere un despliegue con [modo JSON](https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/json-mode). Envía la etapa y las lecturas admisibles, no el texto del cliente ni sus movimientos. El Host valida la propuesta, selecciona el par y controla el consentimiento. No hay botones del simulador.
+- El Server envía el prompt y dos alternativas compatibles con la evidencia. Inserta el importe localmente tras validar la opción. El chat indica el origen del resumen.
+- Cada llamada tiene un solo intento y un límite `llm.timeout_seconds` (5 s por defecto). Un error HTTP, un plazo vencido o una respuesta incompleta o inválida detienen la operación. No se siguen redirecciones ni se consulta otro proveedor.
+
+Cuando exista acceso aprobado, repite el recorrido con datos sintéticos y registra por separado la versión instalada, el componente, la fecha, la coherencia con el veredicto y si se respetó el consentimiento. No registres tokens, cabeceras, mensajes ni datos de los cargos. Las pruebas de loopback y los transportes en memoria no acreditan conectividad ni permisos reales.

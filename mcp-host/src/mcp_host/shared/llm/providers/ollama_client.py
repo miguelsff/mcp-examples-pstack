@@ -4,6 +4,7 @@ from dataclasses import dataclass
 import httpx
 
 from mcp_host.settings import OllamaSettings
+from mcp_host.shared.llm.client import send
 
 
 @dataclass(frozen=True)
@@ -11,6 +12,7 @@ class OllamaClient:
     config: OllamaSettings
     http: httpx.AsyncClient
     temperature: float
+    timeout: float = 5.0
 
     async def propose(self, stage: str, choices: tuple[str, ...]) -> object:
         request = httpx.Request(
@@ -28,6 +30,5 @@ class OllamaClient:
                 "options": {"temperature": self.temperature},
             },
         )
-        response = await self.http.send(request, auth=None, follow_redirects=False)
-        response.raise_for_status()
+        response = await send(self.http, request, self.timeout)
         return json.loads(response.json()["message"]["content"])

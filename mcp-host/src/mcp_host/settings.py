@@ -71,13 +71,20 @@ class OllamaSettings(_Section):
     model: NonBlank
 
 
+def _foundry_resource(url: HttpUrl) -> HttpUrl:
+    if url.path not in ("/", "/openai/v1", "/openai/v1/"):
+        raise ValueError("Expected the Azure resource URL or its /openai/v1/ base")
+    return HttpUrl(str(url).rstrip("/").removesuffix("/openai/v1"))
+
+
 class FoundrySettings(_Section):
-    endpoint: Endpoint
+    endpoint: Annotated[Endpoint, AfterValidator(_foundry_resource)]
     deployment: NonBlank
 
 
 class LlmSettings(_Section):
     provider: Literal["mock", "ollama", "foundry"]
+    timeout_seconds: Seconds = 5.0
     mock_url: Endpoint | None = None
     temperature: Annotated[float, Field(ge=0, allow_inf_nan=False), BeforeValidator(_reject_boolean)]
     ollama: OllamaSettings | None = None
@@ -89,7 +96,10 @@ class LoggingSettings(_Section):
 
 
 def _yaml_source(settings_cls: type[BaseSettings], name: str) -> YamlConfigSettingsSource:
-    path = _CONFIG_DIR / name
+    directory = Path(os.environ.get("HOST_CONFIG_DIR", _CONFIG_DIR))
+    if not directory.is_absolute():
+        raise ValueError("HOST_CONFIG_DIR must be an absolute path")
+    path = directory / name
     if not path.is_file():
         raise ValueError(f"Missing settings file {name}")
     try:
@@ -149,7 +159,7 @@ class Settings(BaseSettings):
         }
         provider = self.llm.provider
         allowed_providers = {
-            "local": ("mock", "ollama"),
+            "local": ("mock", "ollama", "foundry"),
             "test": ("mock",),
             "prod": ("foundry",),
         }
@@ -162,7 +172,7 @@ class Settings(BaseSettings):
         if provider == "ollama" and self.llm.ollama is None:
             raise ValueError("llm.ollama requires base_url and model")
         if provider == "foundry" and self.llm.foundry is None:
-            raise ValueError("llm.foundry requires endpoint and deployment")
+            raise ValueError("llm.provider=foundry requires llm.foundry.endpoint and deployment")
         if self.llm.ollama is not None:
             endpoints["llm.ollama.base_url"] = self.llm.ollama.base_url
         if self.llm.foundry is not None:

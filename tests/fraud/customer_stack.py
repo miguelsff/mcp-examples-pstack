@@ -152,6 +152,12 @@ async def customer_services(tmp_path, monkeypatch, bank_entries=None, overrides=
 
 @pytest_asyncio.fixture
 async def chat(customers, monkeypatch):
+    async with chat_session(customers, monkeypatch) as session:
+        yield session
+
+
+@asynccontextmanager
+async def chat_session(customers, monkeypatch, config=None):
     from mcp_host.main import create_app
 
     origin = "http://127.0.0.1:8000"
@@ -161,6 +167,8 @@ async def chat(customers, monkeypatch):
     monkeypatch.setenv("HOST_SECURITY__CAS_URL", customers.mocks + "/cas")
     monkeypatch.setenv("HOST_MCP__GATEWAY_URL", customers.gateway)
     monkeypatch.setenv("HOST_LLM__MOCK_URL", customers.mocks + "/foundry")
+    if config:
+        monkeypatch.setenv("HOST_CONFIG_DIR", str(config))
     app = create_app()
 
     @asynccontextmanager

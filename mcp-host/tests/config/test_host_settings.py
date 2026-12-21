@@ -1,11 +1,13 @@
 import os
 from shutil import copyfile
 
+import httpx
 import pytest
 from pydantic import HttpUrl, ValidationError
 
 from mcp_host import Settings, load_settings
 from mcp_host import settings as settings_module
+from mcp_host.features.duplicate_charge.agent import Stage, build_agent
 
 
 @pytest.fixture(autouse=True)
@@ -51,7 +53,7 @@ def test_default_profile_uses_own_yaml_and_ignores_dotenv(monkeypatch, tmp_path)
     assert settings.mcp.timeout_seconds == 15.0
     assert settings.llm.provider == "mock"
     assert settings.llm.temperature == 0.2
-    assert settings.llm.ollama.model == "llama3.2"
+    assert settings.llm.ollama is not None and settings.llm.ollama.model == "llama3.2"
 
 
 def test_test_profile_is_isolated(monkeypatch):
@@ -154,6 +156,15 @@ def test_offline_profile_rejects_incompatible_provider(monkeypatch, profile, pro
         load_settings()
 
 
+def test_local_foundry_rejects_even_an_allowlisted_external_destination(monkeypatch):
+    monkeypatch.setenv("HOST_SECURITY__ALLOWED_HOSTS", '["model.example.test"]')
+    monkeypatch.setenv("HOST_LLM__PROVIDER", "foundry")
+    monkeypatch.setenv("HOST_LLM__FOUNDRY__ENDPOINT", "https://model.example.test")
+    monkeypatch.setenv("HOST_LLM__FOUNDRY__DEPLOYMENT", "sample")
+    with pytest.raises(ValidationError, match="llm.foundry.endpoint must use loopback"):
+        load_settings()
+
+
 def test_incomplete_prod_fails(monkeypatch):
     monkeypatch.setenv("APP_PROFILE", "prod")
 
@@ -168,8 +179,46 @@ def test_complete_prod_uses_authorized_configured_endpoints(prod_env):
     assert settings.http.host == "0.0.0.0"
     assert str(settings.mcp.gateway_url) == "https://fraud.example.test/tools"
     assert settings.llm.provider == "foundry"
-    assert settings.llm.foundry.deployment == "sample-deployment"
+    assert settings.llm.foundry is not None and settings.llm.foundry.deployment == "sample-deployment"
     assert settings.llm.ollama is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("base", ["", "/openai/v1/"])
+async def test_connected_model_requires_its_own_external_access(prod_env, monkeypatch, base):
+    monkeypatch.setenv("HOST_LLM__FOUNDRY__ENDPOINT", "https://model.example.test" + base)
+    settings = load_settings()
+    key = "HOST_FOUNDRY_ACCESS_TOKEN"
+    calls = []
+
+    def respond(request):
+        calls.append(request)
+        return httpx.Response(200, json={"choices": [{
+            "finish_reason": "stop",
+            "message": {"role": "assistant", "content": '{"action":"get_transactions"}'},
+        }]})
+
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(respond),
+        headers={"Authorization": "Bearer user", "X-Service-Authorization": "private"},
+        cookies={"session": "private"}, auth=("user", "private"),
+    ) as http:
+        for invalid in ("", "bad\r\nvalue"):
+            monkeypatch.setenv(key, invalid)
+            with pytest.raises(ValueError, match=key) as error:
+                build_agent(settings.llm, http)
+            assert "bad" not in str(error.value)
+        assert not calls
+        monkeypatch.setenv(key, "test-only-host")
+        agent = build_agent(settings.llm, http)
+        assert "test-only" not in repr(agent)
+        assert await agent.propose(Stage.START) == "get_transactions"
+
+    request, = calls
+    assert str(request.url) == "https://model.example.test/openai/v1/chat/completions"
+    assert request.headers["authorization"] == "Bearer test-only-host"
+    assert not {"cookie", "x-service-authorization"} & request.headers.keys()
+    assert b"test-only" not in request.content and b"private" not in request.content
 
 
 @pytest.mark.parametrize(
@@ -179,6 +228,7 @@ def test_complete_prod_uses_authorized_configured_endpoints(prod_env):
         ("HOST_MCP__GATEWAY_URL", "https://fraud.example.test.other.test/tools", "host listed"),
         ("HOST_SECURITY__ALLOWED_HOSTS", "[]", "allowed_hosts is required"),
         ("HOST_LLM__FOUNDRY__DEPLOYMENT", "", "llm.foundry.deployment"),
+        ("HOST_LLM__FOUNDRY__ENDPOINT", "https://model.example.test/models", "llm.foundry.endpoint"),
         ("HOST_LLM__FOUNDRY__ENDPOINT", "https://unlisted.example.test", "host listed"),
     ),
 )

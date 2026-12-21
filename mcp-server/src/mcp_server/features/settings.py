@@ -37,7 +37,7 @@ class DemoSettings(Settings):
         }
         provider = self.llm.provider
         allowed_providers = {
-            "local": ("mock", "ollama"),
+            "local": ("mock", "ollama", "foundry"),
             "test": ("mock",),
             "prod": ("foundry",),
         }
@@ -50,7 +50,7 @@ class DemoSettings(Settings):
         if provider == "ollama" and self.llm.ollama is None:
             raise ValueError("llm.ollama requires base_url and model")
         if provider == "foundry" and self.llm.foundry is None:
-            raise ValueError("llm.foundry requires endpoint and deployment")
+            raise ValueError("summarize_case: llm.provider=foundry requires llm.foundry.endpoint and deployment")
         if self.llm.ollama is not None:
             endpoints["llm.ollama.base_url"] = self.llm.ollama.base_url
         if self.llm.foundry is not None:

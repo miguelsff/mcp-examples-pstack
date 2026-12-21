@@ -1,11 +1,13 @@
 import os
 from shutil import copyfile
 
+import httpx
 import pytest
 from pydantic import HttpUrl, ValidationError
 
 from mcp_server import Settings, load_settings
 from mcp_server import settings as settings_module
+from mcp_server.shared.llm.factory import select_provider
 
 
 @pytest.fixture(autouse=True)
@@ -160,6 +162,15 @@ def test_offline_profile_rejects_incompatible_provider(monkeypatch, profile, pro
         load_settings()
 
 
+def test_local_foundry_rejects_even_an_allowlisted_external_destination(monkeypatch):
+    monkeypatch.setenv("SERVER_SECURITY__ALLOWED_HOSTS", '["model.example.test"]')
+    monkeypatch.setenv("SERVER_LLM__PROVIDER", "foundry")
+    monkeypatch.setenv("SERVER_LLM__FOUNDRY__ENDPOINT", "https://model.example.test")
+    monkeypatch.setenv("SERVER_LLM__FOUNDRY__DEPLOYMENT", "sample")
+    with pytest.raises(ValidationError, match="llm.foundry.endpoint must use loopback"):
+        load_settings()
+
+
 def test_incomplete_prod_fails(monkeypatch):
     monkeypatch.setenv("APP_PROFILE", "prod")
 
@@ -178,6 +189,44 @@ def test_complete_prod_uses_authorized_configured_endpoints(prod_env):
     assert settings.llm.ollama is None
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("base", ["", "/openai/v1/"])
+async def test_connected_model_requires_its_own_external_access(prod_env, monkeypatch, base):
+    monkeypatch.setenv("SERVER_LLM__FOUNDRY__ENDPOINT", "https://model.example.test" + base)
+    settings = load_settings()
+    key = "SERVER_FOUNDRY_ACCESS_TOKEN"
+    calls = []
+
+    def respond(request):
+        calls.append(request)
+        return httpx.Response(200, json={"choices": [{
+            "finish_reason": "stop",
+            "message": {"role": "assistant", "content": "texto"},
+        }]})
+
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(respond),
+        headers={"Authorization": "Bearer user", "X-Service-Authorization": "private"},
+        cookies={"session": "private"}, auth=("user", "private"),
+    ) as http:
+        for invalid in ("", "bad\r\nvalue"):
+            monkeypatch.setenv(key, invalid)
+            with pytest.raises(ValueError, match=key) as error:
+                select_provider(settings.llm, http, "prompt")
+            assert "bad" not in str(error.value)
+        assert not calls
+        monkeypatch.setenv(key, "test-only-server")
+        provider = select_provider(settings.llm, http, "prompt")
+        assert "test-only" not in repr(provider)
+        assert await provider.summarize(("texto",), request_id="request") == "texto"
+
+    request, = calls
+    assert str(request.url) == "https://model.example.test/openai/v1/chat/completions"
+    assert request.headers["authorization"] == "Bearer test-only-server"
+    assert not {"cookie", "x-service-authorization"} & request.headers.keys()
+    assert b"test-only" not in request.content and b"private" not in request.content
+
+
 @pytest.mark.parametrize(
     ("name", "value", "message"),
     (
@@ -185,6 +234,7 @@ def test_complete_prod_uses_authorized_configured_endpoints(prod_env):
         ("SERVER_CLIENTS__BANK_URL", "https://fraud.example.test.other.test/bank", "host listed"),
         ("SERVER_SECURITY__ALLOWED_HOSTS", "[]", "allowed_hosts is required"),
         ("SERVER_LLM__FOUNDRY__DEPLOYMENT", "", "llm.foundry.deployment"),
+        ("SERVER_LLM__FOUNDRY__ENDPOINT", "https://model.example.test/models", "llm.foundry.endpoint"),
         ("SERVER_LLM__FOUNDRY__ENDPOINT", "https://unlisted.example.test", "host listed"),
     ),
 )
