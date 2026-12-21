@@ -1,0 +1,127 @@
+"""Clientes del Host, Gateway, Server y simuladores en puertos locales efímeros."""
+import asyncio
+import os
+import socket
+import sys
+from contextlib import asynccontextmanager
+from pathlib import Path
+from secrets import token_urlsafe
+
+import httpx
+import jwt
+import pytest
+import pytest_asyncio
+import uvicorn
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "mcp-host/src"))
+sys.path.insert(0, str(ROOT / "mcp-gateway/tests/integration"))
+
+from isolated_stack import _write_test_keys
+from bank import Ledger
+from main import create_app as create_mocks
+from mcp_gateway.main import create_app as create_gateway
+from mcp_host.settings import McpSettings
+from mcp_host.shared.mcp_client.client import Gateway
+from mcp_host.shared.security.cas import CAS
+from mcp_server.server import create_app as create_server
+
+
+@asynccontextmanager
+async def serve(app, sock):
+    server = uvicorn.Server(uvicorn.Config(app, log_level="error", ws="none"))
+    task = asyncio.create_task(server.serve(sockets=[sock]))
+    try:
+        async with asyncio.timeout(10):
+            while not server.started and not task.done():
+                await asyncio.sleep(.01)
+        assert server.started
+        yield
+    finally:
+        server.should_exit = True
+        await task
+
+
+def origin(sock):
+    sock.bind(("127.0.0.1", 0))
+    return f"http://127.0.0.1:{sock.getsockname()[1]}"
+
+
+class Customers:
+    def __init__(self, http, mocks, gateway, passwords):
+        self.mocks = mocks
+        self.gateway = gateway
+        self.cas = CAS(http, mocks + "/cas", os.environ["FRAUD_HOST_MOCKS_TOKEN"])
+        self.host = Gateway(
+            McpSettings(gateway_url=gateway, timeout_seconds=5),
+            os.environ["FRAUD_HOST_GATEWAY_TOKEN"],
+        )
+        self.passwords = passwords
+        self.requests = []
+        self.bank_reads = []
+        self.overrides = {}
+        self.delay = {}
+        self.products = {"CUS-0001": {"CARD-0001"}, "CUS-0002": {"CARD-0002"}}
+
+    async def login(self, username):
+        return await self.cas.login(username, self.passwords[username])
+
+    async def observe(self, request, call_next):
+        path = request.url.path
+        if path in ("/cas/exchange/mcp", "/cas/context", "/cas/exchange", "/bank/transactions"):
+            token = request.headers["authorization"].removeprefix("Bearer ")
+            claims = jwt.decode(token, options={"verify_signature": False})
+            self.requests.append((path, claims["sub"], claims["aud"], claims["scope"]))
+            if path == "/bank/transactions":
+                self.bank_reads.append((request.method, claims["tool"], dict(request.query_params)))
+                assert 0 < claims["exp"] - claims["iat"] <= 30
+        if path in self.overrides:
+            return self.overrides[path]
+        if path in self.delay:
+            await asyncio.sleep(self.delay[path])
+        return await call_next(request)
+
+
+@pytest.fixture
+def entries():
+    return None
+
+
+@pytest_asyncio.fixture
+async def customers(tmp_path, monkeypatch, request, entries):
+    for key in tuple(os.environ):
+        if key.startswith(("SERVER_", "GATEWAY_", "FRAUD_")) or key == "OPA_POLICY_FILE":
+            monkeypatch.delenv(key)
+    private, public = _write_test_keys(tmp_path)
+    passwords = {"cliente-a": token_urlsafe(), "cliente-b": token_urlsafe()}
+    with socket.socket() as backend, socket.socket() as server, socket.socket() as gateway:
+        mocks = origin(backend)
+        url = origin(server) + "/mcp"
+        audience = origin(gateway) + "/tools"
+        for name, value in {
+            "APP_PROFILE": "test", "FRAUD_MCP_AUDIENCE": audience,
+            "FRAUD_PRIVATE_KEY_FILE": private, "FRAUD_PUBLIC_KEY_FILE": public,
+            "FRAUD_CUSTOMER_A_PASSWORD": passwords["cliente-a"],
+            "FRAUD_CUSTOMER_B_PASSWORD": passwords["cliente-b"],
+            "FRAUD_MOCKS_PORT": str(backend.getsockname()[1]),
+            "SERVER_SECURITY__CAS_URL": mocks + "/cas", "SERVER_CLIENTS__BANK_URL": mocks + "/bank",
+            "SERVER_CLIENTS__PAYMENT_URL": mocks + "/payments",
+            "GATEWAY_SECURITY__CAS_URL": mocks + "/cas", "GATEWAY_SECURITY__OPA_URL": mocks + "/opa",
+            "GATEWAY_PROXY__SERVER_URL": url,
+        }.items():
+            monkeypatch.setenv(name, value)
+        for link in ("HOST_MOCKS", "GATEWAY_MOCKS", "HOST_GATEWAY", "SERVER_MOCKS", "GATEWAY_SERVER"):
+            monkeypatch.setenv(f"FRAUD_{link}_TOKEN", token_urlsafe())
+        for name, value in getattr(request, "param", {}).items():
+            monkeypatch.setenv(name, value)
+
+        async with httpx.AsyncClient(trust_env=False) as http:
+            stack = Customers(http, mocks, audience, passwords)
+            services = create_mocks(ledger=Ledger(products=stack.products, entries=entries))
+            services.middleware("http")(stack.observe)
+            async with (
+                serve(services, backend),
+                serve(create_server(), server),
+                serve(create_gateway(), gateway),
+            ):
+                yield stack

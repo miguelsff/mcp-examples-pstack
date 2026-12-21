@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from .security.cas import CAS
 
@@ -7,6 +7,7 @@ from .security.cas import CAS
 class Call:
     tool: str
     cas: CAS
+    products: frozenset[str] = field(default=frozenset(), kw_only=True, repr=False)
 
     def permits(self, scope: str) -> bool:
         return self.cas.identity.permits(scope)

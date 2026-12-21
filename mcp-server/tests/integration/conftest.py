@@ -25,6 +25,8 @@ def keys():
 
 
 class Demo:
+    client: httpx.AsyncClient
+
     def __init__(self, keys):
         self.keys = keys
         self.gateway = token_urlsafe()
@@ -101,6 +103,8 @@ class Demo:
         if path == "/cas/introspect":
             assert ("pair" in body) == ("x-consent-ref" in request.headers)
             data = {"active": True, "sub": "A01", "sid": "S1", "attention_id": "ATT-01"}
+        elif path == "/cas/context":
+            data = {"sub": "A01", "sid": "S1", "attention_id": "ATT-01", "products": ["CARD-0001"]}
         elif path == "/cas/exchange":
             spec = PERMISSIONS[body["tool"]]
             assert body["scope"] in spec["delegatedScopes"]

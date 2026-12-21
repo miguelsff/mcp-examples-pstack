@@ -6,5 +6,5 @@ from .schemas import Dates, Transactions
 get_transactions = tool(
     "get_transactions", "Consulta los movimientos de la atención asignada.",
     "transactions:read", Dates, Transactions, handle,
-    readOnlyHint=True, openWorldHint=False,
+    ownership_resource=lambda _: {}, readOnlyHint=True, openWorldHint=False,
 )

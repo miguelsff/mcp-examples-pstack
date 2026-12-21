@@ -36,6 +36,7 @@ class GatewayGuard(BaseHTTPMiddleware):
         super().__init__(app)
         self.credentials = credentials
         self.issuer = str(settings.security.cas_url).rstrip("/")
+        self.context_timeout = settings.security.context_timeout_seconds
         self.tools = {tool.name: tool for tool in catalog.tools}
         self.http = http
         self.context = catalog.context
@@ -45,6 +46,7 @@ class GatewayGuard(BaseHTTPMiddleware):
         started = perf_counter()
         trace = uuid4().hex
         rpc_id, operation, result = None, "transport", "denied"
+        failed = None
         try:
             identity = self.credentials.authenticate(request.headers, self.issuer)
             session_id = request.headers.get("mcp-session-id")
@@ -68,7 +70,7 @@ class GatewayGuard(BaseHTTPMiddleware):
                 binding = self.sessions.get(session_id) if session_id else None
                 if not binding or binding[0] != identity.binding or binding[1] <= time():
                     raise Failure("forbidden")
-            cas = CAS(self.http, self.issuer, self.credentials.service, identity)
+            cas = CAS(self.http, self.issuer, self.credentials.service, identity, self.context_timeout)
             resource = None
             if method == "tools/call":
                 params = rpc.get("params")
@@ -110,14 +112,22 @@ class GatewayGuard(BaseHTTPMiddleware):
                     self.sessions[new_id] = identity.binding, identity.claims.exp
             if request.method == "DELETE" and session_id and response.status_code < 300:
                 self.sessions.pop(session_id, None)
-            result = request.state.error or str(response.status_code)
+            failed = request.state.error
+            result = failed.code if failed else str(response.status_code)
             if result in HTTP_ERRORS or result in RPC_ERRORS:
                 return failure(result, rpc_id)
             return response
         except Failure as error:
+            failed = error
             result = error.code
             return failure(result, rpc_id)
         finally:
             request.state.call = None
-            logger.info("request=%s operation=%s result=%s duration_ms=%.1f",
-                        trace, operation, result, (perf_counter() - started) * 1000)
+            duration = (perf_counter() - started) * 1000
+            if failed:
+                logger.warning("request=%s operation=%s result=%s duration_ms=%.1f classification=%s",
+                               trace, operation, result, duration,
+                               "transient" if failed.transient else "permanent")
+            else:
+                logger.info("request=%s operation=%s result=%s duration_ms=%.1f",
+                            trace, operation, result, duration)

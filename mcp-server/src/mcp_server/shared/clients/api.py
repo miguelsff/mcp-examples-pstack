@@ -3,8 +3,8 @@ from dataclasses import dataclass
 import httpx
 from pydantic import BaseModel
 
+from mcp_server.shared.errors import Failure, dependency_failure
 from mcp_server.shared.security.cas import CAS
-from mcp_server.shared.security.identity import Failure
 
 
 @dataclass(frozen=True)
@@ -12,6 +12,7 @@ class API:
     cas: CAS
     tool: str
     url: str
+    timeout: float | None = None
 
     async def request[T: BaseModel](
         self, method: str, path: str, scope: str, result: type[T],
@@ -21,6 +22,7 @@ class API:
         try:
             response = await self.cas.http.request(
                 method, self.url + path, params=params, json=body,
+                timeout=self.timeout or self.cas.http.timeout,
                 headers={
                     "Authorization": f"Bearer {token}",
                     "X-Service-Authorization": self.cas.service,
@@ -34,5 +36,5 @@ class API:
                 raise Failure("forbidden")
             response.raise_for_status()
             return result.model_validate_json(response.content)
-        except (httpx.HTTPError, ValueError, AttributeError):
-            raise Failure("upstream_unavailable") from None
+        except (httpx.HTTPError, ValueError, AttributeError, TimeoutError, ConnectionError) as error:
+            raise dependency_failure(error) from None

@@ -91,3 +91,26 @@ async def test_cas_exchange_failure_and_private_details(demo, caplog):
     assert response.status_code == 503
     assert "sensitive-detail" not in response.text + caplog.text
     assert not any(path == "/bank/transactions" for _, path, *_ in demo.requests)
+
+
+async def test_an_unexpected_product_is_not_relayed_even_with_valid_bank_data(demo, caplog):
+    valid = demo.outputs["get_transactions"]["transactions"][0]
+    foreign = valid | {"card_id": "OTHER-CUSTOMER", "transaction_id": "SENSITIVE-DETAIL"}
+    demo.overrides["GET", "/bank/transactions"] = httpx.Response(
+        200, json={"transactions": [valid, foreign]},
+    )
+    response = await demo.call(await demo.connect(), "get_transactions")
+    assert response["error"]["code"] == -32003
+    assert "SENSITIVE-DETAIL" not in str(response) + caplog.text
+
+
+@pytest.mark.parametrize("changes", [
+    {"sub": "A02"}, {"sid": "S2"}, {"attention_id": "ATT-02"},
+    {"products": [""]}, {"products": []}, {"products": "CARD-0001"}, {"allow": False},
+])
+async def test_malformed_or_mismatched_context_never_reaches_the_bank(demo, changes):
+    data = {"sub": "A01", "sid": "S1", "attention_id": "ATT-01", "products": ["CARD-0001"]}
+    demo.overrides["POST", "/cas/context"] = httpx.Response(200, json=data | changes)
+    response = await demo.call(await demo.connect(), "get_transactions")
+    assert response["error"]["code"] == -32003
+    assert not any(path in ("/cas/exchange", "/bank/transactions") for _, path, *_ in demo.requests)

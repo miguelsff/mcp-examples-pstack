@@ -61,6 +61,7 @@ class HttpSettings(_Section):
 
 class SecuritySettings(_Section):
     cas_url: Endpoint
+    context_timeout_seconds: Seconds | None = None
     allowed_hosts: tuple[NonBlank, ...] = ()
 
 

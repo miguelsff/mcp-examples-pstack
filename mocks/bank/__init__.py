@@ -5,7 +5,7 @@ from enum import StrEnum
 from secrets import token_urlsafe
 
 import payments
-from cas.models import Assignment, Failure, Pair, Registration, require
+from cas.models import ASSIGNMENTS, Assignment, Failure, Pair, Registration, require
 
 
 @dataclass(frozen=True)
@@ -55,26 +55,35 @@ class Claim:
 
 
 class Ledger:
-    def __init__(self):
-        self._entries = charges()
+    def __init__(self, *, products: dict[str, set[str]] | None = None,
+                 entries: dict[str, Transaction] | None = None):
+        self._products = products if products is not None else {
+            account.customer: {account.card} for account in ASSIGNMENTS.values()
+        }
+        self._entries = charges() if entries is None else entries.copy()
         self._claims: dict[str, Claim] = {}
         self._by_pair: dict[tuple[str, frozenset[str]], Claim] = {}
         self._credits: dict[str, Transaction] = {}
         self._recipients: dict[str, str] = {}
 
+    def products(self, account: Assignment) -> frozenset[str]:
+        return frozenset(self._products.get(account.customer, ()))
+
     def owns(self, account: Assignment, pair: Pair) -> bool:
+        cards = self.products(account)
         return all(
             (entry := self._entries.get(tx)) is not None
-            and entry.card_id == account.card and entry.amount < 0 and entry.status == "posted"
+            and entry.card_id in cards and entry.amount < 0 and entry.status == "posted"
             for tx in pair.ids
         )
 
     def transactions(self, account: Assignment, start: date, end: date, pair: Pair | None):
         if start > end:
             raise Failure("invalid_input", 422)
+        cards = self.products(account)
         return [
             tx for tx in self._entries.values()
-            if tx.card_id == account.card and start <= tx.posted_at.date() <= end
+            if tx.card_id in cards and start <= tx.posted_at.date() <= end
             and (pair is None or tx.transaction_id in pair.ids)
         ]
 

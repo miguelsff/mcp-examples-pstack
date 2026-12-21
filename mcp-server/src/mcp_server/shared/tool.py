@@ -1,9 +1,10 @@
 from collections.abc import Awaitable, Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from pydantic import BaseModel
 
 from .context import Call
+from .errors import Failure
 from .security.cas import CAS
 
 
@@ -18,16 +19,29 @@ class ToolDefinition:
     handler: Callable[..., Awaitable[BaseModel]]
     annotations: dict[str, bool]
     consent_resource: Callable[..., dict] | None
+    ownership_resource: Callable[..., dict] | None = None
+
+    async def execute(self, arguments: BaseModel, call: Call) -> BaseModel:
+        if call.tool != self.name or not call.permits(self.scope):
+            raise Failure("forbidden")
+        if self.ownership_resource is not None:
+            resource = self.ownership_resource(arguments)
+            if not isinstance(resource, dict):
+                raise Failure("forbidden")
+            call = replace(call, products=await call.cas.products(resource))
+        return await self.handler(arguments, call)
 
 
 def tool[I: BaseModel, O: BaseModel, C: Call](
     name: str, description: str, scope: str, inputs: type[I], outputs: type[O],
     handler: Callable[[I, C], Awaitable[O]], *,
-    title: str | None = None, consent_resource: Callable[[I], dict] | None = None, **annotations: bool,
+    title: str | None = None, consent_resource: Callable[[I], dict] | None = None,
+    ownership_resource: Callable[[I], dict] | None = None, **annotations: bool,
 ) -> ToolDefinition:
     return ToolDefinition(
         name=name, description=description, title=title, scope=scope, input_model=inputs,
         output_model=outputs, handler=handler, annotations=annotations, consent_resource=consent_resource,
+        ownership_resource=ownership_resource,
     )
 
 

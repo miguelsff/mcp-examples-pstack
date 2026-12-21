@@ -131,3 +131,22 @@ async def test_reversal_conflict_only_queries_receipt(demo, known):
     else:
         assert result["isError"] and result["content"][0]["text"] == "claim_not_reversible"
     assert [method for method, url, *_ in demo.requests if url == path] == ["POST", "GET"]
+
+
+@pytest.mark.parametrize("failure,classification", [
+    (httpx.Response(503, json={"message": "sensitive-detail"}), "transient"),
+    (httpx.ReadTimeout("sensitive-detail"), "transient"),
+    (httpx.Response(200, json={"transactions": "sensitive-detail"}), "permanent"),
+    (RuntimeError("sensitive-detail"), "permanent"),
+])
+async def test_execution_errors_are_classified_without_retry_or_fallback(demo, failure, classification, caplog):
+    demo.overrides["GET", "/bank/transactions"] = failure
+    result = (await demo.call(await demo.connect(), "get_transactions"))["result"]
+    assert result["isError"] and "structuredContent" not in result
+    assert result["content"][0]["text"] == "upstream_unavailable"
+    assert sum(path == "/bank/transactions" for _, path, *_ in demo.requests) == 1
+    assert "sensitive-detail" not in str(result) + caplog.text
+    assert any(
+        "request=" in line and "operation=get_transactions" in line
+        and f"classification={classification}" in line for line in caplog.messages
+    )
