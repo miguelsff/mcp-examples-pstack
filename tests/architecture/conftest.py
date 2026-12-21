@@ -13,6 +13,8 @@ import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 
+from gateway import gateway as gateway
+
 HERE = Path(__file__).resolve().parent
 SERVER = HERE.parents[1] / "mcp-server"
 ISSUER = "http://127.0.0.1:8300/cas"
@@ -80,15 +82,24 @@ class RunningServer:
 
 
 @pytest.fixture(scope="module")
-def server(tmp_path_factory, case):
+def registry(case):
+    def install(package):
+        for filename in ("registry.py", "operations.py", "calculation.py"):
+            shutil.copyfile(HERE / filename, package / filename)
+        return case.catalog
+
+    return install
+
+
+@pytest.fixture(scope="module")
+def server(tmp_path_factory, registry):
     root = tmp_path_factory.mktemp("isolated")
     package = root / "src/mcp_server"
     shutil.copytree(
         SERVER / "src/mcp_server", package,
         ignore=shutil.ignore_patterns("features", "clients", "models", "llm", "registry.py", "__pycache__"),
     )
-    for filename in ("registry.py", "operations.py", "calculation.py"):
-        shutil.copyfile(HERE / filename, package / filename)
+    catalog = registry(package)
     config = root / "config"
     config.mkdir()
     (config / "application.yaml").write_text(
@@ -105,7 +116,7 @@ def server(tmp_path_factory, case):
     gateway = token_urlsafe()
     env = {k: v for k, v in os.environ.items() if not k.startswith(("SERVER_", "FRAUD_", "MCP_"))}
     env.update(
-        TEST_CATALOG=case.catalog, APP_PROFILE="test", MCP_PUBLIC_KEY_FILE=str(public),
+        TEST_CATALOG=catalog, APP_PROFILE="test", MCP_PUBLIC_KEY_FILE=str(public),
         MCP_GATEWAY_SERVER_TOKEN=gateway,
         MCP_SERVER_CAS_TOKEN=token_urlsafe(), MCP_AUDIENCE=AUDIENCE,
         OTEL_SDK_DISABLED="true", FASTMCP_CHECK_FOR_UPDATES="off",
