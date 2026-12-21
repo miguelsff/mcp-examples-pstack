@@ -1,0 +1,3 @@
+tools:
+  add: {published: true}
+  multiply: {published: true}

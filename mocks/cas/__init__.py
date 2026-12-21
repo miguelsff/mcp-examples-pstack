@@ -64,6 +64,7 @@ class Approval:
 class Session:
     account: Assignment
     expires: int
+    scopes: frozenset[str]
     consents: dict[str, tuple[Pair, int]] = field(default_factory=dict)
     approvals: dict[str, Approval] = field(default_factory=dict)
 
@@ -83,9 +84,6 @@ class Session:
 class Authority:
     def __init__(self, account: Assignment, port: int):
         self.account = account
-        self.session_scope = " ".join(dict.fromkeys(
-            ["tools:list"] + [p.scope for p in opa.permissions().values() if p.purpose == "session"]
-        ))
         self.origin = f"http://127.0.0.1:{port}"
         self.issuer = self.origin + "/cas"
         self.audience = os.getenv("FRAUD_MCP_AUDIENCE", "http://127.0.0.1:8100/tools")
@@ -127,11 +125,15 @@ class Authority:
             raise invalid()
         sid = token_urlsafe()
         expires = int(time()) + 900
-        response = self.issue(sid, self.session_scope, "session", expires)
+        scopes = frozenset({"tools:list"} | {
+            rule.scope for rule in opa.permissions().values()
+            if rule.purpose == "session" and rule.allows("advisor", "host")
+        })
+        response = self.issue(sid, " ".join(sorted(scopes)), "session", expires)
         with self._lock:
             now = int(time())
             self._sessions = {sid: s for sid, s in self._sessions.items() if s.expires > now}
-            self._sessions[sid] = Session(self.account, expires)
+            self._sessions[sid] = Session(self.account, expires, scopes)
         return {**response, "advisor_id": self.account.advisor, "attention_id": self.account.attention}
 
     def logout(self, token: Token) -> None:
@@ -169,5 +171,5 @@ class Authority:
                 if token.purpose == "confirmation":
                     require(token.scope == "transactions:reverse")
                 else:
-                    require(set(token.scope.split()) == set(self.session_scope.split()))
+                    require(set(token.scope.split()) == session.scopes)
             yield token, session

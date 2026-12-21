@@ -24,6 +24,13 @@ class Permission(BaseModel):
     resource: Literal["pair", "claim_id"] | None = None
     purpose: Literal["session", "confirmation"] = "session"
 
+    def allows(self, role: str, application: str) -> bool:
+        return (
+            role in self.roles
+            and application in self.applications
+            and os.getenv("APP_PROFILE", "local") in self.environments
+        )
+
 
 class Permissions(BaseModel):
     tools: dict[Text, Permission]
@@ -44,10 +51,7 @@ def authorize(
     rule = permissions().get(data.tool)
     if not rule or data.attention_id != account.attention:
         raise Failure()
-    require(token.role in rule.roles)
-    require(os.getenv("APP_PROFILE", "local") in rule.environments)
-    if isinstance(data, Decision):
-        require(data.application in rule.applications)
+    require(rule.allows(token.role, data.application if isinstance(data, Decision) else "host"))
     require(token.purpose == rule.purpose and rule.scope in token.scope.split())
     if isinstance(data, Decision) and data.action == "list":
         require(token.purpose == "confirmation" or "tools:list" in token.scope.split())

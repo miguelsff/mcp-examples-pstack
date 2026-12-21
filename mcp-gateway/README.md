@@ -15,7 +15,7 @@ tools:
 ```yaml
 # OPA simulado: ../mocks/opa/access.yaml
 tools:
-  add: {scope: 'math:add', roles: [advisor], applications: [host], environments: [test]}
+  add: {scope: 'math:add', roles: [advisor], applications: [host], environments: [local, test]}
 ```
 
 Usa `GATEWAY_SECURITY__PUBLICATION_FILE` y `OPA_POLICY_FILE` en cada proceso para probar otros archivos. El Gateway y OPA releen sus YAML al listar e invocar. Una publicación ausente o distinta de `true`, o la falta de una autorización expresa, impiden ambas operaciones. Las anotaciones MCP no conceden permisos. La configuración de la demo conserva validaciones adicionales de argumentos y consentimiento; una herramienta de cálculo no las necesita.

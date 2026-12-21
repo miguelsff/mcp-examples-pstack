@@ -17,11 +17,13 @@ Las pruebas generan claves temporales y sustituyen las dependencias HTTP con `ht
 
 Desde la raíz del repositorio, con el entorno Python del servidor activo, ejecuta `python -m pytest tests/architecture -q`.
 
-La suite copia el servidor a un directorio temporal. Excluye las herramientas, los clientes, los modelos de datos y los archivos de configuración de la demo. Sustituye [el registro](src/mcp_server/registry.py) por [un registro de prueba](../tests/architecture/registry.py) y arranca FastMCP en un puerto local. El cliente usa Streamable HTTP, credenciales temporales y una respuesta simulada de introspección de CAS. El Gateway queda fuera de esta prueba.
+La suite copia el servidor a un directorio temporal. Excluye las herramientas, los clientes, los modelos de datos y los archivos de configuración de la demo. Sustituye [el registro](src/mcp_server/registry.py) por [un registro de prueba](../tests/architecture/registry.py) y arranca FastMCP en un puerto local. El cliente usa Streamable HTTP, credenciales temporales y una respuesta simulada de introspección de CAS.
 
-Las 13 pruebas incluyen la suma pura y seis comprobaciones por catálogo. Un catálogo registra la suma y el otro la multiplicación, con campos y anotaciones distintos. Los cálculos quedan fuera del paquete del servidor.
+Las [pruebas directas](../tests/architecture/test_catalog.py) incluyen la suma pura y seis comprobaciones por catálogo. Un catálogo registra la suma y el otro la multiplicación, con campos y anotaciones distintos. Las [pruebas a través del Gateway](../tests/architecture/test_gateway.py) comprueban además la publicación, el filtrado por OPA y la revocación de permisos durante la sesión. Los cálculos quedan fuera del paquete del servidor.
 
 Para probar otra operación con campos obligatorios y sin entradas extra, declara su contrato en [operations.py](../tests/architecture/operations.py) e inclúyela en el registro de prueba. En [conftest.py](../tests/architecture/conftest.py), añade un caso independiente con los tipos de entrada y salida, las anotaciones, los permisos, los argumentos y el resultado esperado. Indica también una operación no registrada y argumentos válidos para invocarla.
+
+Habilita la operación en [publication.yaml](../tests/architecture/publication.yaml) y autorízala en [access.yaml](../tests/architecture/access.yaml). Las pruebas usan copias temporales de ambos archivos y no cambian los permisos de la demo.
 
 ## Iniciar el servidor
 

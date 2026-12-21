@@ -129,6 +129,23 @@ def test_opa_reloads_access_for_the_same_authenticated_session(client, monkeypat
     assert allowed() is False
 
 
+def test_new_sessions_receive_current_grants_without_mutating_older_tokens(client, key, monkeypatch, tmp_path):
+    path = tmp_path / "access.yaml"
+    monkeypatch.setenv("OPA_POLICY_FILE", str(path))
+    path.write_text(
+        "tools:\n"
+        "  add: {scope: 'math:add', roles: [advisor], applications: [host], environments: [test]}\n"
+        "  multiply: {scope: 'math:multiply', roles: [other], applications: [host], environments: [test]}\n",
+        encoding="utf-8",
+    )
+    fresh = client.login()["access_token"]
+    assert set(decode(fresh, key)["scope"].split()) == {"tools:list", "math:add"}
+    decision = {"action": "call", "tool": "add", "attention_id": "ATT-01"}
+    assert client.call("/opa/decision", decision, token=fresh, service="gateway")["allow"] is True
+    assert client.call("/opa/decision", decision, token=client.session, service="gateway")["allow"] is False
+    assert client.call("/cas/introspect", token=client.session)["active"] is True
+
+
 def test_consent_cannot_cross_sessions_or_attentions(client, pair, calls, monkeypatch):
     ref = client.consent(pair)
     data = {"attention_id": client.attention, "pair": pair}

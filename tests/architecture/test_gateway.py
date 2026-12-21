@@ -5,11 +5,13 @@ import sys
 import time
 from pathlib import Path
 from secrets import token_urlsafe
+from shutil import copyfile
 
 import httpx
 import jwt
 import pytest
 import pytest_asyncio
+import yaml
 from checks import assert_public_contract
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -29,17 +31,9 @@ class Gateway:
     def __init__(self, server, tmp_path, monkeypatch):
         self.server = server
         self.forwarded = []
-        self.publication = tmp_path / "publication.yaml"
-        self.policies = tmp_path / "access.yaml"
-        self.publication.write_text(
-            "tools:\n  add: {published: true}\n  multiply: {published: true}\n", encoding="utf-8"
-        )
-        self.policies.write_text(
-            "tools:\n"
-            "  add: {scope: 'math:add', roles: [advisor], applications: [host], environments: [test]}\n"
-            "  multiply: {scope: 'math:multiply', roles: [advisor], applications: [host], environments: [test]}\n",
-            encoding="utf-8",
-        )
+        here = Path(__file__).parent
+        self.publication = copyfile(here / "publication.yaml", tmp_path / "publication.yaml")
+        self.policies = copyfile(here / "access.yaml", tmp_path / "access.yaml")
         self.host = token_urlsafe()
         self.mocks = token_urlsafe()
         for name in list(os.environ):
@@ -171,35 +165,40 @@ async def assert_inaccessible(gateway, client, case):
     assert gateway.forwarded == before
 
 
+MISSING_RULE = [None, "{}", "tools: {}", "tools: {TOOL: {}}"]
+
+
+def replace_config(path, document, name):
+    if document is None:
+        path.unlink()
+    else:
+        path.write_text(document.replace("TOOL", name), encoding="utf-8")
+
+
 @pytest.mark.asyncio
-@pytest.mark.parametrize("publication", [
-    None, "{}", "tools: {}", "tools: {add: {}, multiply: {}}",
-    "tools: {add: {published: false}, multiply: {published: false}}",
-    "tools: {add: {published: 1}, multiply: {published: 'true'}}",
-    "tools: {add: {published: yes}, multiply: {published: on}}",
+@pytest.mark.parametrize("publication", MISSING_RULE + [
+    "tools: {TOOL: {published: false}}",
+    "tools: {TOOL: {published: 1}}",
+    "tools: {TOOL: {published: 'true'}}",
+    "tools: {TOOL: {published: yes}}",
+    "tools: {TOOL: {published: on}}",
 ])
 async def test_only_explicit_publication_enables_discovery_and_direct_calls(gateway, case, publication):
     authorized = await gateway.connect(case.permissions["authorized"])
     denied = await gateway.connect(case.permissions["denied"])
     assert [tool["name"] for tool in await authorized.tools()] == [case.name]
-    if publication is None:
-        gateway.publication.unlink()
-    else:
-        gateway.publication.write_text(publication, encoding="utf-8")
+    replace_config(gateway.publication, publication, case.name)
     for client in (authorized, denied):
         await assert_inaccessible(gateway, client, case)
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("policy", [None, "{}", "tools: {}", "tools: {add: {}, multiply: {}}"])
+@pytest.mark.parametrize("policy", MISSING_RULE)
 async def test_opa_revocation_after_discovery_stops_calls_until_restored(gateway, case, policy):
     client = await gateway.connect(case.permissions["authorized"])
     assert [tool["name"] for tool in await client.tools()] == [case.name]
     original = gateway.policies.read_text(encoding="utf-8")
-    if policy is None:
-        gateway.policies.unlink()
-    else:
-        gateway.policies.write_text(policy, encoding="utf-8")
+    replace_config(gateway.policies, policy, case.name)
     before = list(gateway.forwarded)
     answer = await client.call(case.name, case.arguments)
     assert answer["error"]["code"] == -32003
@@ -212,12 +211,13 @@ async def test_opa_revocation_after_discovery_stops_calls_until_restored(gateway
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("dimension,allowed,denied", [
-    ("roles", "advisor", "other"), ("applications", "host", "inspector"), ("environments", "test", "local"),
+@pytest.mark.parametrize("dimension,denied", [
+    ("roles", "other"), ("applications", "inspector"), ("environments", "local"),
 ])
-async def test_opa_requires_explicit_role_application_and_environment(gateway, case, dimension, allowed, denied):
+async def test_opa_requires_explicit_role_application_and_environment(gateway, case, dimension, denied):
     client = await gateway.connect(case.permissions["authorized"])
-    original = gateway.policies.read_text(encoding="utf-8")
-    for replacement in (f"{dimension}: [{denied}]", f"{dimension}: []"):
-        gateway.policies.write_text(original.replace(f"{dimension}: [{allowed}]", replacement), encoding="utf-8")
+    policy = yaml.safe_load(gateway.policies.read_text(encoding="utf-8"))
+    for replacement in ([denied], []):
+        policy["tools"][case.name][dimension] = replacement
+        gateway.policies.write_text(yaml.safe_dump(policy), encoding="utf-8")
         await assert_inaccessible(gateway, client, case)
