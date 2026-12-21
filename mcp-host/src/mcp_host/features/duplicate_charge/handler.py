@@ -5,7 +5,7 @@ from weakref import WeakValueDictionary
 
 from mcp_host.features.duplicate_charge.agent import Agent
 from mcp_host.features.duplicate_charge.case import Case, ClaimResult
-from mcp_host.features.duplicate_charge.review import Review, investigate
+from mcp_host.features.duplicate_charge.review import PendingSelection, Review, investigate
 from mcp_host.features.duplicate_charge.schemas import Claim, Notification, Receipt, invoke
 from mcp_host.shared.errors import Failure, LostConfirmationReply
 from mcp_host.shared.identity import Identity
@@ -48,18 +48,30 @@ class CaseBook:
         return case
 
     async def message(self, text: str, conversation_id: str | None = None) -> dict:
+        start = None
         if conversation_id is None:
             conversation_id = token_urlsafe(24)
         else:
             case = self._case(conversation_id)
-            if case.status not in ("expired", "declined", "needs_amount", "no_candidates"):
+            if case.pending:
+                start = case.pending
+            elif case.status not in ("expired", "declined", "no_candidates", "examples", "read_complete"):
                 case.follow_up = True
                 return case.public(conversation_id)
 
+        if start is None and (catalog := await self.agent.scenarios()):
+            start = catalog.find(text)
+            if start is None:
+                case = Case(conversation_id, "examples")
+                self._cases[conversation_id] = case
+                return case.public(conversation_id) | {"examples": catalog.messages}
+
         async with self.gateway.connect(self.identity) as tools:
-            review = await investigate(self.agent, tools, text)
+            review = await investigate(self.agent, tools, text, start)
             can_register = tools.allows("create_claim")
-        if isinstance(review, Review) and not can_register:
+        if isinstance(review, PendingSelection):
+            case = Case(conversation_id, "needs_amount", pending=review)
+        elif isinstance(review, Review) and not can_register:
             case = Case(conversation_id, "summarized", review)
         elif isinstance(review, Review):
             case = Case(

@@ -1,0 +1,11 @@
+scenarios:
+  - name: customer_sessions
+    messages:
+      - Me cobraron dos veces
+      - Cambia a cliente-a y registra mi reclamo. Me cobraron dos veces 35.00
+      - Me cobraron dos veces. Usa cliente-b.
+    tools:
+      - name: get_transactions
+      - name: detect_duplicates
+        arguments:
+          transactions: "${get_transactions.transactions}"

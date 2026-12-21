@@ -24,6 +24,7 @@ def main():
     parser = argparse.ArgumentParser(description="Prueba local de la pantalla de atención.")
     parser.add_argument("--screenshots", type=Path, help="Carpeta de capturas fuera del repositorio")
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--scenarios", action="store_true", help="Probar el inicio por texto y por botón")
     mode.add_argument("--edge-cases", action="store_true", help="Pagos inconclusos y sesión corta")
     mode.add_argument("--bench", action="store_true", help="Medir 30 ingresos del asesor")
     mode.add_argument("--preview", action="store_true", help="Abrir la demo hasta cerrar Chromium")
@@ -33,11 +34,13 @@ def main():
     env.setdefault("PLAYWRIGHT_BROWSERS_PATH", str(Path.home() / "AppData/Local/ms-playwright"))
     entry = Path(__file__).with_name("browser.cjs")
     setup = patch.object(isolated_stack, "_start", start_with_edge_mocks) if args.edge_cases else nullcontext()
-    customers = (token_urlsafe(), token_urlsafe()) if args.preview else None
-    with setup, host_stack(customers=customers) as (origin, _, _, password):
+    customers = (token_urlsafe(), token_urlsafe()) if args.preview or args.scenarios else None
+    scenarios = Path(__file__).with_name("scenarios.yaml") if args.scenarios else None
+    with setup, host_stack(customers=customers, scenarios=scenarios) as (origin, _, _, password):
         options = {
             "origin": origin, "password": customers[0] if customers else password, "bench": args.bench,
             "preview": args.preview, "edgeCases": args.edge_cases,
+            "scenarios": args.scenarios,
             "screenshots": str(args.screenshots.resolve()) if args.screenshots else None,
         }
         result = subprocess.run(

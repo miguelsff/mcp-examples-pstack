@@ -5,9 +5,12 @@ from types import SimpleNamespace
 import httpx
 import pytest
 
+from mcp_host.features.duplicate_charge.agent import ScenarioAgent
+from mcp_host.features.duplicate_charge.handler import CaseBook
 from mcp_host.settings import McpSettings
 from mcp_host.shared.errors import Failure, LostConfirmationReply
 from mcp_host.shared.identity import Identity
+from mcp_host.shared.llm.providers.mock_client import MockClient
 from mcp_host.shared.mcp_client import client
 
 
@@ -24,7 +27,7 @@ ORDINARY = [
 @pytest.fixture
 def gateway(monkeypatch):
     requests = []
-    stub = SimpleNamespace(requests=requests, fault=None, catalog=None)
+    stub = SimpleNamespace(requests=requests, fault=None, catalog=None, schemas={}, status="ok")
 
     def handle(request):
         rpc = json.loads(request.content) if request.method == "POST" else {}
@@ -38,11 +41,13 @@ def gateway(monkeypatch):
         elif method == "tools/list":
             private = request.headers["authorization"] == "Bearer approval"
             names = stub.catalog or (["reverse_transaction"] if private else ORDINARY)
-            result = {"tools": [{"name": n, "inputSchema": {"type": "object"}} for n in names]}
+            result = {"tools": [
+                {"name": n, "inputSchema": {"type": "object"}, **stub.schemas.get(n, {})} for n in names
+            ]}
         elif method == "tools/call":
             if stub.fault:
                 return stub.fault(rpc)
-            result = {"content": [], "structuredContent": {"status": "ok"}}
+            result = {"content": [], "structuredContent": {"status": stub.status}}
         else:
             return httpx.Response(202)
         return httpx.Response(200, json={"jsonrpc": "2.0", "id": rpc["id"], "result": result})
@@ -52,6 +57,58 @@ def gateway(monkeypatch):
     settings = McpSettings(gateway_url="http://127.0.0.1:8100/tools", timeout_seconds=2)
     stub.connect = client.Gateway(settings, "gateway-key").connect
     return stub
+
+
+@pytest.mark.parametrize("expected_type,argument,source,expected_calls", [
+    ("string", "${status.status}", "ok", ["status", "echo"]),
+    ("array", "${status.status}", "ok", ["status"]),
+    ("array", ["${status.missing}"], "ok", ["status"]),
+    ("object", {"nested": ["${status.missing}"]}, "ok", ["status"]),
+    ("object", {"${status.missing}": 1}, "ok", ["status"]),
+    ("array", "${status.status}", ["${literal.text}"], ["status", "echo"]),
+])
+async def test_additional_read_uses_the_discovered_input_schema(
+    gateway, expected_type, argument, source, expected_calls,
+):
+    gateway.status = source
+    gateway.catalog = ["status", "echo"]
+    for name in gateway.catalog:
+        gateway.schemas[name] = {"annotations": {"readOnlyHint": True}, "outputSchema": {"type": "object"}}
+    gateway.schemas["echo"]["inputSchema"] = {
+        "type": "object", "properties": {"value": {"type": expected_type}}, "required": ["value"],
+    }
+    steps = [{"name": "status"}, {"name": "echo", "arguments": {"value": argument}}]
+    plan = {"scenarios": [{"name": "new", "messages": ["Otra lectura"], "tools": steps}]}
+    settings = McpSettings(
+        gateway_url="http://127.0.0.1:8100/tools", timeout_seconds=2, scenario_reads=["status", "echo"],
+    )
+    transport = httpx.MockTransport(lambda _: httpx.Response(200, json=plan))
+    async with httpx.AsyncClient(transport=transport) as http:
+        agent = ScenarioAgent(MockClient(http, "http://mock"))
+        book = CaseBook(IDENTITY, None, client.Gateway(settings, "service"), agent)
+        if "echo" in expected_calls:
+            reply = await book.message("Otra lectura")
+            assert "consulta" in reply["message"]
+        else:
+            with pytest.raises(Failure, match="upstream_unavailable"):
+                await book.message("Otra lectura")
+    calls = [rpc["params"] for _, rpc in gateway.requests if rpc.get("method") == "tools/call"]
+    assert [call["name"] for call in calls] == expected_calls
+    if len(calls) == 2:
+        assert calls[1]["arguments"] == {"value": source}
+
+
+@pytest.mark.parametrize("published,read_only", [(False, True), (True, False)])
+async def test_host_configuration_cannot_override_the_catalog(gateway, published, read_only):
+    gateway.catalog = ["extra"] if published else ["get_transactions"]
+    gateway.schemas["extra"] = {"annotations": {"readOnlyHint": read_only}}
+    settings = McpSettings(
+        gateway_url="http://127.0.0.1:8100/tools", timeout_seconds=2, scenario_reads=["extra"],
+    )
+    async with client.Gateway(settings, "service").connect(IDENTITY) as tools:
+        with pytest.raises(Failure, match="forbidden"):
+            await tools.read("extra", {})
+    assert all(rpc.get("method") != "tools/call" for _, rpc in gateway.requests)
 
 
 async def test_private_headers_and_separate_sessions(gateway, caplog):

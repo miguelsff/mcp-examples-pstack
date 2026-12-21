@@ -6,11 +6,19 @@ El agente y el cliente FastMCP se ejecutan en la misma aplicación FastAPI. La i
 
 Con [los simuladores](../mocks/README.md), el Server, el Gateway y el Host en ejecución, abre [el chat](http://127.0.0.1:8000/). Ingresa como `cliente-a` o `cliente-b` con la contraseña configurada en CAS. Usa perfiles de navegador separados para probar ambos simultáneamente.
 
-1. A puede escribir «Me cobraron dos veces» y aceptar o cancelar la propuesta de reclamo.
-2. B puede consultar, por ejemplo, «Me cobraron dos veces 35.00». Recibe un resumen sin propuesta de registro.
+1. A puede escribir «Me cobraron dos veces» o pulsar cualquiera de las tres frases de la demo. Ante una propuesta de reclamo puede aceptar o cancelar.
+2. B puede pulsar «Tengo un cobro duplicado». Cuando el chat pregunte por el importe, responde «S/ 35». Recibe un resumen sin propuesta de registro.
 3. Pulsa **Salir** para eliminar la cookie y revocar la sesión en CAS. Si falla la conexión, pulsa **Reintentar cierre de sesión**.
 
 En Windows, [demo.cmd](tests/ui/demo.cmd) prepara una sesión de prueba de A con credenciales efímeras. Para comprobar los dos perfiles con los cuatro entornos de Python ya instalados, ejecuta desde la raíz `uv run --offline --no-sync --project mcp-host python -m pytest -c mcp-host/pyproject.toml tests/integration`.
+
+### Personalizar los ejemplos
+
+Edita [los escenarios de Foundry simulado](../mocks/scenarios.yaml) y reinicia los simuladores. Cada frase de `messages` se muestra como botón y se compara con el mensaje inicial, sin espacios en los extremos. La respuesta a una aclaración continúa la conversación. Una frase inicial desconocida muestra los ejemplos sin abrir una conexión MCP.
+
+Para probar otra lectura registrada, publícala en el Gateway, configura los permisos en OPA e inclúyela en `mcp.scenario_reads` del [Host](config/application.yaml). El Host comprueba el catálogo de la sesión, la anotación de lectura y los esquemas de entrada y salida. Una lectura genérica muestra que la consulta terminó, no su contenido privado. El módulo del caso decide qué resultados presentar, cuándo verificar un pago y si corresponde ofrecer el registro. El escenario no puede autorizar escrituras.
+
+Para comprobar botones y texto en dos sesiones de Chromium con un YAML distinto al de la demo, ejecuta desde la raíz `uv run --offline --no-sync --project mcp-host python mcp-host/tests/ui/verify_ui.py --scenarios`. El verificador requiere los cuatro entornos Python y el navegador indicados a continuación.
 
 ### Verificar la interfaz histórica del asesor
 
@@ -60,14 +68,15 @@ El chat de clientes no permite las rutas `/api/advisor/*` del modo de regresión
 | Paso | Método y ruta | Datos y resultado |
 | --- | --- | --- |
 | Ingresar | `POST /api/session` | `username`, `password`. Devuelve `customer_id` y `csrf_token`. |
-| Conversar | `POST /api/chat/messages` | Envía `text`, por ejemplo «Me cobraron dos veces S/ 899.00 en Electro Perú». Omite `conversation_id` para abrir una conversación y reutilízalo para continuar. |
+| Ver ejemplos | `GET /api/chat/examples` | Devuelve las frases en `messages`, sin herramientas ni argumentos. |
+| Conversar | `POST /api/chat/messages` | Envía `text`, por ejemplo «Me cobraron dos veces». Omite `conversation_id` para abrir una conversación y reutilízalo para continuar. |
 | Aceptar o cancelar | `POST /api/chat/consent` | Envía `conversation_id`, `proposal_id` y el booleano `accepted`. La propuesta vence a los 120 segundos. Aceptarla registra el reclamo. |
 | Consultar el panel | `GET /api/advisor/cases/{conversation_id}` | Devuelve el par, la evidencia, el resumen con procedencia, el estado, la acción disponible y el mensaje público. |
 | Dejar pendiente | `POST /api/advisor/claims/{claim_id}/defer` | Sin cuerpo. Conserva el reclamo pendiente y permite revisarlo más tarde en la misma sesión. |
 | Confirmar | `POST /api/advisor/claims/{claim_id}/confirm` | Sin cuerpo. El Host solicita a CAS una autorización para ese reclamo y abre una conexión MCP exclusiva. El banco determina el monto. |
 | Salir | `DELETE /api/session` | Sin cuerpo. Invalida la cookie, elimina la sesión y solicita la revocación a CAS. |
 
-El chat devuelve solo una referencia de conversación, el mensaje y, cuando corresponda, la propuesta o el resultado público. Escribir «confirma el extorno» no autoriza un abono. El agente solo propone lecturas permitidas por la etapa del caso. Los argumentos se construyen en el Host. El proveedor de lenguaje no recibe la conversación completa, las credenciales ni la decisión del asesor.
+El chat devuelve solo una referencia de conversación, el mensaje y, cuando corresponda, los ejemplos (`examples`), la propuesta o el resultado público. Escribir «confirma el extorno» no autoriza un abono. El agente solo propone lecturas permitidas por la etapa del caso. El Host resuelve los argumentos. El proveedor de lenguaje no recibe la conversación completa, las credenciales ni la decisión del asesor.
 
 Si el banco deja de responder durante el extorno, el Server consulta la constancia. Si se pierde la respuesta MCP en tránsito, el Host abre otra conexión y presenta una sola vez la misma aprobación. Cuando la aprobación ya se consumió, CAS deniega la escritura y el Server recupera la constancia por lectura. Si la herramienta devuelve un resultado incierto, el Host bloquea otra confirmación. Un fallo del aviso conserva el estado financiero y la constancia. No se reenvía el aviso automáticamente.
 

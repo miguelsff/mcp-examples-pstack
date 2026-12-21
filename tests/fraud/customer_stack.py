@@ -52,12 +52,17 @@ class Customers:
         self.gateway = gateway
         self.cas = CAS(http, mocks + "/cas", os.environ["FRAUD_HOST_MOCKS_TOKEN"])
         self.host = Gateway(
-            McpSettings(gateway_url=gateway, timeout_seconds=5),
+            McpSettings(
+                gateway_url=gateway, timeout_seconds=5, scenario_reads=("get_transactions", "detect_duplicates"),
+            ),
             os.environ["FRAUD_HOST_GATEWAY_TOKEN"],
         )
         self.passwords = passwords
         self.requests = []
         self.bank_reads = []
+        self.calls = []
+        self.payment_pairs = []
+        self.foundry_requests = []
         self.overrides = {}
         self.delay = {}
         self.products = {"CUS-0001": {"CARD-0001"}, "CUS-0002": {"CARD-0002"}}
@@ -67,6 +72,15 @@ class Customers:
 
     async def observe(self, request, call_next):
         path = request.url.path
+        if path == "/opa/decision":
+            decision = await request.json()
+            if decision["action"] == "call":
+                self.calls.append(decision["tool"])
+        if path == "/payments/verify" and path not in self.delay:
+            self.payment_pairs.append((await request.json())["pair"])
+        if path == "/foundry/scenarios":
+            self.foundry_requests.append((request.method, request.url.query, len(await request.body())))
+            assert not {"authorization", "cookie", "x-service-authorization"} & set(request.headers)
         if path in ("/cas/exchange/mcp", "/cas/context", "/cas/exchange", "/bank/transactions", "/payments/verify"):
             token = request.headers["authorization"].removeprefix("Bearer ")
             claims = jwt.decode(token, options={"verify_signature": False})

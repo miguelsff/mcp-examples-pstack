@@ -37,6 +37,12 @@
       ]
     },
     {
+      "method": "GET",
+      "path": "/api/chat/examples",
+      "auth": ["session"],
+      "callers": ["browser"]
+    },
+    {
       "method": "POST",
       "path": "/api/chat/messages",
       "auth": [
@@ -244,6 +250,12 @@
     }
   },
   "services": [
+    {
+      "method": "GET",
+      "path": "/foundry/scenarios",
+      "auth": [],
+      "callers": ["host"]
+    },
     {
       "method": "POST",
       "path": "/cas/login",

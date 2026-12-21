@@ -8,6 +8,8 @@ from mcp_host.settings import LlmSettings
 from mcp_host.shared.errors import Failure
 from mcp_host.shared.llm.client import LLMClient
 from mcp_host.shared.llm.factory import select_provider
+from mcp_host.shared.llm.providers.mock_client import MockClient
+from mcp_host.shared.llm.scenarios import Scenarios
 
 
 class Stage(Enum):
@@ -23,8 +25,28 @@ class Proposal(BaseModel):
 
 
 @dataclass(frozen=True)
-class Agent:
+class ScenarioAgent:
+    model: MockClient
+
+    async def scenarios(self) -> Scenarios:
+        try:
+            return Scenarios.model_validate(await self.model.scenarios())
+        except (ValueError, TypeError, RecursionError, httpx.HTTPError, TimeoutError):
+            raise Failure("upstream_unavailable") from None
+
+    async def propose(self, stage: Stage) -> str:
+        # El escenario termina en la detección. Solo el flujo del caso selecciona el par.
+        if stage not in (Stage.PAIR_SELECTED, Stage.PAYMENT_CHECKED):
+            raise Failure("forbidden")
+        return stage.value[0]
+
+
+@dataclass(frozen=True)
+class ModelAgent:
     model: LLMClient
+
+    async def scenarios(self) -> None:
+        return None
 
     async def propose(self, stage: Stage) -> str:
         if not isinstance(stage, Stage):
@@ -39,5 +61,9 @@ class Agent:
         return action
 
 
+type Agent = ScenarioAgent | ModelAgent
+
+
 def build_agent(settings: LlmSettings, http: httpx.AsyncClient) -> Agent:
-    return Agent(select_provider(settings, http))
+    model = select_provider(settings, http)
+    return ScenarioAgent(model) if isinstance(model, MockClient) else ModelAgent(model)

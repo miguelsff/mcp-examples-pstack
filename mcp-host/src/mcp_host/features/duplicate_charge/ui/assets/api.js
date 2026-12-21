@@ -35,7 +35,7 @@ const receiptId = (value) => typeof value === "string" && /^EXT-\d+$/.test(value
 const credit = (value) => typeof value === "string"
   && /^(?:[1-9]\d*\.\d{2}|0\.(?:0[1-9]|[1-9]\d))$/.test(value);
 const currency = (value) => typeof value === "string" && /^[A-Z]{3}$/.test(value);
-const publicKeys = ["conversation_id", "message", "proposal_id", "result"];
+const publicKeys = ["conversation_id", "message", "proposal_id", "result", "examples"];
 const resultKeys = ["claim_id", "reversal_id", "amount", "currency"];
 
 function hasOnly(value, keys) {
@@ -45,6 +45,7 @@ function hasOnly(value, keys) {
 
 export function publicReply(value, conversationId) {
   if (!hasOnly(value, publicKeys) || !nonempty(value.conversation_id) || !nonempty(value.message)
+      || ("examples" in value && (!Array.isArray(value.examples) || !value.examples.every(nonempty)))
       || (conversationId && value.conversation_id !== conversationId)
       || (value.proposal_id != null && !nonempty(value.proposal_id))) {
     throw new TypeError("Respuesta pública inválida.");

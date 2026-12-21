@@ -8,16 +8,20 @@ from types import SimpleNamespace
 import pytest
 
 from mcp_host.features.duplicate_charge import handler
-from mcp_host.features.duplicate_charge.agent import Agent
+from mcp_host.features.duplicate_charge.agent import ModelAgent
 from mcp_host.features.duplicate_charge.handler import CaseBook
 from mcp_host.shared.errors import Failure, LostConfirmationReply
 from mcp_host.shared.identity import Identity
-from mcp_host.shared.llm.providers.mock_client import MockClient
 
 pytestmark = pytest.mark.asyncio
 EXAMPLES = Path(__file__).resolve().parents[4] / "contracts/fraud/examples.v1.json"
 READS = ["get_transactions", "detect_duplicates", "verify_payment", "summarize_case"]
 CLAIM = "REC-0001"
+
+
+class FirstChoice:
+    async def propose(self, stage, choices):
+        return {"action": choices[0]}
 
 
 class Services:
@@ -27,7 +31,7 @@ class Services:
         self.identity = Identity("A01", "ATT-01", "private-session", monotonic() + 900)
         self.calls = []
         self.grants = []
-        self.book = CaseBook(self.identity, self, self, Agent(MockClient()))
+        self.book = CaseBook(self.identity, self, self, ModelAgent(FirstChoice()))
 
     async def consent(self, identity, pair):
         assert self.identity == identity
@@ -76,7 +80,7 @@ async def test_agent_never_receives_free_text_or_private_context(services):
             seen.append((stage, choices))
             return {"action": choices[0]}
 
-    book = CaseBook(services.identity, services, services, Agent(Spy()))
+    book = CaseBook(services.identity, services, services, ModelAgent(Spy()))
     initial = await book.message("Bearer customer-secret. Contraseña. 1234 5678 9911 4521")
     cid = initial["conversation_id"]
     await book.consent(cid, initial["proposal_id"], True)
@@ -184,7 +188,7 @@ async def test_proposal_expires_and_cannot_be_replayed(services, monkeypatch):
 @pytest.mark.parametrize("index,text", [(1, "35"), (2, "S/ 45,50")])
 async def test_disambiguate_without_exposing_or_inventing_ids(services, index, text):
     services.identity = Identity("A02", "ATT-02", "private-session", monotonic() + 900)
-    book = CaseBook(services.identity, services, services, Agent(MockClient()))
+    book = CaseBook(services.identity, services, services, ModelAgent(FirstChoice()))
     calls = services.examples
     services.results["get_transactions"] = calls["get_transactions"][1]["output"]
     services.results["detect_duplicates"] = {"candidates": [
@@ -377,7 +381,7 @@ async def test_reconcile_lost_transport_reply_with_one_approval(services, lost_t
 async def test_separate_sessions_with_same_registered_claim_send_one_notice(services):
     other = Services()
     other.identity = Identity("A01", "ATT-01", "another-session", monotonic() + 900)
-    other.book = CaseBook(other.identity, other, other, Agent(MockClient()), services.book.active)
+    other.book = CaseBook(other.identity, other, other, ModelAgent(FirstChoice()), services.book.active)
     first, second = await services.register(), await other.register()
     assert first != second
     with pytest.raises(Failure, match="not_found"):
@@ -401,7 +405,7 @@ async def test_separate_sessions_with_same_registered_claim_send_one_notice(serv
 
 async def test_other_authorized_session_refreshes_receipt_after_deferral(services):
     other = Services()
-    other.book = CaseBook(other.identity, other, other, Agent(MockClient()), services.book.active)
+    other.book = CaseBook(other.identity, other, other, ModelAgent(FirstChoice()), services.book.active)
     await services.register()
     cid = await other.register()
     await other.book.defer(CLAIM)

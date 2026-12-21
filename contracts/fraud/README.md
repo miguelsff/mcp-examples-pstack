@@ -41,6 +41,8 @@ La reevaluación del mismo par conserva el identificador del reclamo. Una eviden
 
 ## Contrato HTTP
 
+El navegador autenticado usa `GET /api/chat/examples` para obtener `{"messages":[...]}`. En modo simulado el Host consulta `GET /foundry/scenarios` en el proceso local de mocks sin enviar credenciales ni texto del cliente. La respuesta tiene la forma de [scenarios.yaml](../../mocks/scenarios.yaml). El Host evalúa las frases y ejecuta las lecturas por MCP. Al recibir una frase inicial desconocida devuelve `conversation_id`, `message` y `examples` sin invocar herramientas. Si el simulador no responde o el plan no se puede interpretar, devuelve `upstream_unavailable` (503) sin cambiar de proveedor.
+
 En la matriz, `required` y `optional` enumeran campos de cuerpo para POST y de consulta para GET. Las variables del path se muestran entre llaves. Se rechazan los campos extra. `session` corresponde a la cookie opaca del Host en rutas web y al Bearer ordinario en rutas privadas de CAS. `mcp_bearer` admite el JWT del recurso MCP según la finalidad del recurso. `delegated_bearer` exige el token de la API de destino y el permiso exacto de la ruta.
 
 El navegador solo usa rutas del Host. La cookie usa `HttpOnly`, `SameSite=Strict` y `Secure` bajo HTTPS. Los cambios autenticados requieren origen y CSRF. Las respuestas privadas usan `Cache-Control: no-store`. El chat proyecta texto, referencia pública de propuesta y resultado público. El panel expone evidencia y acciones únicamente al asesor asignado.
