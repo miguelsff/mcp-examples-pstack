@@ -76,11 +76,14 @@ def test_gateway_starts_first_and_discovers_server_on_demand(tmp_path):
 
 def without_registration(directory):
     project = ROOT / "mcp-server"
-    source = shutil.copytree(project / "src", directory / "src", ignore=shutil.ignore_patterns("__pycache__"))
+    source = shutil.copytree(
+        project / "src", directory / "src", ignore=shutil.ignore_patterns("__pycache__", "create_claim"),
+    )
     shutil.copytree(project / "config", directory / "config")
     registry = source / "mcp_server" / "registry.py"
-    text = registry.read_text(encoding="utf-8")
-    registry.write_text(text.replace("create_claim,", ""), encoding="utf-8")
+    lines = registry.read_text(encoding="utf-8").splitlines(keepends=True)
+    removed = {"from .features.create_claim.tool import create_claim", "create_claim,"}
+    registry.write_text("".join(line for line in lines if line.strip() not in removed), encoding="utf-8")
     return source
 
 
@@ -123,8 +126,9 @@ def test_restart_updates_catalog_preserves_bank_and_spares_external_server(tmp_p
                 assert repeat.json()["result"] == first.json()["result"]
             assert listener_pids(announced) == original
         assert server.poll() is None
-        with socket.create_connection(("127.0.0.1", httpx.URL(announced["Server"]).port), timeout=1):
-            pass
+        response = httpx.get(announced["Server"], trust_env=False, timeout=3)
+        assert response.status_code == 401
+        assert response.json() == {"code": "invalid_credentials"}
     verify_destinations(tmp_path, announced, processes=7)
 
 

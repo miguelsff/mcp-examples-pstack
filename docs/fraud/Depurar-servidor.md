@@ -46,7 +46,21 @@ Los PID de Chat (8000), Gateway (8100) y los simuladores (8300) se mantienen. El
 ## Prueba automática con proceso externo
 
 ```text
-./mcp-server/.venv/Scripts/python.exe -m pytest -q -c mcp-server/pyproject.toml tests/integration/test_dev.py
+./mcp-host/.venv/Scripts/python.exe -m pytest -q -c mcp-host/pyproject.toml tests/integration/test_dev.py
 ```
 
-La prueba usa peticiones HTTP del chat y una copia temporal del registro. No modifica el código de trabajo ni abre el IDE. No sustituye la comprobación manual de la interfaz y los puntos de interrupción.
+Espera tres casos aprobados. En la copia temporal, la prueba retira la carpeta de `create_claim`, su importación y su entrada del registro. Después del cierre del lanzador, una petición sin credenciales debe recibir HTTP 401 del Server externo. Comprobar solo que el puerto está abierto no identifica al servicio. Pytest no abre el IDE ni cambia tu código.
+
+## Comprobación interactiva del IDE
+
+21 de diciembre de 2026, revisión `bd35814`, Windows, CPython 3.13.14, VS Code 1.151.1 y Python Debugger 2026.6.0. Recorrido asistido en una copia limpia, con el depurador real y el chat en Chromium automatizado. No es una ejecución de pytest ni una repetición humana independiente.
+
+| Paso | Resultado observado |
+| --- | --- |
+| Sin Server | El chat mostró la indisponibilidad (503) y conservó la sesión. |
+| Inicio desde el IDE | En el punto de interrupción aparecieron cinco herramientas. El chat volvió a descubrir el catálogo, ejecutó `get_transactions` y registró `REC-0001`. |
+| Retirada de `create_claim` | Cuatro lecturas en el depurador. La propuesta aún vigente se rechazó por catálogo (403, no 409). La siguiente consulta produjo un resumen sin oferta de registro. |
+| Restauración | Volvieron las cinco herramientas. El mismo par conservó `REC-0001`. |
+| Cierre del lanzador | Solo el Server del IDE siguió escuchando. Respondió 401 sin credenciales hasta detenerlo desde el IDE. |
+
+Los PID de escucha del chat (30912), Gateway (45300) y simuladores (51576) se mantuvieron durante los reinicios. Solo cambió el del Server: 53636 → 56536 → 69288. Al repetir el recorrido compara la continuidad de tus propios PID, no sus valores con los del ensayo.
