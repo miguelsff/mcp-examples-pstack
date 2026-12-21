@@ -17,7 +17,7 @@ MESSAGES = "/api/chat/messages"
 
 
 @contextmanager
-def demo(tmp_path, *options):
+def demo(tmp_path, *options, close=b"\n"):
     env = os.environ | {
         "PYTHONPATH": str(Path(__file__).with_name("offline")),
         "DEMO_TEST_AUDIT": str(tmp_path),
@@ -45,27 +45,36 @@ def demo(tmp_path, *options):
             yield origin, credentials
         finally:
             if launcher.poll() is None:
-                launcher.communicate(b"\n", timeout=15)
+                launcher.communicate(close, timeout=15)
     assert launcher.returncode == 0
     assert not accounts.parent.exists()
     assert not any(password in output.read_text(encoding="utf-8") for password in credentials.values())
-    journals = list(tmp_path.glob("*.net"))
-    assert len(journals) == 5
-    destinations = set()
-    for journal in journals:
-        events = journal.read_text().splitlines()
-        assert "ready" in events and "blocked" not in events
-        for event in events:
-            if event != "ready":
-                transport, address = event.split()
-                assert address.startswith("127.0.0.1:")
-                if transport == "tcp":
-                    destinations.add(address)
-    expected = {httpx.URL(announced[service]).netloc.decode() for service in ("CAS", "Gateway", "Server")}
-    assert destinations == expected
+    verify_destinations(tmp_path, announced)
     for name in ("Chat", "Gateway", "Server", "CAS"):
         with socket.socket() as probe:
             probe.bind(("127.0.0.1", httpx.URL(announced[name]).port))
+
+
+def verify_destinations(tmp_path, announced):
+    journals = list(tmp_path.glob("*.net"))
+    assert len(journals) == 5
+    destinations = set()
+    requests = set()
+    for journal in journals:
+        events = journal.read_text().splitlines()
+        assert "ready" in events and "blocked" not in events
+        for pair in [event for event in events if event.startswith("pair ")]:
+            events.remove(pair.replace("pair ", "socket ", 1))
+        for event in events:
+            if event != "ready" and not event.startswith("pair "):
+                transport, address = event.split()
+                assert address.startswith("127.0.0.1:")
+                destinations.add(address)
+                if transport == "tcp":
+                    requests.add(address)
+    expected = {httpx.URL(announced[service]).netloc.decode() for service in ("Chat", "CAS", "Gateway", "Server")}
+    assert destinations == expected
+    assert requests == expected - {httpx.URL(announced["Chat"]).netloc.decode()}
 
 
 @contextmanager
@@ -112,19 +121,25 @@ def test_read_only_customer_finishes_with_a_summary_offline(tmp_path):
 
 def test_busy_port_is_not_mistaken_for_our_service():
     with socket.socket() as other:
-        try:
-            other.bind(("127.0.0.1", 8300))
-        except OSError:
-            # Ya hay otro proceso ocupando el primer puerto predeterminado.
-            pass
-        else:
-            other.listen()
-        result = subprocess.run(COMMAND, cwd=ROOT, capture_output=True, timeout=15)
-        assert result.returncode != 0
-        assert b"8300" in result.stderr and b"--dynamic-ports" in result.stderr
-        if other.getsockopt(socket.SOL_SOCKET, socket.SO_ACCEPTCONN):
-            with socket.create_connection(other.getsockname(), timeout=1):
-                other.accept()[0].close()
+        for attempt in range(2):
+            try:
+                other.bind(("127.0.0.1", 8300))
+            except OSError:
+                reserved = False
+            else:
+                other.listen()
+                reserved = True
+            # Si otro dueño libera el puerto mientras arranca Python, Intro
+            # cierra esa demo y repetimos manteniendo nosotros la reserva.
+            result = subprocess.run(COMMAND, cwd=ROOT, input=b"\n", capture_output=True, timeout=60)
+            if not reserved and result.returncode == 0 and attempt == 0:
+                continue
+            assert result.returncode != 0
+            assert b"8300" in result.stderr and b"--dynamic-ports" in result.stderr
+            if reserved:
+                with socket.create_connection(other.getsockname(), timeout=1):
+                    other.accept()[0].close()
+            return
 
 
 def test_shutdown_spares_an_unrelated_process_and_allows_another_demo(tmp_path):
@@ -133,7 +148,7 @@ def test_shutdown_spares_an_unrelated_process_and_allows_another_demo(tmp_path):
             for index in range(2):
                 run = tmp_path / str(index)
                 run.mkdir()
-                with demo(run, "--dynamic-ports") as service:
+                with demo(run, "--dynamic-ports", close=b"x\n") as service:
                     register_claim(service)
                     read_summary(service)
                 assert other.poll() is None

@@ -1,5 +1,6 @@
 """Guardia de prueba, instalada solo en los procesos Python de esta ejecución."""
 import os
+import socket
 import sys
 from pathlib import Path
 
@@ -36,7 +37,17 @@ def install(directory):
     if sys.platform == "win32":
         # ConnectEx y WSASendTo de asyncio no pasan por socket.connect/sendto.
         from asyncio.windows_events import IocpProactor
+        from unittest.mock import patch
 
+        # En Windows, socketpair crea una conexión TCP local para despertar el bucle.
+        original_pair = socket.socketpair
+
+        def socketpair(*args, **kwargs):
+            reader, writer = original_pair(*args, **kwargs)
+            connect(reader.getsockname(), "pair")
+            return reader, writer
+
+        patch.object(socket, "socketpair", socketpair).start()
         original_connect = IocpProactor.connect
         original_sendto = IocpProactor.sendto
 
@@ -49,8 +60,8 @@ def install(directory):
                 connect(addr)
             return original_sendto(self, conn, buf, flags, addr)
 
-        IocpProactor.connect = guarded_connect
-        IocpProactor.sendto = guarded_sendto
+        patch.object(IocpProactor, "connect", guarded_connect).start()
+        patch.object(IocpProactor, "sendto", guarded_sendto).start()
     record("ready")
 
 

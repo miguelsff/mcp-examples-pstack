@@ -12,8 +12,10 @@ from .stack import LOOPBACK, check, launch
 
 
 def wait_for_enter(stopped: Event) -> None:
-    if os.read(sys.stdin.fileno(), 1) in (b"\n", b"\r"):
-        stopped.set()
+    while data := os.read(sys.stdin.fileno(), 256):
+        if b"\n" in data or b"\r" in data:
+            stopped.set()
+            return
 
 
 def main() -> None:
