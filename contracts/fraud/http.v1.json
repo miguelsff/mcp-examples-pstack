@@ -141,7 +141,7 @@
         "delegatedScopes": [
           "bank:read"
         ],
-        "check": "Tarjeta de la atención asignada."
+        "check": "Productos del titular vigentes en POST /cas/context, también al validar la respuesta."
       },
       "detect_duplicates": {
         "scope": "transactions:read",
@@ -330,6 +330,29 @@
       "optional": [
         "attention_id",
         "pair"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/cas/context",
+      "auth": [
+        "service",
+        "mcp_bearer"
+      ],
+      "callers": [
+        "server"
+      ],
+      "required": [
+        "attention_id"
+      ],
+      "optional": [
+        "pair"
+      ],
+      "response": [
+        "sub",
+        "sid",
+        "attention_id",
+        "products"
       ]
     },
     {

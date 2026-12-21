@@ -3,7 +3,7 @@ from contextlib import contextmanager
 from datetime import date
 from secrets import token_urlsafe
 from time import time
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated
 
 import uvicorn
 from fastapi import Depends, FastAPI, Query, Request, Response
@@ -17,6 +17,9 @@ from cas.models import (
     ASSIGNMENTS, Confirmation, Consent, Decision, Exchange, Failure, Input,
     Introspection, Login, Registration, Text, Verification, require,
 )
+
+if TYPE_CHECKING:
+    from bank import Ledger
 
 
 class Dates(BaseModel):
@@ -59,7 +62,8 @@ def port() -> int:
     return value
 
 
-def create_app(*, advisor: str = "A01", security_only: bool = False) -> FastAPI:
+def create_app(*, advisor: str = "A01", security_only: bool = False,
+               ledger: "Ledger | None" = None) -> FastAPI:
     if os.getenv("APP_PROFILE", "local") not in ("local", "test"):
         raise RuntimeError("Los simuladores solo admiten local y test")
     cas = Authority(ASSIGNMENTS[advisor], port())
@@ -134,8 +138,18 @@ def create_app(*, advisor: str = "A01", security_only: bool = False) -> FastAPI:
     from bank import Ledger, Transaction
     from messages import Messages, Notification
 
-    bank = Ledger()
+    bank = ledger if ledger is not None else Ledger()
     messages = Messages()
+
+    @app.post("/cas/context")
+    def security_context(request: Request, data: Introspection):
+        with access(request) as (token, session):
+            require(token.purpose == "session" and data.attention_id == session.account.attention)
+            require(data.pair is None or bank.owns(session.account, data.pair))
+            return {
+                "sub": token.sub, "sid": token.sid, "attention_id": token.attention_id,
+                "products": sorted(bank.products(session.account)),
+            }
 
     @app.post("/cas/consents")
     def consent(request: Request, data: Consent):

@@ -5,8 +5,7 @@ from fastmcp.tools import Tool, ToolResult
 from mcp.types import ToolAnnotations
 from pydantic import BaseModel, Field
 
-from mcp_server.shared.context import Call
-from mcp_server.shared.security.identity import Failure
+from mcp_server.shared.errors import Failure, dependency_failure
 from mcp_server.shared.tool import ToolDefinition
 
 
@@ -15,16 +14,14 @@ class RegisteredTool(Tool):
 
     async def run(self, arguments: dict) -> ToolResult:
         state = get_http_request().state
-        call: Call = state.call
-        if call.tool != self.name or not call.permits(self.definition.scope):
-            state.error = "forbidden"
-            return ToolResult(content="forbidden", is_error=True)
         try:
-            result = await self.definition.handler(state.validated, call)
+            result = await self.definition.execute(state.validated, state.call)
             return ToolResult(structured_content=result.model_dump(mode="json"))
         except Failure as error:
-            state.error = error.code
-            return ToolResult(content=error.code, is_error=True)
+            state.error = error
+        except Exception as error:
+            state.error = dependency_failure(error)
+        return ToolResult(content=state.error.code, is_error=True)
 
 
 def adapt(definition: ToolDefinition, schema: Callable[[type[BaseModel]], dict]) -> RegisteredTool:

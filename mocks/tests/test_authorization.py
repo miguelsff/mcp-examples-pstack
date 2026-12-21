@@ -51,6 +51,22 @@ def test_login_and_invalid_inputs(client, key):
     }
 
 
+def test_context_only_trusts_the_server_and_the_bound_session(client, key, pair):
+    body = {"attention_id": "ATT-01", "pair": pair}
+    context = client.call("/cas/context", body, token=client.session)
+    assert context == {
+        "sub": "A01", "sid": decode(client.session, key)["sid"],
+        "attention_id": "ATT-01", "products": ["CARD-0001"],
+    }
+    for service in ("host", "gateway"):
+        client.call("/cas/context", body, service=service, token=client.session, status=403)
+    client.call("/cas/context", body | {"sub": "A02"}, token=client.session, status=422)
+    for change in ({"attention_id": "ATT-02"}, {"pair": pair | {"disputed_id": "MOV-2002"}}):
+        assert client.call("/cas/context", body | change, token=client.session, status=403) == {
+            "code": "forbidden"
+        }
+
+
 def test_token_validation(client, key):
     payload = decode(client.session, key)
     wrong_key = generate_private_key(65537, 2048)

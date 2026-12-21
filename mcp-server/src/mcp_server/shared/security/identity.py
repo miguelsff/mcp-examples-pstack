@@ -10,13 +10,9 @@ from cryptography.hazmat.primitives.serialization import load_pem_public_key
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from starlette.datastructures import Headers
 
+from mcp_server.shared.errors import Failure as Failure
+
 Text = Annotated[str, Field(min_length=1)]
-
-
-class Failure(Exception):
-    def __init__(self, code: str):
-        self.code = code
-        super().__init__(code)
 
 
 class Claims(BaseModel):

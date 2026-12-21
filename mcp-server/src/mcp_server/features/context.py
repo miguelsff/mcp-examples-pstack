@@ -16,7 +16,8 @@ class DemoCall(Call):
 
     @property
     def bank(self):
-        return BankClient(self.cas, self.tool, str(self.settings.clients.bank_url).rstrip("/"))
+        clients = self.settings.clients
+        return BankClient(self.cas, self.tool, str(clients.bank_url).rstrip("/"), clients.bank_timeout_seconds)
 
     @property
     def payments(self):

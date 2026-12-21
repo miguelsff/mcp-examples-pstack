@@ -27,6 +27,20 @@
       ]
     }
   ],
+  "securityContexts": [
+    {
+      "sub": "CUS-0001",
+      "sid": "S-DEMO-01",
+      "attention_id": "ATT-01",
+      "products": ["CARD-0001"]
+    },
+    {
+      "sub": "CUS-0002",
+      "sid": "S-DEMO-02",
+      "attention_id": "ATT-02",
+      "products": ["CARD-0002"]
+    }
+  ],
   "transactions": [
     {
       "transaction_id": "MOV-1002",

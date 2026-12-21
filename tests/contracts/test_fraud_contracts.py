@@ -115,6 +115,10 @@ def test_attention_examples_are_isolated():
     attentions = {row["attention_id"]: row for row in EXAMPLES["attentions"]}
     transactions = {row["transaction_id"]: row for row in EXAMPLES["transactions"]}
     assert set(attentions) == {"ATT-01", "ATT-02"}
+    assert EXAMPLES["securityContexts"] == [
+        {"sub": "CUS-0001", "sid": "S-DEMO-01", "attention_id": "ATT-01", "products": ["CARD-0001"]},
+        {"sub": "CUS-0002", "sid": "S-DEMO-02", "attention_id": "ATT-02", "products": ["CARD-0002"]},
+    ]
     for key in ("advisor_id", "sid", "customer_id", "card_id"):
         assert len({row[key] for row in attentions.values()}) == 2
 
@@ -184,6 +188,10 @@ def test_http_matrix_preserves_private_consent_and_confirmation():
     assert len(services) == len(HTTP["services"])
     assert all(route["callers"] == ["browser"] for route in web.values())
     assert all("browser" not in route["callers"] for route in services.values())
+    context = services["POST", "/cas/context"]
+    assert context["callers"] == ["server"]
+    assert set(context["auth"]) == {"service", "mcp_bearer"}
+    assert context["required"] == ["attention_id"] and context["optional"] == ["pair"]
 
     consent = web["POST", "/api/chat/consent"]
     confirm = web["POST", "/api/advisor/claims/{claim_id}/confirm"]

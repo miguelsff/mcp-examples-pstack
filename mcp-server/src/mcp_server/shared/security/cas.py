@@ -2,7 +2,9 @@ from dataclasses import dataclass
 
 import httpx
 
-from .identity import Failure, Identity
+from mcp_server.shared.errors import Failure, dependency_failure
+
+from .identity import Identity
 
 
 @dataclass(frozen=True, repr=False)
@@ -11,18 +13,20 @@ class CAS:
     issuer: str
     service: str
     identity: Identity
+    context_timeout: float | None = None
 
     async def _post(self, path: str, body: dict) -> dict:
         headers = {
             "Authorization": f"Bearer {self.identity.bearer}",
             "X-Service-Authorization": self.service,
         }
-        if self.identity.consent:
+        if self.identity.consent and path in ("introspect", "exchange"):
             headers["X-Consent-Ref"] = self.identity.consent
         try:
             response = await self.http.post(
                 f"{self.issuer}/{path}", headers=headers,
                 json={**body, "attention_id": self.identity.attention_id},
+                timeout=self.context_timeout if path == "context" and self.context_timeout else self.http.timeout,
             )
             if response.status_code == 401:
                 raise Failure("invalid_credentials")
@@ -38,15 +42,30 @@ class CAS:
             if not isinstance(data, dict):
                 raise Failure("dependency_unavailable")
             return data
-        except (httpx.HTTPError, ValueError, AttributeError):
-            raise Failure("dependency_unavailable") from None
+        except (httpx.HTTPError, ValueError, AttributeError, TimeoutError, ConnectionError) as error:
+            raise dependency_failure(error, "dependency_unavailable") from None
+
+    def _require_binding(self, data: dict) -> None:
+        if (data.get("sub"), data.get("sid"), data.get("attention_id")) != self.identity.binding:
+            raise Failure("forbidden")
 
     async def introspect(self, resource: dict | None = None):
         data = await self._post("introspect", resource or {})
         if data.get("active") is not True:
             raise Failure("invalid_credentials")
-        if (data.get("sub"), data.get("sid"), data.get("attention_id")) != self.identity.binding:
+        self._require_binding(data)
+
+    async def products(self, resource: dict) -> frozenset[str]:
+        data = await self._post("context", resource)
+        if set(data) != {"sub", "sid", "attention_id", "products"}:
             raise Failure("forbidden")
+        self._require_binding(data)
+        products = data.get("products")
+        if not isinstance(products, list) or not products or not all(
+            isinstance(item, str) and item.strip() for item in products
+        ):
+            raise Failure("forbidden")
+        return frozenset(products)
 
     async def exchange(self, tool: str, audience: str, scope: str, **resource) -> str:
         data = await self._post("exchange", {
