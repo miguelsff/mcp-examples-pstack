@@ -1,10 +1,14 @@
-from mcp_server.shared.tool import tool
+from functools import partial
+
+from mcp_server.shared.tool import ToolDefinition, tool
 
 from .handler import handle
-from .schemas import Movements, Candidates
+from .schemas import Candidates, Movements
 
-detect_duplicates = tool(
-    "detect_duplicates", "Busca cargos similares y explica cada coincidencia.",
-    "transactions:read", Movements, Candidates, handle,
-    readOnlyHint=True, openWorldHint=False,
-)
+
+def detect_duplicates(window: int) -> ToolDefinition:
+    return tool(
+        "detect_duplicates", "Busca cargos similares y explica cada coincidencia.",
+        "transactions:read", Movements, Candidates, partial(handle, window=window),
+        readOnlyHint=True, openWorldHint=False,
+    )

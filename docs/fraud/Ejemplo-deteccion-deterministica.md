@@ -62,12 +62,21 @@ El Host envía a `verify_payment` únicamente el par seleccionado para consultar
 
 ## Desde una prueba independiente
 
-Para probar la detección de forma aislada se puede usar el objeto `transactions` del primer paso como entrada fija. Las [pruebas de la regla](../../mcp-server/tests/features/test_detect_duplicates.py) también cubren el límite de la ventana y las exclusiones.
+Las [pruebas por MCP](../../tests/fraud/test_detection.py) publican únicamente `detect_duplicates` detrás del Gateway. El [registro de prueba](../../tests/fraud/detection_registry.py) fija la ventana en 60 segundos. El servidor aislado no incluye las demás herramientas ni los clientes del banco, del procesador o del modelo. Las [pruebas de la regla](../../mcp-server/tests/features/test_detect_duplicates.py) comprueban también los cambios de tarjeta, comercio, importe y moneda.
+
+Desde la raíz, con las dependencias de desarrollo del servidor instaladas:
+
+```sh
+uv run --project mcp-server python -m pytest -c mcp-server/pyproject.toml tests/fraud/test_detection.py mcp-server/tests/features/test_detect_duplicates.py
+```
 
 | Prueba | Datos de entrada | Resultado esperado |
 | --- | --- | --- |
 | Repetición | Los dos movimientos del [ejemplo](../../contracts/fraud/examples.v1.json), ventana fija de 60 segundos | Siempre el mismo par, separado por 8 segundos |
-| Un único cargo | Solo `MOV-1002` | Ningún candidato |
+| Límite inclusivo | Mismos cargos separados por 60 o 61 segundos | Un candidato a los 60 segundos y ninguno a los 61 |
+| ID repetido | Dos copias de `MOV-1002` y una de `MOV-1007` | Un solo par, sin comparar el cargo consigo mismo |
+| Lista vacía | `{"transactions": []}` | `{"candidates": []}` |
+| Varios pares | Tres cargos a los 0, 8 y 68 segundos | Dos candidatos con sus motivos, sin veredicto |
 | Cambio de regla | Ambos movimientos con una ventana de prueba de 7 segundos | Ningún candidato |
 
 La duración de la ventana pertenece a la configuración del servidor. La consulta por fechas depende de los datos del banco y puede cambiar aunque se repitan las fechas. La detección sobre una lista fija se puede probar de manera aislada.
